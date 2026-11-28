@@ -140,6 +140,8 @@ type Props = {
    *  vitesseAgglomeration.ts — c'est la methode proposee par le client le 27 novembre, celle
    *  qui fonctionne la ou la carte ne contient rien. */
   aggloVitesse?: boolean | null;
+  /** La limite REELLEMENT taguee (niveau 1 de la cascade du 28 novembre), ou `null`. */
+  limiteTagueeKmh?: number | null;
 
   /** Classe de route lue sur la carte : c'est ce qui corrige la sortie non taguee (bug 3). */
   classeRoute?: string | null;
@@ -155,6 +157,7 @@ export function PanneauDirection({
   limiteKmh,
   agglomeration,
   aggloVitesse,
+  limiteTagueeKmh,
   classeRoute,
 }: Props) {
   const { t } = useTranslation();
@@ -228,7 +231,7 @@ export function PanneauDirection({
    * Valhalla porte sur la manoeuvre a venir, pas sur le troncon sous les roues, et c'est le
    * second qui dit a quelle distance prevenir. La classe de route lue sur la carte dit la
    * meme chose et la dit mieux. La rangee de voies, elle, ne le passe pas non plus. */
-  const seuilM = seuilClignotementM({ limiteKmh, agglomeration, aggloVitesse, classeRoute });
+  const seuilM = seuilClignotementM({ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute });
   const clignoter = distanceM != null && distanceM <= seuilM;
 
   return (

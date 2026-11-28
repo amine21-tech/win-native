@@ -179,6 +179,9 @@ console.log('');
  * `limiteKmh: 100` n'est pas tague non plus : useSpeedLimit le DEDUIT de `secondary` quand les
  * tuiles ne disent rien. Deux valeurs fausses, et aucune des deux n'est un defaut de code. */
 const azeffoun = { agglomeration: false, limiteKmh: 100, classeRoute: 'secondary' };
+/* `limiteTagueeKmh` est volontairement ABSENTE : a Azeffoun, OpenStreetMap ne tague rien.
+ * C'est tout l'interet du cas — le niveau 1 de la cascade du 28 novembre ne se declenche
+ * pas, et ce sont les niveaux 2 et 3 qui decident. */
 
 verifier(
   'AVANT : la fleche clignotait a 500 m dans le village',
@@ -294,8 +297,8 @@ verifier(
 );
 verifier(
   'les deux le transmettent au meme calcul',
-  /seuilClignotementM\(\{ limiteKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(grande) &&
-    /seuilClignotementM\(\{ limiteKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(petite),
+  /seuilClignotementM\(\{ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(grande) &&
+    /seuilClignotementM\(\{ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(petite),
   'meme fonction, memes arguments',
 );
 

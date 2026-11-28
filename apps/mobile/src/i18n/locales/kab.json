@@ -43,6 +43,7 @@
     "block": "Abrid yemdel",
     "stillThere": "Mazal-it dinna !",
     "gone": "Yekfa",
+    "tooFarToVote": "Ibɛed aṭas i tririt: ilaq ad tiliḍ ddaw {{km}} km seg wadig.",
     "agoMin": "si {{n}} n tesdidin",
     "agoHour": "si {{n}} n yisragen",
     "aheadOfYou": "deg {{distance}} zdat-ek",

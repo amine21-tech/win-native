@@ -43,17 +43,19 @@ const BADGE_GAP = 6;
  * seul message d'echec d'itineraire.
  *
  * IL VALAIT 64, ET C'ETAIT JUSTE TANT QUE TOUT ETAIT CARRE : le compteur de vitesse, 58 points,
- * etait l'element le plus large. Les deux boutons de langue de la relance v3 font 104 points —
- * il leur faut dix-huit points de police pour que << Tamazight >> se lise en roulant, et
- * dix-huit points de police demandent quatre-vingt-onze points de large. Le message d'echec
- * serait donc passe PAR-DESSUS eux, c'est-a-dire exactement le defaut que son decalage avait
- * ete ecrit pour corriger.
+ * etait l'element le plus large. Les deux boutons de langue de la relance v3 ont fait 104
+ * points pendant trois jours — dix-huit points de police pour que << Tamazight >> se lise en
+ * roulant en demandaient quatre-vingt-onze de large —, et le message d'echec serait passe
+ * PAR-DESSUS eux sans ce calcul.
  *
- * LE CONTROLE REFAIT CE CALCUL depuis les tailles reelles des deux fichiers, et il compare
- * desormais des LARGEURS : il comparait des hauteurs, ce qui ne se voyait pas tant que les
- * elements etaient carres. Voir scripts/verifier-chevauchements.py.
+ * ILS SONT REDEVENUS CARRES LE 28 NOVEMBRE (72 x 72, correction 3), et le plus large de la
+ * colonne redevient donc le bouton de langue, a soixante-douze. Le nombre est garde ICI plutot
+ * que recopie du fichier voisin pour une raison simple : il mesure la COLONNE, pas un bouton.
+ * Qu'un element grossisse demain, et c'est cette ligne qu'il faudra relire — le controle de
+ * scripts/verifier-chevauchements.py la compare aux largeurs reelles des deux fichiers, et
+ * echoue si l'une d'elles depasse.
  */
-const LARGEUR_COLONNE = 104;
+const LARGEUR_COLONNE = 72;
 
 
 
@@ -93,6 +95,9 @@ type Props = {
   /** Limite reglementaire du troncon, affichee sous le compteur de vitesse. `null` = inconnue,
    * la pastille disparait alors (voir useSpeedLimit). */
   limitKmh: number | null;
+  /** La limite REELLEMENT taguee dans OpenStreetMap, ou `null`. Elle n'est pas affichee : elle
+   *  est le niveau 1 de la cascade du 28 novembre. Voir useSpeedLimit et grandAxe. */
+  limiteTagueeKmh: number | null;
   /**
    * CE QUE LA CARTE DIT DU TRONCON SOUS LE VEHICULE — correctif Fleches.
    *
@@ -160,6 +165,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
   onRecenter,
   onBack,
   limitKmh,
+  limiteTagueeKmh,
   agglomeration,
   classeRoute,
   pastilleAlerte,
@@ -299,6 +305,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
            * (bug 2). Les deux recoivent desormais les memes trois valeurs, et le meme calcul
            * les lit. */
           limiteKmh={limitKmh}
+          limiteTagueeKmh={limiteTagueeKmh}
           agglomeration={agglomeration}
           aggloVitesse={aggloVitesse}
           classeRoute={classeRoute}
@@ -327,6 +334,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
              * filtre de grand axe, qui est ce que le bug 2 demandait de retirer. Le type de
              * manoeuvre, lui, reste — c'est lui qui dessine la fleche. */
             limiteKmh={limitKmh}
+            limiteTagueeKmh={limiteTagueeKmh}
             agglomeration={agglomeration}
             aggloVitesse={aggloVitesse}
             classeRoute={classeRoute}

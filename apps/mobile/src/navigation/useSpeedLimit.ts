@@ -83,13 +83,31 @@ type Props = {
 export type EtatTroncon = {
   /** Limite reglementaire en km/h, ou `null` si ni les panneaux ni la carte ne la donnent. */
   limiteKmh: number | null;
+  /**
+   * LA LIMITE REELLEMENT TAGUEE, SANS AUCUNE DEDUCTION — correction 1 du 28 novembre.
+   *
+   * `limiteKmh` ci-dessus est ce qu'il faut AFFICHER : la valeur des panneaux quand elle
+   * existe, et a defaut celle que le type de route laisse supposer. Celle-ci est ce qu'il faut
+   * CROIRE : elle ne vaut un nombre que si le serveur l'a lue dans les tuiles. `null` est donc
+   * le `-1` du document du client — << -1 si segment OSM non tague >>.
+   *
+   * Les deux existent cote a cote parce que leurs usages sont opposes. Une limite deduite est
+   * utile sous les yeux du conducteur ; elle est dangereuse comme preuve, et c'est elle qui
+   * faisait clignoter la fleche cinq cents metres avant un carrefour de village.
+   */
+  limiteTagueeKmh: number | null;
   /** Classe de route d'OpenMapTiles : `motorway`, `trunk`, `primary`, `minor`... */
   classeRoute: string | null;
   /** Du bati autour du vehicule ? Voir agglomeration.ts. */
   agglomeration: boolean;
 };
 
-const RIEN: EtatTroncon = { limiteKmh: null, classeRoute: null, agglomeration: false };
+const RIEN: EtatTroncon = {
+  limiteKmh: null,
+  limiteTagueeKmh: null,
+  classeRoute: null,
+  agglomeration: false,
+};
 
 export function useSpeedLimit({ active, mapRef, vehiclePoint, here }: Props): EtatTroncon {
   const [etat, setEtat] = useState<EtatTroncon>(RIEN);
@@ -197,7 +215,8 @@ export function useSpeedLimit({ active, mapRef, vehiclePoint, here }: Props): Et
         });
 
         // La valeur des panneaux prime toujours sur la deduction.
-        const limiteKmh = fromServer.current ?? (best ? (LIMITS[best] ?? null) : null);
+        const limiteTagueeKmh = fromServer.current;
+        const limiteKmh = limiteTagueeKmh ?? (best ? (LIMITS[best] ?? null) : null);
         const agglomeration = estEnAgglomeration(traits);
         /* ON NE REND UN NOUVEL OBJET QUE SI QUELQUE CHOSE A CHANGE. Sans cette comparaison,
          * l'ecran de navigation entier se redessinerait toutes les trois secondes, pour
@@ -205,10 +224,11 @@ export function useSpeedLimit({ active, mapRef, vehiclePoint, here }: Props): Et
          * rendait un nombre ; un objet est toujours une reference neuve. */
         setEtat((prev) =>
           prev.limiteKmh === limiteKmh &&
+          prev.limiteTagueeKmh === limiteTagueeKmh &&
           prev.classeRoute === best &&
           prev.agglomeration === agglomeration
             ? prev
-            : { limiteKmh, classeRoute: best, agglomeration });
+            : { limiteKmh, limiteTagueeKmh, classeRoute: best, agglomeration });
       } catch {
         // Carte pas encore prete, ou lecture impossible : on garde la valeur precedente plutot
         // que de faire clignoter la pastille.

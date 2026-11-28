@@ -43,6 +43,7 @@
     "block": "Route barrée",
     "stillThere": "Toujours là !",
     "gone": "Disparu",
+    "tooFarToVote": "Trop loin pour repondre : il faut etre a moins de {{km}} km du point.",
     "agoMin": "il y a {{n}} min",
     "agoHour": "il y a {{n}} h",
     "aheadOfYou": "à {{distance}} devant vous",

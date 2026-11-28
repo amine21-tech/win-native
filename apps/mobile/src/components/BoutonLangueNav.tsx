@@ -78,15 +78,39 @@ import type { Palette } from '../theme';
  * place : sans elle, rien a l'ecran ne dirait quelle langue est allumee.
  */
 
-/** Largeur des deux boutons, en points. Voir l'arithmetique en tete de fichier. */
-const LARGEUR = 104;
-/** Hauteur des deux boutons : dix-huit points de latin, quatorze d'ecriture native, et l'air. */
-const HAUTEUR = 48;
+/**
+ * ================================================================================
+ * LE CARRE DE 72, ET CE QU'IL REMPLACE — CORRECTION 3 DU 28 NOVEMBRE
+ * ================================================================================
+ *
+ *   << Probleme : boutons trop larges/hauts vs autres boutons de la colonne gauche.
+ *   Solution : meme taille que vitesse courante, limite vitesse, bouton cadrage -> 72x72dp.
+ *   Texte conserve. [...] textSize ligne 1 : 13sp · ligne 2 : 11sp. Le texte sur 2 lignes est
+ *   conserve. Ne pas fusionner les lignes. >>
+ *
+ * CECI ANNULE LE 104 x 48 DU 25 NOVEMBRE, ET C'EST LUI QUI L'ANNULE. Le rectangle venait d'une
+ * arithmetique honnete : << Tamazight >> fait neuf lettres, et a dix-huit points — le minimum
+ * que son document d'alors imposait — il lui faut quatre-vingt-onze points de large. Un carre
+ * de 52 etait impossible. Il a regarde le resultat a l'ecran et a tranche autrement : treize
+ * points au lieu de dix-huit, et le carre redevient possible.
+ *
+ * L'ARITHMETIQUE REFAITE AVEC SES CHIFFRES : neuf lettres a 13 points font environ 65,5 points
+ * (0,56 point de large par point de haut, pour une graisse 800). Le carre en offre 72 moins six
+ * de marges, soit 66. Cela passe, de justesse, et les garde-fous de Text font le reste :
+ * `adjustsFontSizeToFit` reduit jusqu'a 80 % si une police systeme est plus large, et
+ * `allowFontScaling={false}` empeche un reglage d'accessibilite de tout faire deborder.
+ */
+/** Largeur du carre, en points. << 72x72dp >>, mot pour mot. */
+const LARGEUR = 72;
+/** Et sa hauteur. Le meme nombre deux fois : c'est ce que << carre >> veut dire. Les deux sont
+ *  ecrits en clair, et non derives l'un de l'autre, parce que le controle de chevauchement les
+ *  relit chacun dans ce fichier. */
+const HAUTEUR = 72;
 
-/** La ligne latine, en points. C'est le minimum ecrit dans le document. */
-const TAILLE_LATIN = 18;
-/** La seconde ligne, en ecriture native. Valeur du document. */
-const TAILLE_NATIVE = 14;
+/** La ligne latine, en points. << textSize pour la ligne 1 (phonetique) : 13sp >>. */
+const TAILLE_LATIN = 13;
+/** La seconde ligne, en ecriture native. << textSize pour la ligne 2 (script natif) : 11sp >>. */
+const TAILLE_NATIVE = 11;
 
 /* LES TROIS COULEURS RELEVEES SUR LA MAQUETTE DE LA PAGE 3, en clair et nommees, pour que la
  * prochaine lecture du document puisse les verifier sans relire ce fichier. */
@@ -294,9 +318,20 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
-  lignes: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  /* AUCUNE MARGE LATERALE INTERIEURE, ET C'EST UN CALCUL, PAS UN OUBLI.
+   *
+   * << Tamazight >> fait neuf lettres ; a treize points de Roboto Bold (0,56 point de large par
+   * point de haut) le mot demande 65,5 points. Le carre en offre 72, dont cinq sont pris par la
+   * bordure epaisse des deux cotes : il reste 67. Trois points de marge de chaque cote le
+   * feraient deborder de quatre points et demie.
+   *
+   * CE N'EST PAS SERRE AU POINT D'ETRE FRAGILE : le 0,56 est volontairement pessimiste (les
+   * lettres de << Tamazight >> sont etroites — un i, un t, un z), et `adjustsFontSizeToFit`
+   * avec `minimumFontScale={0.8}` rattrape une police systeme plus large sans jamais couper le
+   * mot. */
+  lignes: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
   /* DIX-HUIT POINTS : le minimum ecrit dans le document, et la raison pour laquelle le bouton
    * n'est plus carre. L'arithmetique est en tete de fichier. */
-  latin: { fontSize: TAILLE_LATIN, lineHeight: 21, fontWeight: '800', textAlign: 'center' },
-  native: { fontSize: TAILLE_NATIVE, lineHeight: 18, fontWeight: '700', textAlign: 'center' },
+  latin: { fontSize: TAILLE_LATIN, lineHeight: 16, fontWeight: '800', textAlign: 'center' },
+  native: { fontSize: TAILLE_NATIVE, lineHeight: 15, fontWeight: '700', textAlign: 'center' },
 });

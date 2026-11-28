@@ -91,15 +91,39 @@ const CLIGNOTEMENT_MIN = 0.2;
  *   le fond des autres voies  #0D6E4F -> #0B553C  (un vert plus sombre que le bandeau)
  *   leur fleche               #FFFFFF -> #85B0A6  (un vert pale, pas du blanc)
  *
- * LA SECONDE EST LA PLUS IMPORTANTE. Des fleches BLANCHES sur les voies a eviter les mettaient
- * au meme niveau de contraste que la voie recommandee, qui est blanche elle aussi : trois
- * taches claires, et l'oeil devait chercher laquelle clignotait. En vert pale elles reculent, et
- * la voie a prendre est la seule chose claire de la rangee.
+ * LA SECONDE EST ANNULEE LE 28 NOVEMBRE, ET VOICI POURQUOI ELLE AVAIT ETE FAITE. Des fleches
+ * BLANCHES sur les voies a eviter les mettaient au meme niveau de contraste que la voie
+ * recommandee, qui est blanche elle aussi : trois taches claires, et l'oeil devait chercher
+ * laquelle clignotait. Le vert pale les faisait reculer.
+ *
+ * LE CLIENT A TRANCHE DANS L'AUTRE SENS, en toutes lettres : << Les fleches doivent etre
+ * BLANCHES et OPAQUES. Pas de transparence, pas de semi-opacite. Verifier que alpha = 255
+ * (opacite = 1.0) sur les deux fleches dans tous les etats. >> Un vert pale sur fond vert
+ * EST une fleche attenuee, quel que soit le nom qu'on lui donne — il la voit grise, et il a
+ * raison de la refuser : au volant, une fleche qu'on distingue mal est une fleche qu'on ne lit
+ * pas.
+ *
+ * CE QUI DESIGNE LA VOIE A PRENDRE, MAINTENANT QUE LES TROIS FLECHES SONT BLANCHES : son fond
+ * blanc (les autres sont vert sombre), sa pastille doree a cheval sur le coin, et le
+ * clignotement du fond. Trois marques, dont deux ne bougent pas.
  */
 const FOND_AUTRE = '#0B553C';
-const FLECHE_AUTRE = '#85B0A6';
+/** BLANC PLEIN — correction 1 du 28 novembre. Voir le paragraphe ci-dessus. */
+const FLECHE_AUTRE = '#FFFFFF';
+/** LE MOT sous la tuile garde le vert pale : c'est un mot, pas une fleche, et la regle du
+ *  client vise les fleches. Le laisser en blanc ferait trois libelles identiques. */
+const LIBELLE_AUTRE = '#85B0A6';
 const FOND_RECOMMANDE = '#FFFFFF';
-/** La fleche de la voie recommandee : le vert du bandeau, sur fond blanc. */
+/**
+ * La fleche de la voie recommandee : le vert du bandeau, sur fond blanc.
+ *
+ * C'EST LE SEUL ECART A << toutes les fleches en blanc >>, ET IL EST ARITHMETIQUE : sa tuile
+ * est blanche, une fleche blanche dessus n'existerait pas. Elle est pleinement opaque — alpha
+ * 255, aucune transparence —, elle est seulement de l'autre couleur. Si le client veut
+ * l'inverse, c'est le FOND de la tuile recommandee qu'il faut changer, pas la fleche, et cela
+ * toucherait a la maquette des voies qu'il a validee le 11 novembre : c'est pour cela que
+ * l'ecart lui est signale au lieu d'etre tranche ici.
+ */
 const FLECHE_RECOMMANDEE = '#0D6E4F';
 
 /**
@@ -141,6 +165,7 @@ export function LaneGuidance({
   limiteKmh,
   agglomeration,
   aggloVitesse,
+  limiteTagueeKmh,
   classeRoute,
 }: {
   lanes: Lane[];
@@ -158,6 +183,8 @@ export function LaneGuidance({
    *  vitesseAgglomeration.ts — c'est la methode proposee par le client le 27 novembre, celle
    *  qui fonctionne la ou la carte ne contient rien. */
   aggloVitesse?: boolean | null;
+  /** La limite REELLEMENT taguee (niveau 1 de la cascade du 28 novembre), ou `null`. */
+  limiteTagueeKmh?: number | null;
   /** Classe de route lue sur la carte : `motorway`, `trunk`, `primary`, `minor`... */
   classeRoute?: string | null;
 }) {
@@ -218,7 +245,7 @@ export function LaneGuidance({
   /* CINQUANTE METRES EN AGGLOMERATION, CINQ CENTS AILLEURS — le meme seuil que la grande
    * fleche, calcule par la meme fonction, avec les memes arguments, pour que les deux ne
    * puissent pas differer. */
-  if (distanceM == null || distanceM > seuilClignotementM({ limiteKmh, agglomeration, aggloVitesse, classeRoute })) {
+  if (distanceM == null || distanceM > seuilClignotementM({ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute })) {
     return null;
   }
 
@@ -294,7 +321,7 @@ export function LaneGuidance({
                 angles. Il ne clignote pas — il dit ce qu'est la tuile, pas ce qu'il faut
                 faire. */}
             <Text
-              style={[styles.libelle, { color: aPrendre ? FOND_RECOMMANDE : FLECHE_AUTRE }]}
+              style={[styles.libelle, { color: aPrendre ? FOND_RECOMMANDE : LIBELLE_AUTRE }]}
               numberOfLines={1}
             >
               {t(libelleOption(option.geste))}

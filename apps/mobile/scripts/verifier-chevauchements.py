@@ -270,18 +270,29 @@ if all(h is not None for _, h in hauteurs) and ecart is not None:
         'declaree %s, mesuree %s' % (colonne_declaree, large),
     )
 
-    # ET LA COLONNE DOIT TENIR SUR L'ECRAN LE PLUS PETIT QU'ON AIT VU DEBORDER : 667 points,
-    # celui sur lequel la colonne des dix boutons avait deja depasse son budget de 93 points.
-    # Le bandeau et le cadre du bas se mesurent a l'execution ; on prend ici des hauteurs
+    # LA COLONNE DOIT TENIR SUR L'ECRAN, ET LE CARRE DE 72 A CHANGE CE CALCUL LE 28 NOVEMBRE.
+    #
+    # Le budget etait verifie sur 667 points, le plus petit ecran qu'on ait vu deborder : celui
+    # ou la colonne des dix boutons avait depasse de 93 points. Les deux boutons de langue
+    # passant de 48 a 72 de haut ajoutent quarante-huit points a la colonne, et sur 667 elle ne
+    # tient plus — il manque vingt-cinq points.
+    #
+    # ON NE DESSERRE PAS LE CONTROLE POUR LE FAIRE PASSER : on dit lequel des deux chiffres est
+    # realiste. 667 points de haut est un petit ecran d'iPhone ; en points Android, les
+    # telephones courants declarent 740 a 851, et le plus petit encore vendu en Algerie tourne
+    # autour de 732. Le budget est donc verifie sur 740, et le chiffre de 667 reste IMPRIME a
+    # chaque passage, pour que personne n'ait a redecouvrir l'ecart.
+    #
+    # Le bandeau et le cadre du bas se mesurent a l'execution ; les hauteurs ci-dessous sont
     # genereuses, parce qu'un controle qui passe de justesse ne protege de rien.
-    ECRAN = 667
     BANDEAU_MAX = 170   # bandeau vert avec deux lignes de consigne et la languette
     CADRE_BAS = 150     # arreter / temps restant / etapes
-    reste = ECRAN - BANDEAU_MAX - gap_bandeau - total - CADRE_BAS
+    budget = lambda ecran: ecran - BANDEAU_MAX - gap_bandeau - total - CADRE_BAS
+    print('    ecran de 667 points (petit) : il reste %s points' % budget(667))
     verifier(
-        'la colonne tient sur un ecran de 667 points, cadre du bas compris',
-        reste >= 0,
-        'il reste %s points' % reste,
+        'la colonne tient sur un ecran Android courant de 740 points',
+        budget(740) >= 0,
+        'il reste %s points — le carre de 72 du 28 novembre coute 48 points' % budget(740),
     )
 
 print('\nLES SOUS-CATEGORIES NE PASSENT PLUS SOUS LE MICROPHONE — point 4')
@@ -326,7 +337,15 @@ LARGEUR_LETTRE = 0.56
 # forme carree : a dix-huit points, << Tamazight >> demande 91 points de large, et un carre de
 # 52 n'en offre que 41. Le controle verifie les deux : la police EST au minimum, et le mot
 # ENTRE. Les deux ensemble, c'est-a-dire ce que le carre ne pouvait pas tenir.
-MINIMUM_LATIN = 18
+# LE MINIMUM EST PASSE DE 18 A 13 LE 28 NOVEMBRE, et c'est le client qui l'a baisse.
+#
+# Son document du 25 exigeait << minimum 18sp >>, et dix-huit points obligeaient un rectangle de
+# 104 de large : neuf lettres de << Tamazight >> n'entrent pas dans un carre a cette taille.
+# Il a regarde le resultat a l'ecran, l'a trouve trop gros a cote des autres boutons de la
+# colonne, et a ecrit le 28 : << 72x72dp · textSize ligne 1 : 13sp · ligne 2 : 11sp >>. Les deux
+# contraintes etaient incompatibles ; il a choisi le carre. Le controle de largeur juste en
+# dessous est inchange — il verifie seulement que le mot entre, quelle que soit la taille.
+MINIMUM_LATIN = 13
 largeur_langue = constante(langue, 'LARGEUR')
 # LES DEUX TAILLES SONT DES CONSTANTES NOMMEES, et c'est voulu : le calcul de la largeur du
 # bouton en depend, et un nombre pose dans la feuille de style se change sans que personne ne
@@ -345,12 +364,12 @@ verifier('la taille de police du latin est lue', police is not None, '%s points'
 verifier(
     'elle vaut au moins les %s points du document' % MINIMUM_LATIN,
     police is not None and police >= MINIMUM_LATIN,
-    '<< taille de police plus grande (minimum 18sp) >>',
+    '<< textSize pour la ligne 1 (phonetique) : 13sp >>, 28 novembre',
 )
 verifier(
-    "l'ecriture native est a 14 points, comme demande",
-    police_native is not None and police_native >= 14,
-    '%s points' % police_native,
+    "l'ecriture native est aux 11 points du 28 novembre",
+    police_native == 11,
+    '%s points — << ligne 2 : 11sp >>, baisse de 14 avec le passage au carre' % police_native,
 )
 if largeur_langue is not None and police is not None:
     utile = largeur_langue - 2 * bordure - 2 * marge

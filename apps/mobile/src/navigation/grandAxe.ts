@@ -199,6 +199,20 @@ export function estVoieRapide(
 export type TronconCourant = {
   /** Limite reglementaire, en km/h. `null` quand ni les panneaux ni la carte ne l'ont dite. */
   limiteKmh?: number | null;
+  /**
+   * LA LIMITE REELLEMENT TAGUEE DANS OPENSTREETMAP, et elle seule. `null` = non taguee.
+   *
+   * ELLE EST DISTINCTE DE `limiteKmh`, ET C'EST TOUT LE SUJET DU 28 NOVEMBRE. `limiteKmh` est
+   * ce que la pastille rouge affiche : la valeur des panneaux QUAND ELLE EXISTE, et a defaut
+   * une valeur DEDUITE du type de route (`secondary` vaut cent). La deduction est bonne pour
+   * un affichage ; elle est fausse comme preuve. Une rue de village classee `secondary`
+   * ressortait a 100 km/h, et la regle concluait << rase campagne >> au milieu des maisons.
+   *
+   * Le document du client ecrit `step.maxSpeed()  // -1 si segment OSM non tague`, et toute sa
+   * cascade repose sur ce -1 : le niveau 1 ne doit se declencher que sur une valeur VRAIE.
+   * C'est ce champ-ci, et jamais `limiteKmh`, qui le porte.
+   */
+  limiteTagueeKmh?: number | null;
   /** Classe de route lue sur la carte : `motorway`, `trunk`, `primary`, `minor`... */
   classeRoute?: string | null;
   /** Du bati autour du vehicule ? Voir `estEnAgglomeration`. */
@@ -222,8 +236,15 @@ export type TronconCourant = {
  * `primary` est la classe d'OpenMapTiles pour la plupart des nationales algeriennes — celles
  * que Valhalla ne marque pas. Le document du client lui donne sa propre ligne, apres
  * l'autoroute : << primary -> 500 m >>.
+ *
+ * `secondary` A ETE AJOUTE LE 28 NOVEMBRE, a sa demande ecrite : << if (rc == "primary" || rc
+ * == "secondary") return 500.0 >>. Il faut savoir ce que cette ligne fait, parce qu'elle est
+ * exactement celle qui ramene le defaut d'Azeffoun : la route du village y est classee
+ * `secondary`, non taguee, et la carte n'y connait aucune ville. Sur la seule cascade du
+ * document, elle ressortirait donc a cinq cents metres — comme avant. C'est le niveau 2, et la
+ * vitesse reelle du GPS qui s'y trouve, qui la rattrape. Voir `seuilClignotementM`.
  */
-export const CLASSES_GRAND_AXE = ['primary'] as const;
+export const CLASSES_GRAND_AXE = ['primary', 'secondary'] as const;
 
 /** Cette classe de route est-elle celle d'une nationale, au sens des tuiles ? */
 export function estClassePrimaire(classeRoute: string | null | undefined): boolean {
@@ -231,60 +252,96 @@ export function estClassePrimaire(classeRoute: string | null | undefined): boole
   return (CLASSES_GRAND_AXE as readonly string[]).includes(classeRoute.toLowerCase());
 }
 
-/** A quelle distance de la manoeuvre les DEUX fleches commencent a clignoter, en metres. */
+/** Au-dessus de cette vitesse TAGUEE, on est hors agglomeration. << maxSpeed >= 70 >>. */
+export const MAXSPEED_RASE_MIN = 70;
+/** Jusqu'a cette vitesse TAGUEE, on est en agglomeration. << maxSpeed <= 60 >>. */
+export const MAXSPEED_AGGLO_MAX = 60;
+
+/**
+ * A quelle distance de la manoeuvre les DEUX fleches commencent a clignoter, en metres.
+ *
+ * ================================================================================
+ * LA CASCADE DU 28 NOVEMBRE, TRANSCRITE DE SON KOTLIN, NIVEAU PAR NIVEAU
+ * ================================================================================
+ *
+ *   fun getBlinkThreshold(step: RouteStep): Double {
+ *       val spd = step.maxSpeed()   // -1 si segment OSM non tague
+ *       val rc  = step.roadClass()
+ *       if (spd in 1.0..60.0) return 50.0    // NIVEAU 1 : vitesse connue — priorite absolue
+ *       if (spd >= 70.0)      return 500.0
+ *       if (step.isUrban())   return 50.0    // NIVEAU 2 : fallback
+ *       if (rc == "motorway" || rc == "trunk") return 500.0        // NIVEAU 3 : road_class
+ *       if (rc == "primary"  || rc == "secondary") return 500.0
+ *       if (rc == "residential" || rc == "tertiary") return 50.0
+ *       return 50.0
+ *   }
+ *
+ * CE QUI A CHANGE PAR RAPPORT AU 25 NOVEMBRE, ET QU'IL FAUT DIRE EN FACE.
+ *
+ * Le document du 25 exigeait `isUrban()` EN PREMIERE LIGNE, << peu importe maxSpeed >>. Celui
+ * du 28 met la vitesse taguee au-dessus. Les deux sont de lui, le second est le plus recent et
+ * il est marque << valide par le fondateur >> : c'est donc celui-ci qui s'applique. La
+ * consequence se nomme : une nationale REELLEMENT taguee 100 km/h qui traverse une ville
+ * reprend cinq cents metres, alors que depuis le 25 elle en avait cinquante. C'etait le
+ * << bug 1 >> de son document du 23. Si ce cas revient sur le terrain, une seule ligne est a
+ * deplacer — le niveau 2 passe avant le niveau 1 — et elle est signalee comme telle.
+ *
+ * `spd` NE PEUT PAS ETRE LA LIMITE AFFICHEE PAR LA PASTILLE. Son commentaire le dit lui-meme :
+ * << -1 si segment OSM non tague >>. Notre `limiteKmh` n'est jamais -1 : faute de tag, elle est
+ * DEDUITE du type de route. La brancher ici ferait entrer toutes les routes dans le niveau 1
+ * sur une supposition, et c'est exactement le defaut d'Azeffoun. Le niveau 1 lit donc
+ * `limiteTagueeKmh`, qui vaut `null` quand OpenStreetMap ne sait pas.
+ *
+ * LA VITESSE REELLE DU GPS EST AU NIVEAU 2, A COTE DE `isUrban()`. Elle y est parce que c'est
+ * la meme question — << sommes-nous en ville ? >> — posee a une source qui, elle, existe
+ * partout. Sans elle, la cascade ci-dessus REPRODUIT le defaut d'Azeffoun : route `secondary`,
+ * non taguee, carte muette, donc niveau 3 et cinq cents metres.
+ */
 export function seuilClignotementM(troncon: TronconCourant): number {
-  /* 1. EN AGGLOMERATION : CINQUANTE METRES, IMMEDIATEMENT.
-   *
-   *    << isUrban() = true -> 50 m IMMEDIATEMENT · Peu importe maxSpeed, peu importe
-   *    roadClass >>. C'est la premiere ligne de la fonction parce que le document l'exige comme
-   *    la premiere ligne, et parce que c'est le seul ordre qui corrige le bug rapporte deux fois
-   *    de suite : une nationale taguee 100 km/h EN VILLE (RN 68 a Jijel, CW 158 a Azeffoun).
-   *    Voir la note en tete de fichier pour ce que ce choix coute sur l'autoroute urbaine. */
+  /* ---------------------------------------------------------------------------------------
+   * NIVEAU 1 — LA VITESSE TAGUEE, PRIORITE ABSOLUE
+   * ------------------------------------------------------------------------------------ */
+  const taguee = troncon.limiteTagueeKmh;
+  if (typeof taguee === 'number' && Number.isFinite(taguee) && taguee > 0) {
+    /* << spd in 1.0..60.0 >> : la limite legale en agglomeration est de 50 en Algerie, et il
+     * laisse jusqu'a 60 pour les traversees de village taguees un peu au-dessus. */
+    if (taguee <= MAXSPEED_AGGLO_MAX) return ANTICIPATION_AGGLO_M;
+    if (taguee >= MAXSPEED_RASE_MIN) return ANTICIPATION_RASE_M;
+    /* ENTRE 61 ET 69, SA CASCADE NE REPOND PAS, et ce n'est pas un oubli de notre part : ses
+     * deux conditions laissent cet intervalle vide, et la suite decide. On le laisse vide
+     * aussi. */
+  }
+
+  /* ---------------------------------------------------------------------------------------
+   * NIVEAU 2 — SOMMES-NOUS EN VILLE ? DEUX FACONS DE REPONDRE
+   * ------------------------------------------------------------------------------------ */
+  /* << if (step.isUrban()) return 50.0 >> : ce que la CARTE dit du bati autour du vehicule.
+   * Voir agglomeration.ts. */
   if (troncon.agglomeration === true) return ANTICIPATION_AGGLO_M;
 
-  /* 1 BIS. ON ROULE LENTEMENT, ET LA ROUTE N'EST PAS UNE VOIE RAPIDE : CINQUANTE METRES.
+  /* ET CE QUE LE GPS DIT DE LA VITESSE REELLE — sa proposition du 27 novembre, << en dessous
+   * de 60 km/h, en general, c'est dans les villes >>. Voir vitesseAgglomeration.ts.
    *
-   *    LA PROPOSITION DU CLIENT, DU 27 NOVEMBRE : << en dessous de 60 km/h, en general, c'est
-   *    dans les [villes] >>. Elle arrive ici, juste apres la question 1, et il faut dire
-   *    precisement ce qu'elle repare.
-   *
-   *    LA QUESTION 2, JUSTE EN DESSOUS, FAIT CONFIANCE A UNE LIMITE QUI EST SOUVENT DEVINEE.
-   *    `useSpeedLimit` interroge d'abord les tuiles ; quand elles ne disent rien — c'est le cas
-   *    general en Algerie — elle DEDUIT la limite de la classe de route : `secondary` et
-   *    `primary` valent cent. Une rue de village classee `secondary` ressort donc a 100 km/h,
-   *    la question 2 conclut << rase campagne >> et la fleche clignote cinq cents metres avant
-   *    un carrefour de village. C'est exactement le defaut que le client a rapporte trois fois.
-   *
-   *    PASSER AVANT LA QUESTION 2 EST DONC LE POINT DE TOUTE LA REGLE : une mesure reelle doit
-   *    l'emporter sur une limite supposee.
-   *
-   *    MAIS PAS AVANT L'AUTOROUTE. Un bouchon roule a vingt kilometres a l'heure en rase
-   *    campagne, et la fleche de la bretelle doit quand meme s'allumer a cinq cents metres.
-   *    D'ou `estVoieRapide` ici, en negatif : sur autoroute et voie rapide, la vitesse ne
-   *    decide de rien, et les questions 2 et 3 reprennent la main.
-   *
-   *    LA CLASSE `primary` N'EST PAS EXCLUE, ELLE : c'est la nationale, et une nationale qui
-   *    traverse une ville est precisement le cas que le client decrit depuis le debut. */
+   * ELLE NE S'APPLIQUE PAS SUR AUTOROUTE NI VOIE RAPIDE : un bouchon roule a vingt kilometres
+   * a l'heure en rase campagne, et la bretelle doit quand meme s'annoncer a cinq cents metres.
+   * La nationale, elle, n'est pas exclue : c'est le cas qu'il decrit depuis le debut. */
   if (troncon.aggloVitesse === true && !estVoieRapide(troncon.surAutoroute, troncon.classeRoute)) {
     return ANTICIPATION_AGGLO_M;
   }
 
-  const limite = troncon.limiteKmh;
-  const limiteConnue = typeof limite === 'number' && Number.isFinite(limite) && limite > 0;
-
-  /* 2. LIMITE AU-DESSUS DE CINQUANTE : on est dehors, et la limite le dit. */
-  if (limiteConnue && limite > LIMITE_AGGLO_KMH) return ANTICIPATION_RASE_M;
-
-  /* 3. AUTOROUTE ET VOIE RAPIDE, meme sans limite taguee — c'est le bug 3, la sortie
-   *    d'autoroute sans `maxspeed` ou le repli prudent serait le pire des choix. */
+  /* ---------------------------------------------------------------------------------------
+   * NIVEAU 3 — LE TYPE DE ROUTE
+   * ------------------------------------------------------------------------------------ */
+  /* << rc == "motorway" || rc == "trunk" >>. Le drapeau `highway` de Valhalla compte aussi :
+   * c'est le bug 3, la sortie d'autoroute sans `maxspeed`. */
   if (estVoieRapide(troncon.surAutoroute, troncon.classeRoute)) return ANTICIPATION_RASE_M;
 
-  /* 4. NATIONALE, meme sans limite taguee : << primary -> 500 m >>. */
+  /* << rc == "primary" || rc == "secondary" >>. Voir CLASSES_GRAND_AXE pour ce que l'ajout de
+   * `secondary` ramene, et ce qui le rattrape. */
   if (estClassePrimaire(troncon.classeRoute)) return ANTICIPATION_RASE_M;
 
-  /* 5. TOUT LE RESTE : cinquante metres. Cela couvre la limite de ville (50 km/h tague) et le
-   *    cas << rien de sur >>, << agglomeration supposee >> du point E du correctif v2. Mieux
-   *    vaut clignoter trop tard sur une route qu'on ne reconnait pas que promettre un carrefour
-   *    a cinq cents metres sans savoir lequel. */
+  /* << rc == "residential" || rc == "tertiary" >> et << return 50.0 // defaut prudent >> : une
+   * seule et meme reponse. Mieux vaut clignoter trop tard sur une route qu'on ne reconnait pas
+   * que promettre un carrefour a cinq cents metres sans savoir lequel. */
   return ANTICIPATION_AGGLO_M;
 }

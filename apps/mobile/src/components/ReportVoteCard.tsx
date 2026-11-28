@@ -84,6 +84,14 @@ function partEcoulee(report: Report): number | null {
   return Math.min(1, Math.max(0, (Date.now() - debut) / (fin - debut)));
 }
 
+/**
+ * Distance maximale, en metres, a laquelle on peut voter sur un signalement.
+ *
+ * << Le bouton 'Disparu'/'Toujours la' n'est actif que si l'utilisateur est a <= 1 km du
+ * point. >> — correction 6 du 28 novembre.
+ */
+export const PERIMETRE_VOTE_M = 1000;
+
 export function ReportVoteCard({
   report,
   pending,
@@ -101,6 +109,9 @@ export function ReportVoteCard({
    * feuille ancree en bas : son dernier element doit rester atteignable au pouce. */
   const insets = useSafeAreaInsets();
   const couleur = REPORT_COLORS[report.kind] ?? VERT;
+  /* Voir le bloc du perimetre, plus bas, pour ce que cette ligne empeche. Une distance absente
+   * vaut TROP LOIN : sans position, rien ne prouve qu'on est sur place. */
+  const horsPerimetre = typeof distanceM !== 'number' || distanceM > PERIMETRE_VOTE_M;
   /* Calculee une fois : elle apparait en sous-titre ET en puce. `null` quand la date est
    * illisible — on n'affiche alors rien plutot qu'un « il y a NaN min ». */
   const anciennete = depuis(report.createdAt, t);
@@ -166,8 +177,32 @@ export function ReportVoteCard({
             ) : null}
           </View>
 
+          {/* ================================================================================
+              LE PERIMETRE D'UN KILOMETRE — CORRECTION 6 DU 28 NOVEMBRE
+              ================================================================================
+
+              << Le bouton 'Disparu'/'Toujours la' n'est actif que si l'utilisateur est a
+              <= 1 km du point. >>
+
+              CE QUE CELA EMPECHE, ET QUI N'ETAIT EMPECHE PAR RIEN. Deux votes de deux
+              telephones differents retirent un symbole de la carte POUR TOUT LE MONDE. Sans
+              perimetre, deux personnes a Oran peuvent effacer un barrage a Tizi Ouzou sans
+              l'avoir vu — et le serveur n'a aucun moyen de faire la difference, puisqu'un vote
+              ne porte pas de position.
+
+              LA DISTANCE INCONNUE COMPTE COMME TROP LOIN. Sans position, rien ne prouve qu'on
+              est sur place : c'est le meme raisonnement que les quinze metres de
+              l'enregistrement d'un lieu. Le cas est d'ailleurs rare — cette carte s'ouvre
+              d'elle-meme a l'approche d'un signalement, ce qui suppose une position connue.
+
+              LE MESSAGE REMPLACE LES BOUTONS AU LIEU DE LES GRISER : un bouton gris invite a
+              appuyer et ne dit pas pourquoi il ne repond pas. */}
           {message ? (
             <Text style={styles.message}>{message}</Text>
+          ) : horsPerimetre ? (
+            <Text style={styles.message}>
+              {t('report.tooFarToVote', { km: PERIMETRE_VOTE_M / 1000 })}
+            </Text>
           ) : pending ? (
             <ActivityIndicator color={VERT} style={{ marginTop: spacing.sm }} />
           ) : (

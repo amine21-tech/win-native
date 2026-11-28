@@ -2252,7 +2252,12 @@ ${t(`report.badge_${report.kind}`)}`,
   /* TROIS VALEURS D'UNE SEULE LECTURE DE LA CARTE — correctif Fleches. La pastille rouge
    * n'affiche que la premiere ; les deux autres disent aux fleches a quelle distance
    * clignoter. Les calculer ailleurs aurait voulu dire interroger la carte deux fois. */
-  const { limiteKmh: speedLimit, agglomeration, classeRoute } = useSpeedLimit({
+  const {
+    limiteKmh: speedLimit,
+    limiteTagueeKmh,
+    agglomeration,
+    classeRoute,
+  } = useSpeedLimit({
     active: navigating,
     mapRef,
     here: position,
@@ -2992,6 +2997,7 @@ ${t(`report.badge_${report.kind}`)}`,
           onBack={exitNavigationToHome}
           onLayoutBounds={onNavLayoutBounds}
           limitKmh={speedLimit}
+          limiteTagueeKmh={limiteTagueeKmh}
           agglomeration={agglomeration}
           classeRoute={classeRoute}
           /* LA PASTILLE D'ALERTE REDUITE ENTRE DANS LA COLONNE — point 2 du 22 novembre.

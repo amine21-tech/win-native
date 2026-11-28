@@ -166,11 +166,26 @@ verifier(
 );
 
 console.log('\nLES CAS LIMITES DU SEUIL');
-verifier('50 km/h tague : ville', seuilClignotementM({ limiteKmh: 50 }) === AGGLO);
-verifier('51 km/h sans bati : rase campagne', seuilClignotementM({ limiteKmh: 51 }) === RASE);
+verifier('50 km/h tague : ville', seuilClignotementM({ limiteTagueeKmh: 50 }) === AGGLO);
+/* LA LIMITE QUI DECIDE EST DESORMAIS LA LIMITE TAGUEE, ET LE SEUIL EST A 60 — correction 1 du
+ * 28 novembre. Deux changements dans la meme ligne :
+ *   - `limiteKmh` est la valeur AFFICHEE, souvent deduite du type de route. Elle ne decide plus
+ *     de rien : c'est `limiteTagueeKmh` qui porte le `step.maxSpeed()` de son Kotlin, et qui
+ *     vaut `null` quand OpenStreetMap ne sait pas ;
+ *   - la frontiere passe de 50 a << <= 60 ville, >= 70 campagne >>, ses chiffres. */
+verifier('60 km/h tague : ville', seuilClignotementM({ limiteTagueeKmh: 60 }) === AGGLO);
+verifier(
+  '70 km/h tague, sans bati : rase campagne',
+  seuilClignotementM({ limiteTagueeKmh: 70 }) === RASE,
+);
+verifier(
+  'une limite seulement DEDUITE ne suffit plus a dire << campagne >>',
+  seuilClignotementM({ limiteKmh: 100, classeRoute: 'minor' }) === AGGLO,
+  'c est le defaut d Azeffoun : une rue de village devinee a 100 km/h',
+);
 verifier(
   'aucune information du tout : cinquante metres',
-  seuilClignotementM({}) === AGGLO && seuilClignotementM({ limiteKmh: -1 }) === AGGLO,
+  seuilClignotementM({}) === AGGLO && seuilClignotementM({ limiteTagueeKmh: -1 }) === AGGLO,
   'le -1 que le document cite, le null et l absence sont le meme cas',
 );
 verifier(
@@ -377,10 +392,13 @@ verifier(
 );
 verifier(
   'les trois valeurs descendent du meme endroit jusqu aux deux fleches',
-  /limiteKmh: speedLimit, agglomeration, classeRoute \} = useSpeedLimit/.test(ecran) &&
+  /limiteKmh: speedLimit,\s*limiteTagueeKmh,\s*agglomeration,\s*classeRoute,\s*\} = useSpeedLimit/.test(
+    ecran,
+  ) &&
     /agglomeration=\{agglomeration\}/.test(ecran) &&
     (bandeau.match(/agglomeration=\{agglomeration\}/g) ?? []).length === 2 &&
-    (bandeau.match(/classeRoute=\{classeRoute\}/g) ?? []).length === 2,
+    (bandeau.match(/classeRoute=\{classeRoute\}/g) ?? []).length === 2 &&
+    (bandeau.match(/limiteTagueeKmh=\{limiteTagueeKmh\}/g) ?? []).length === 2,
 );
 
 console.log(

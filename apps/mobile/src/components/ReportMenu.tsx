@@ -63,6 +63,8 @@ const TEXTE_CARTE_DOUX = '#5E6B64';
 const VERT_WIN = '#1A6B45';
 const BORDURE_PANNEAU = 2.5;
 const MARGE_PANNEAU = 14;
+/** Espace entre deux tuiles de la grille. Voir `styles.grid` pour l'arithmetique des 31,5 %. */
+const GOUTTIERE = 6;
 
 /** Menu de signalement : grille 2 colonnes, heritee de `.alert-menu`/`.am-grid` en v83. */
 export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, avanceSegmentM }: Props) {
@@ -300,7 +302,30 @@ const styles = StyleSheet.create({
     backgroundColor: '#D8DCDE',
     marginBottom: spacing.md,
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'space-between' },
+  /* ================================================================================
+   * TROIS COLONNES, ET PLUS DEUX — CORRECTION 5 DU 28 NOVEMBRE
+   * ================================================================================
+   *
+   *   << Actuellement : grille 2 colonnes -> scroll obligatoire (CIRCULATION masque). Solution :
+   *   passer a 3 colonnes. Toutes les categories et tous les items doivent etre visibles SANS
+   *   SCROLL sur un ecran de 6 pouces standard. >>
+   *
+   * CE QUE LA TROISIEME COLONNE FAIT GAGNER, EN LIGNES. Douze tuiles reparties en trois
+   * sections : deux en CIRCULATION, huit en ROUTE, deux en ENVIRONNEMENT. A deux colonnes cela
+   * fait 1 + 4 + 1 = six rangees ; a trois, 1 + 3 + 1 = cinq. Une rangee de moins, et des
+   * tuiles plus basses parce qu'elles sont plus etroites : c'est la somme des deux qui fait
+   * entrer le panneau dans l'ecran, pas la troisieme colonne a elle seule.
+   *
+   * `justifyContent` PASSE DE `space-between` A `flex-start`, ET CE N'EST PAS UN DETAIL. Avec
+   * `space-between`, une rangee incomplete — et il y en a deux : CIRCULATION et ENVIRONNEMENT
+   * n'ont que deux tuiles — colle ses deux tuiles aux bords opposes, avec un trou au milieu.
+   * A deux colonnes cela ne se voyait pas : une rangee de deux etait une rangee pleine. */
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: GOUTTIERE,
+    justifyContent: 'flex-start',
+  },
   /* LE TITRE DE SECTION : petit, espace, dans le gris du theme — il range, il ne se lit pas.
    * En majuscules comme la maquette : a cette taille, c'est ce qui le distingue d'un libelle de
    * carte sans avoir a le grossir. */
@@ -313,20 +338,26 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   item: {
-    width: '48%',
+    /* TROIS FOIS 31,5 % FONT 94,5 %, ET LES DEUX GOUTTIERES PRENNENT LE RESTE. Un tiers tout
+     * rond (33,33 %) ne laisserait rien entre les tuiles et la troisieme passerait a la ligne
+     * des que la gouttiere existe — c'est la faute classique de ce reglage. */
+    width: '31.5%',
     borderWidth: EPAISSEUR_CARTE,
-    // 16 points : des angles plus doux que le reste de l'interface, parce que ces cartes se
-    // touchent vite et mal.
-    borderRadius: 16,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    marginBottom: spacing.sm,
+    // 16 points a deux colonnes, 13 a trois : le rayon doit suivre la largeur, sinon une petite
+    // tuile n'a plus de cotes droits du tout.
+    borderRadius: 13,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 4,
+    marginBottom: 6,
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
   },
+  /* << icone ~24dp, texte ~8sp >> : l'icone garde sa taille — c'est elle qu'on reconnait d'un
+   * coup d'oeil, et la retrecir couterait plus que les quelques points gagnes. Ce sont les deux
+   * lignes de texte qui maigrissent. */
   emoji: { fontSize: 24 },
-  itemLabel: { fontSize: 14, fontWeight: '800' as const, marginTop: 2 },
-  itemSub: { fontSize: 10.5, textAlign: 'center', lineHeight: 13 },
+  itemLabel: { fontSize: 11, fontWeight: '800' as const, marginTop: 1 },
+  itemSub: { fontSize: 8.5, textAlign: 'center', lineHeight: 11 },
   /* Le badge deborde du coin : pose a l'interieur, il se confondrait avec le contenu ; a cheval
    * sur le bord, il se lit comme une etiquette collee. */
   badge: {

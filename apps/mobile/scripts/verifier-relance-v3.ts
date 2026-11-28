@@ -216,14 +216,26 @@ verifier(
 /* L'ECART ASSUME N° 1 : la taille. On verifie que le minimum du document est tenu ET que le
  * mot entre, ce que le carre ne permettait pas. L'arithmetique complete est refaite par
  * scripts/verifier-chevauchements.py, qui mesure aussi la colonne entiere. */
+/* LES DEUX TAILLES DE LA RELANCE v3 — 18sp ET 14sp — ONT ETE ANNULEES LE 28 NOVEMBRE.
+ *
+ * Son correctif final ecrit : << 72x72dp · textSize ligne 1 : 13sp · ligne 2 : 11sp >>. Les deux
+ * contraintes etaient incompatibles : a dix-huit points, << Tamazight >> demande quatre-vingt-
+ * onze points de large et le bouton ne peut pas etre carre. Il a vu le rectangle a l'ecran, l'a
+ * trouve trop gros a cote des autres boutons de la colonne, et a choisi le carre. On verifie
+ * donc les NOUVELLES valeurs, et on garde la trace de celles qu'elles remplacent. */
 verifier(
-  '<< taille de police plus grande (minimum 18sp) >> pour la ligne latine',
-  /const TAILLE_LATIN = (1[89]|[2-9][0-9]);/.test(langue) && /fontSize: TAILLE_LATIN/.test(langue),
-  'ce minimum est ce qui a fait perdre au bouton sa forme carree',
+  '<< textSize ligne 1 : 13sp >>, et plus les 18 de la relance v3',
+  /const TAILLE_LATIN = 13;/.test(langue),
+  'le carre de 72 ne peut pas tenir dix-huit points de police',
 );
 verifier(
-  "l'ecriture native est en dessous, a 14 points",
-  /const TAILLE_NATIVE = 14;/.test(langue) && /fontSize: TAILLE_NATIVE/.test(langue),
+  "<< ligne 2 : 11sp >> pour l'ecriture native",
+  /const TAILLE_NATIVE = 11;/.test(langue),
+);
+verifier(
+  '<< 72x72dp >> : le bouton est redevenu carre',
+  /const LARGEUR = 72;/.test(langue) && /const HAUTEUR = 72;/.test(langue),
+  '<< meme taille que les autres boutons de la colonne gauche >>',
 );
 verifier(
   'les deux boutons font la MEME taille',

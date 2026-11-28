@@ -7,7 +7,10 @@ import { useMyPlaces } from '../place/useMyPlaces';
 import { claimContributor, useContributor } from '../place/useContributor';
 import { formatDistance, haversine } from '../shared';
 import { api } from '../api/client';
-import { radius, spacing, typography, type Palette } from '../theme';
+import { palette, radius, spacing, typography, type Palette } from '../theme';
+import { BadgeVipProfil } from './vip/BadgeVipProfil';
+import { CadreDoreRotatif } from './vip/CadreDoreRotatif';
+import { FOND_CARTE_VIP } from './vip/degradeDore';
 
 type ContributorMe = {
   placesCount: number;
@@ -17,6 +20,11 @@ type ContributorMe = {
   rank: number;
   total: number;
 };
+
+/** Diametre du cadre VIP. Le rond ordinaire fait 64 ; le cadre de quatre points et ses deux
+ *  points d'espace interieur rendraient la photo plus petite a diametre egal, d'ou les douze
+ *  points de plus : la tete garde sa taille, le cadre s'ajoute autour. */
+const TAILLE_AVATAR_VIP = 76;
 
 const BADGES = [
   { emoji: '🥉', min: 1, labelKey: 'badge1' as const },
@@ -36,7 +44,7 @@ type Props = {
 };
 
 /** Panneau « Mes contributions », repris de `#profilePanel`/renderProfilePanel() en v83. */
-export function ProfilePanel({ visible, onClose, colors, position, onOpenPlace }: Props) {
+export function ProfilePanel({ visible, onClose, colors: couleursDuTheme, position, onOpenPlace }: Props) {
   const mine = useMyPlaces(visible);
   const { isContributor, refresh: refreshContributor } = useContributor();
   /* L'entree « contributeur » reste fermee par defaut. Un utilisateur ordinaire ne doit pas
@@ -46,6 +54,30 @@ export function ProfilePanel({ visible, onClose, colors, position, onOpenPlace }
   const [code, setCode] = useState('');
   const [codeState, setCodeState] = useState<'idle' | 'checking' | 'bad'>('idle');
   const { t } = useTranslation();
+
+  /**
+   * ================================================================================
+   * LE PROFIL VIP — CORRECTION 4 DU 28 NOVEMBRE
+   * ================================================================================
+   *
+   * QUI EST VIP, DANS CETTE APPLICATION. Le document montre << Ali M. · Membre VIP >> en face
+   * de << Ali M. · Utilisateur >>, sans dire ce qui separe les deux. Le seul statut de personne
+   * que l'application connaisse est celui de PORTEUR DU CODE WIN — celui qu'on saisit plus bas
+   * dans ce meme panneau, et qui donne deja droit aux fiches VIP et a leurs promotions. C'est
+   * donc lui. Si le fondateur voulait un autre critere — un nombre de contributions, par
+   * exemple —, c'est cette seule ligne qui change.
+   *
+   * LE FOND DE LA CARTE SUIT, ET IL ENTRAINE TOUT LE RESTE. << Fond fonce dore : #2A2200
+   * (different du fond standard) >>. Un fond sombre impose des textes clairs : en plein jour,
+   * le theme de l'application rend un texte presque noir, qui disparaitrait. On ne retouche pas
+   * chaque ligne pour autant — on remet au panneau entier la palette de NUIT, dont le fond est
+   * remplace par l'or sombre du document. Les vingt-trois couleurs du panneau suivent alors
+   * d'elles-memes, et un profil ordinaire ne voit aucune difference.
+   */
+  const estVip = isContributor;
+  const colors: Palette = estVip
+    ? { ...palette.dark, surface: FOND_CARTE_VIP, surfaceAlt: '#3B3100' }
+    : couleursDuTheme;
 
   const { data, isLoading } = useQuery({
     queryKey: ['contributors', 'me'],
@@ -64,9 +96,20 @@ export function ProfilePanel({ visible, onClose, colors, position, onOpenPlace }
             <Text style={{ color: colors.textMuted, fontSize: 18 }}>✕</Text>
           </Pressable>
 
-          <View style={[styles.avatar, { backgroundColor: colors.surfaceAlt }]}>
-            <Text style={{ fontSize: 30 }}>👤</Text>
-          </View>
+          {/* LE CADRE DORE TOURNANT, RESERVE AU PROFIL VIP — et c'est tout l'objet du
+              document : << Le profil VIP se distingue du profil standard >>. Un profil ordinaire
+              garde exactement le rond qu'il avait, sans cadre, sans halo et sans badge. */}
+          {estVip ? (
+            <CadreDoreRotatif taille={TAILLE_AVATAR_VIP}>
+              <Text style={{ fontSize: 30 }}>👤</Text>
+            </CadreDoreRotatif>
+          ) : (
+            <View style={[styles.avatar, { backgroundColor: colors.surfaceAlt }]}>
+              <Text style={{ fontSize: 30 }}>👤</Text>
+            </View>
+          )}
+          {/* << Texte '★ VIP ★' centre SOUS l'avatar >>. */}
+          {estVip ? <BadgeVipProfil /> : null}
           <Text style={[typography.heading, styles.rankLabel, { color: colors.text }]}>🏅 {rankLabel}</Text>
 
           {isLoading ? (

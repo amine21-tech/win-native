@@ -50,10 +50,32 @@ export const QUEUE_COMETE = 0.05;
  *
  * Le document se contredit d'ailleurs lui-meme : sa maquette montre une trainee vert clair
  * bien visible, que 8 % d'opacite ne donneraient jamais. La couleur demandee, #B4E6D2, est
- * appliquee exactement ; c'est ce seul nombre qui reste a 0,6. Une ligne a changer si le client
- * confirme vouloir vraiment 8 %.
+ * appliquee exactement.
+ *
+ * ================================================================================
+ * LE CLIENT A TRANCHE LE 28 NOVEMBRE, ET DANS L'AUTRE SENS : PLEINE OPACITE
+ * ================================================================================
+ *
+ * Sa correction 2 donne le degrade en clair, avec les valeurs alpha de MapLibre :
+ *
+ *     stop(0f,   rgba(26, 92, 55, 0))      // debut : transparent
+ *     stop(0.6f, rgba(26, 92, 55, 100))    // milieu : semi-opaque
+ *     stop(1f,   rgba(26, 92, 55, 255))    // fin (fleche) : plein
+ *
+ * Deux cent cinquante-cinq, c'est-a-dire UN. La question posee depuis le 8 novembre — 0,08 ou
+ * 0,6 ? — est donc reglee, et par le haut : juste derriere le vehicule, la trainee est pleine.
+ * Elle s'efface ensuite jusqu'a disparaitre, ce qui est exactement ce que la montee lineaire
+ * ci-dessous fait deja ; seul son sommet change.
+ *
+ * CE QU'ON NE REPREND PAS DE SON CODE, ET POURQUOI C'EST SIGNALE. Son `lineGradient` est pose
+ * sur une couche qui ne contient QUE le trace parcouru : son << debut >> est donc le point de
+ * depart du trajet, et le fondu s'etale sur tout ce qui a ete parcouru. Chez nous le degrade
+ * est pose sur le trace ENTIER — c'est ce qui evite de redecouper la geometrie a chaque
+ * seconde, et c'est le correctif du point 10 — et la trainee garde sa longueur de cinq pour
+ * cent, SA valeur a lui du 3 novembre. Sur un trajet de trois cents kilometres, son degrade
+ * ferait cent cinquante kilometres de fondu ; une comete a une queue courte.
  */
-export const OPACITE_QUEUE = 0.6;
+export const OPACITE_QUEUE = 1;
 
 /**
  * Couleur hexadecimale diluee en rgba(). MapLibre n'accepte pas de teinter une couleur dans une
