@@ -203,6 +203,15 @@ export type TronconCourant = {
   classeRoute?: string | null;
   /** Du bati autour du vehicule ? Voir `estEnAgglomeration`. */
   agglomeration?: boolean | null;
+  /**
+   * A-t-on roule lentement pendant les vingt dernieres secondes ? Voir
+   * `vitesseAgglomeration.ts`.
+   *
+   * CE CHAMP EXISTE PARCE QUE LA CARTE SE TAIT LA OU LE CLIENT ROULE. `agglomeration` lit le
+   * bati, les rues nommees et les commerces ; a Azeffoun, OpenStreetMap n'en contient aucun, et
+   * la detection repond non au milieu du village. La vitesse, elle, ne demande rien a la carte.
+   */
+  aggloVitesse?: boolean | null;
   /** Drapeau `highway` de la manoeuvre Valhalla. */
   surAutoroute?: boolean | null;
 };
@@ -232,6 +241,33 @@ export function seuilClignotementM(troncon: TronconCourant): number {
    *    de suite : une nationale taguee 100 km/h EN VILLE (RN 68 a Jijel, CW 158 a Azeffoun).
    *    Voir la note en tete de fichier pour ce que ce choix coute sur l'autoroute urbaine. */
   if (troncon.agglomeration === true) return ANTICIPATION_AGGLO_M;
+
+  /* 1 BIS. ON ROULE LENTEMENT, ET LA ROUTE N'EST PAS UNE VOIE RAPIDE : CINQUANTE METRES.
+   *
+   *    LA PROPOSITION DU CLIENT, DU 27 NOVEMBRE : << en dessous de 60 km/h, en general, c'est
+   *    dans les [villes] >>. Elle arrive ici, juste apres la question 1, et il faut dire
+   *    precisement ce qu'elle repare.
+   *
+   *    LA QUESTION 2, JUSTE EN DESSOUS, FAIT CONFIANCE A UNE LIMITE QUI EST SOUVENT DEVINEE.
+   *    `useSpeedLimit` interroge d'abord les tuiles ; quand elles ne disent rien — c'est le cas
+   *    general en Algerie — elle DEDUIT la limite de la classe de route : `secondary` et
+   *    `primary` valent cent. Une rue de village classee `secondary` ressort donc a 100 km/h,
+   *    la question 2 conclut << rase campagne >> et la fleche clignote cinq cents metres avant
+   *    un carrefour de village. C'est exactement le defaut que le client a rapporte trois fois.
+   *
+   *    PASSER AVANT LA QUESTION 2 EST DONC LE POINT DE TOUTE LA REGLE : une mesure reelle doit
+   *    l'emporter sur une limite supposee.
+   *
+   *    MAIS PAS AVANT L'AUTOROUTE. Un bouchon roule a vingt kilometres a l'heure en rase
+   *    campagne, et la fleche de la bretelle doit quand meme s'allumer a cinq cents metres.
+   *    D'ou `estVoieRapide` ici, en negatif : sur autoroute et voie rapide, la vitesse ne
+   *    decide de rien, et les questions 2 et 3 reprennent la main.
+   *
+   *    LA CLASSE `primary` N'EST PAS EXCLUE, ELLE : c'est la nationale, et une nationale qui
+   *    traverse une ville est precisement le cas que le client decrit depuis le debut. */
+  if (troncon.aggloVitesse === true && !estVoieRapide(troncon.surAutoroute, troncon.classeRoute)) {
+    return ANTICIPATION_AGGLO_M;
+  }
 
   const limite = troncon.limiteKmh;
   const limiteConnue = typeof limite === 'number' && Number.isFinite(limite) && limite > 0;

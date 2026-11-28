@@ -179,9 +179,24 @@ verifier(
   'voix enregistree, langue des textes, message de bienvenue',
 );
 verifier(
-  '<< Carre Derija inchange >> : son mot, son ecriture, sa couleur verte',
-  langue.includes("latin: 'Derija'") && langue.includes('دارجة') && langue.includes('#0A4A24'),
-  'vert WIN, texte dore — point 1 du 22 novembre',
+  '<< Carre Derija inchange >> : son mot et son ecriture',
+  langue.includes("latin: 'Derija'") && langue.includes('دارجة'),
+  'point 1 du 22 novembre',
+);
+/* LES COULEURS SONT CELLES DE LA MAQUETTE DE LA PAGE 3, ET PLUS CELLES DU TEXTE DU 22 NOVEMBRE.
+ *
+ * Cette verification attendait le vert #0A4A24 et un Tamazight brun-rouge, parce que c'est ce
+ * que le paragraphe du 22 novembre decrivait. La maquette de la relance v3 dessine autre chose
+ * — deux carres IDENTIQUES, fond (29, 96, 63), bordure (200, 135, 14), texte blanc — et le
+ * client a demande le 27 novembre qu'elle soit reproduite telle quelle. Les valeurs ci-dessous
+ * sont les pixels de sa page, releves un par un. */
+verifier(
+  'les deux carres sont jumeaux, comme la maquette les dessine',
+  langue.includes("const VERT_MAQUETTE = '#1D603F'") &&
+    langue.includes("const OR_MAQUETTE = '#C8880E'") &&
+    langue.includes("const TEXTE_MAQUETTE = '#FFFFFF'") &&
+    !langue.includes('#7A3B1F'),
+  '<< meme carre >>, << meme taille >> : plus de brun-rouge, plus de texte dore au repos',
 );
 verifier(
   "l'appui long coupe toujours la voix, sur les DEUX boutons",
@@ -290,10 +305,21 @@ verifier(
   /getCurrentPositionAsync/.test(codeFormulaire) && /haversine\(ici\.lat, ici\.lon/.test(codeFormulaire),
   'equivalent de Location.distanceBetween()',
 );
+/* LE RENVERSEMENT DU 27 NOVEMBRE. Ces deux verifications affirmaient l'inverse : un GPS muet
+ * laissait enregistrer, pour ne pas punir un recepteur qui ne repond pas. Le client a ferme ce
+ * trou en une phrase — << il faut que ca bloque absolument >> — et le raisonnement se tient :
+ * sans mesure, rien ne prouve qu'on est sur place, et il suffisait de couper la localisation
+ * pour supprimer la regle entiere. Elles disent donc maintenant le contraire, et elles
+ * verifient AUSSI que l'attente est bornee : un bouton qui tourne sans fin ne vaut pas mieux. */
 verifier(
-  'un GPS muet n invente pas une distance',
-  /ici = null/.test(codeFormulaire) && /if \(ici\)/.test(codeFormulaire),
-  'sans fix on laisse passer : refuser sur une mesure absente bloquerait tout le monde',
+  'un GPS muet BLOQUE l enregistrement',
+  /if \(!ici\) \{\s*setError\(t\('addPlace\.gpsRequired'\)\);\s*return;/.test(codeFormulaire),
+  '<< il faut que ca bloque absolument >>, 27 novembre',
+);
+verifier(
+  'et l attente d une position est bornee',
+  /ATTENTE_GPS_MS/.test(codeFormulaire) && /Promise\.race/.test(codeFormulaire),
+  'le GPS ne leve pas d erreur quand il cherche : il cherche, simplement',
 );
 verifier(
   '<< Bouton "Garder tel quel" masque (View.GONE) si trop loin >>',

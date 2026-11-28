@@ -409,6 +409,7 @@
     "gpsCheck": "Vérifiez que le point sur la carte est bien à votre position exacte avant d'enregistrer. Un GPS mal stabilisé peut fausser les coordonnées.",
     "gpsAccuracy": "Précision GPS actuelle : {{m}} m",
     "gpsUnstable": "GPS en cours de stabilisation — attendez quelques secondes.",
+    "gpsRequired": "Position introuvable. Un lieu ne peut etre enregistre que sur place : active le GPS, sors a l'air libre, puis reessaie.",
     "savedCheckTitle": "Vérification recommandée",
     "savedCheck": "Retapez le nom de ce lieu dans la recherche. Si la distance affichée correspond à votre position réelle (par exemple 50 m), l'enregistrement est correct. Si elle est anormalement grande (10 km ou plus), supprimez-le et recommencez avec un GPS mieux stabilisé.",
     "address": "Adresse",

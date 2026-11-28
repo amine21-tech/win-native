@@ -78,17 +78,40 @@ const VERIFY_SUSPICIOUS_M = 300;
  * GPS FRAICHE en haute precision, comme la double verification : reutiliser le releve qui a
  * servi a remplir les coordonnees reviendrait a comparer une erreur avec elle-meme.
  *
- * CE QUI N'EST PAS CASSE. Un GPS muet ne bloque personne : sans mesure, on enregistre comme
- * avant — on ne reproche pas a un contributeur un recepteur qui ne repond pas. Et le refus
- * n'est jamais un cul-de-sac : il porte le bouton qui replace la fiche sur la position reelle,
- * donc un appui suffit pour continuer.
+ * UN GPS MUET BLOQUE AUSSI — CORRECTION DU 27 NOVEMBRE, et c'est un renversement assume.
  *
- * LE CODE WIN RESTE AU-DESSUS DE LA REGLE. Une fiche partenaire se saisit au bureau, a partir
+ * Ce paragraphe disait jusqu'ici le contraire : sans mesure, on enregistrait comme avant, pour
+ * ne pas reprocher a un contributeur un recepteur qui ne repond pas. C'etait un trou, et le
+ * client l'a ferme en une phrase : << il faut que ca bloque absolument. Quand c'est en dehors
+ * de cette distance, si c'est a plusieurs kilometres, on peut pas faire d'enregistrement d'un
+ * lieu. >>
+ *
+ * LE RAISONNEMENT EST SIMPLE : sans mesure, on ne sait PAS si l'on est sur place. Enregistrer
+ * quand meme, c'est accorder le benefice du doute a celui qui n'a rien prouve — et il suffit
+ * de couper la localisation du telephone pour que la regle entiere disparaisse. Une regle
+ * qu'on desactive en deux appuis n'en est pas une.
+ *
+ * CE QUI RESTE OUVERT, pour que le refus ne soit jamais un cul-de-sac : le message dit quoi
+ * faire (activer le GPS, sortir a l'air libre), et le refus de distance porte toujours le
+ * bouton qui replace la fiche sur la position reelle — un appui suffit pour continuer.
+ *
+ * ET L'ATTENTE EST BORNEE. `getCurrentPositionAsync` en haute precision peut chercher une
+ * minute entiere a l'interieur d'un batiment, sans jamais echouer ni repondre. Un bouton
+ * << Enregistrer >> qui tourne indefiniment est aussi mauvais qu'un enregistrement faux : on
+ * laisse donc `ATTENTE_GPS_MS` et on refuse ensuite, avec le meme message.
+ *
+ * LE CODE WIN RESTE AU-DESSUS DE LA REGLE, ET C'EST LE SEUL POINT LAISSE EN L'ETAT le 27
+ * novembre : le client a dit << absolument >> sans nommer le code WIN, et son document du 24
+ * ecrivait noir sur blanc << pour tout utilisateur NORMAL >>. Entre les deux, on garde ce qui
+ * est ecrit et on lui pose la question plutot que de trancher seul. Une fiche partenaire se saisit au bureau, a partir
  * de coordonnees communiquees par le commercant — c'est pour cela que les deux champs de
  * latitude et longitude existent. Le document le dit lui-meme : << pour tout utilisateur
  * NORMAL >>.
  */
 const MAX_DISTANCE_M = 15;
+
+/** Au-dela, on considere que le GPS ne repondra pas et on refuse. Voir MAX_DISTANCE_M. */
+const ATTENTE_GPS_MS = 12_000;
 
 /**
  * TROIS PHOTOS PRISES SUR PLACE, DEUX CHOISIES DANS LE TELEPHONE — document du 24 novembre.
@@ -504,20 +527,28 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
       if (!vipCode) {
         let ici: { lat: number; lon: number } | null = null;
         try {
-          const fix = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.BestForNavigation,
-          });
-          ici = { lat: fix.coords.latitude, lon: fix.coords.longitude };
+          /* LA COURSE CONTRE LA MONTRE : la premiere des deux promesses qui repond l'emporte.
+           * Sans elle, une mesure qui ne vient jamais laisse le bouton tourner sans fin — le
+           * GPS ne leve pas d'erreur quand il cherche, il cherche, simplement. */
+          const fix = await Promise.race([
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.BestForNavigation }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), ATTENTE_GPS_MS)),
+          ]);
+          ici = fix ? { lat: fix.coords.latitude, lon: fix.coords.longitude } : null;
         } catch {
-          // GPS muet : on n'invente pas une distance, et on n'empeche pas d'enregistrer.
           ici = null;
         }
-        if (ici) {
-          const ecart = haversine(ici.lat, ici.lon, saveLat, saveLon);
-          if (ecart > MAX_DISTANCE_M) {
-            setTropLoinM(ecart);
-            return;
-          }
+        /* PAS DE MESURE, PAS D'ENREGISTREMENT — correction du 27 novembre, voir MAX_DISTANCE_M.
+         * C'est le trou que le client a demande de fermer : sans position, rien ne prouve qu'on
+         * est sur place, et le benefice du doute revenait a supprimer la regle. */
+        if (!ici) {
+          setError(t('addPlace.gpsRequired'));
+          return;
+        }
+        const ecart = haversine(ici.lat, ici.lon, saveLat, saveLon);
+        if (ecart > MAX_DISTANCE_M) {
+          setTropLoinM(ecart);
+          return;
         }
       }
       setTropLoinM(null);

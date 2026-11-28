@@ -319,10 +319,21 @@ verifier(
   /placerSurMaPosition/.test(codeFormulaire) && /addPlace\.moveHere/.test(codeFormulaire),
   'un appui replace le point sur la position reelle, et l enregistrement passe',
 );
+/* LE RENVERSEMENT DU 27 NOVEMBRE. Ces deux verifications affirmaient l'inverse : un GPS muet
+ * laissait enregistrer, pour ne pas punir un recepteur qui ne repond pas. Le client a ferme ce
+ * trou en une phrase — << il faut que ca bloque absolument >> — et le raisonnement se tient :
+ * sans mesure, rien ne prouve qu'on est sur place, et il suffisait de couper la localisation
+ * pour supprimer la regle entiere. Elles disent donc maintenant le contraire, et elles
+ * verifient AUSSI que l'attente est bornee : un bouton qui tourne sans fin ne vaut pas mieux. */
 verifier(
-  'un GPS muet ne bloque personne',
-  /\} catch \{\s*\/\/ GPS muet[\s\S]{0,80}ici = null;/.test(formulaire),
-  'on ne reproche pas a un contributeur un recepteur qui ne repond pas',
+  'un GPS muet BLOQUE l enregistrement',
+  /if \(!ici\) \{\s*setError\(t\('addPlace\.gpsRequired'\)\);\s*return;/.test(codeFormulaire),
+  '<< il faut que ca bloque absolument >>, 27 novembre',
+);
+verifier(
+  'et l attente d une position est bornee',
+  /ATTENTE_GPS_MS/.test(codeFormulaire) && /Promise\.race/.test(codeFormulaire),
+  'le GPS ne leve pas d erreur quand il cherche : il cherche, simplement',
 );
 verifier(
   'le code WIN reste au-dessus de la regle',

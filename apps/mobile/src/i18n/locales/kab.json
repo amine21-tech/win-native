@@ -409,6 +409,7 @@
     "gpsCheck": "Senqed belli tanqiḍt ɣef tkarḍa tella ɣef wadeg-ik n tidet uqbel ad teskelseḍ. GPS ur nerkid ara yezmer ad yesderɣel tisekkadin.",
     "gpsAccuracy": "Tiseddi n GPS tura : {{m}} m",
     "gpsUnstable": "GPS mazal yettrekkid — ṛǧu kra n tesinin.",
+    "gpsRequired": "Ur nufi ara adig. Amkan ur yettwakles ara ala seg wadig-is: ldi GPS, effeɣ ɣer berra, tɛeddiḍ tikkelt nniḍen.",
     "savedCheckTitle": "Asenqed yettwasemter",
     "savedCheck": "Aru isem n wadeg-a deg unadi. Ma yella lebɛed i d-yettwaskanen yemṣada d wadeg-ik n tidet (amedya 50 m), askelsu d ameɣtu. Ma yella meqqer aṭas (10 km neɣ ugar), kkes-it tebduḍ tikkelt-nniḍen s GPS yerkiden.",
     "address": "Tansa",

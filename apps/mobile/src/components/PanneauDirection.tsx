@@ -136,6 +136,11 @@ type Props = {
   limiteKmh?: number | null;
   /** Du bati autour du vehicule ? C'est ce qui corrige la RN 68 en ville (bug 1). */
   agglomeration?: boolean | null;
+  /** A-t-on roule lentement pendant les vingt dernieres secondes ? Voir
+   *  vitesseAgglomeration.ts — c'est la methode proposee par le client le 27 novembre, celle
+   *  qui fonctionne la ou la carte ne contient rien. */
+  aggloVitesse?: boolean | null;
+
   /** Classe de route lue sur la carte : c'est ce qui corrige la sortie non taguee (bug 3). */
   classeRoute?: string | null;
 };
@@ -149,6 +154,7 @@ export function PanneauDirection({
   arrived,
   limiteKmh,
   agglomeration,
+  aggloVitesse,
   classeRoute,
 }: Props) {
   const { t } = useTranslation();
@@ -222,7 +228,7 @@ export function PanneauDirection({
    * Valhalla porte sur la manoeuvre a venir, pas sur le troncon sous les roues, et c'est le
    * second qui dit a quelle distance prevenir. La classe de route lue sur la carte dit la
    * meme chose et la dit mieux. La rangee de voies, elle, ne le passe pas non plus. */
-  const seuilM = seuilClignotementM({ limiteKmh, agglomeration, classeRoute });
+  const seuilM = seuilClignotementM({ limiteKmh, agglomeration, aggloVitesse, classeRoute });
   const clignoter = distanceM != null && distanceM <= seuilM;
 
   return (

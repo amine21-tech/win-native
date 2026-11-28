@@ -140,6 +140,7 @@ export function LaneGuidance({
   typeManoeuvre,
   limiteKmh,
   agglomeration,
+  aggloVitesse,
   classeRoute,
 }: {
   lanes: Lane[];
@@ -153,6 +154,10 @@ export function LaneGuidance({
   limiteKmh?: number | null;
   /** Du bati autour du vehicule ? Voir agglomeration.ts. */
   agglomeration?: boolean | null;
+  /** A-t-on roule lentement pendant les vingt dernieres secondes ? Voir
+   *  vitesseAgglomeration.ts — c'est la methode proposee par le client le 27 novembre, celle
+   *  qui fonctionne la ou la carte ne contient rien. */
+  aggloVitesse?: boolean | null;
   /** Classe de route lue sur la carte : `motorway`, `trunk`, `primary`, `minor`... */
   classeRoute?: string | null;
 }) {
@@ -213,7 +218,7 @@ export function LaneGuidance({
   /* CINQUANTE METRES EN AGGLOMERATION, CINQ CENTS AILLEURS — le meme seuil que la grande
    * fleche, calcule par la meme fonction, avec les memes arguments, pour que les deux ne
    * puissent pas differer. */
-  if (distanceM == null || distanceM > seuilClignotementM({ limiteKmh, agglomeration, classeRoute })) {
+  if (distanceM == null || distanceM > seuilClignotementM({ limiteKmh, agglomeration, aggloVitesse, classeRoute })) {
     return null;
   }
 

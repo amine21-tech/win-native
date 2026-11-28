@@ -7,6 +7,7 @@ import { LaneGuidance } from './LaneGuidance';
 import { PanneauDirection } from './PanneauDirection';
 import { RecalcToast } from './RecalcToast';
 import type { FixListener } from '../navigation/useLiveLocation';
+import { useAggloVitesse } from '../navigation/useAggloVitesse';
 import { formatDistance, formatDuration, type Language } from '../shared';
 import { SpeedBadge } from './SpeedBadge';
 import { SpeedLimitBadge } from './SpeedLimitBadge';
@@ -183,6 +184,16 @@ export const NavigationOverlay = memo(function NavigationOverlay({
   const [bottomOpen, setBottomOpen] = useState(true);
   const [bottomBarHeight, setBottomBarHeight] = useState(0);
 
+  /* L'AGGLOMERATION DEDUITE DE LA VITESSE REELLE — proposition du client du 27 novembre.
+   *
+   * Elle est calculee ICI, et non dans l'ecran de carte, pour une raison de rendu : le crochet
+   * s'abonne au flux de position et ne change d'etat que lorsque le booleen bascule, c'est-a-
+   * dire quelques fois par trajet. Le remonter d'un cran ferait re-dessiner la carte entiere.
+   *
+   * ELLE NE REMPLACE PAS `agglomeration`, qui lit le bati : les deux arrivent ensemble jusqu'a
+   * `seuilClignotementM`, qui les interroge dans l'ordre du client. Voir grandAxe.ts. */
+  const aggloVitesse = useAggloVitesse(subscribeFix, active);
+
   // Transmis a l'ecran de carte a chaque changement : c'est lui qui place la colonne de boutons.
   useEffect(() => {
     onLayoutBounds({
@@ -289,6 +300,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
            * les lit. */
           limiteKmh={limitKmh}
           agglomeration={agglomeration}
+          aggloVitesse={aggloVitesse}
           classeRoute={classeRoute}
         />
 
@@ -316,6 +328,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
              * manoeuvre, lui, reste — c'est lui qui dessine la fleche. */
             limiteKmh={limitKmh}
             agglomeration={agglomeration}
+            aggloVitesse={aggloVitesse}
             classeRoute={classeRoute}
           />
         ) : null}

@@ -64,8 +64,18 @@ import type { Palette } from '../theme';
  *   << Bouton Derija (vert WIN) : fond vert fonce, texte dore, bordure verte. Bouton
  *   Tamazight : fond brun-rouge berbere, texte dore, bordure doree. >>
  *
- * Chaque bouton porte MAINTENANT SA PROPRE identite en permanence, ce qui est plus simple que
- * la version precedente : elles suivaient le mot affiche, parce que le mot changeait.
+ * CE PARAGRAPHE N'EST PLUS CELUI QUI DECIDE, ET IL RESTE ECRIT ICI POUR QU'ON SACHE POURQUOI.
+ *
+ * La maquette de la relance v3 (page 3) dessine les deux boutons, et elle les dessine
+ * IDENTIQUES : meme fond vert, meme bordure doree, meme texte blanc. Les pixels de cette page
+ * ont ete releves un par un — fond (29, 96, 63), bordure (200, 135, 14), texte (255, 255, 255)
+ * — et sa legende dit << meme carre >>, << meme taille >>. Le brun-rouge berbere et le texte
+ * dore du 22 novembre viennent d'un document plus ancien, et le client a demande le 27
+ * novembre que ce soit la maquette qui soit reproduite << telle qu'elle est >>.
+ *
+ * On suit donc la maquette, et on le dit : c'est un choix entre deux de ses documents, pas une
+ * initiative. La difference de l'etat ACTIF (bordure d'un or plus clair) est en plus, pas a la
+ * place : sans elle, rien a l'ecran ne dirait quelle langue est allumee.
  */
 
 /** Largeur des deux boutons, en points. Voir l'arithmetique en tete de fichier. */
@@ -77,6 +87,15 @@ const HAUTEUR = 48;
 const TAILLE_LATIN = 18;
 /** La seconde ligne, en ecriture native. Valeur du document. */
 const TAILLE_NATIVE = 14;
+
+/* LES TROIS COULEURS RELEVEES SUR LA MAQUETTE DE LA PAGE 3, en clair et nommees, pour que la
+ * prochaine lecture du document puisse les verifier sans relire ce fichier. */
+/** Le vert des deux carres. Releve : (29, 96, 63). */
+const VERT_MAQUETTE = '#1D603F';
+/** La bordure doree des deux carres. Releve : (200, 135, 14) — l'or #C8880E de la fiche VIP. */
+const OR_MAQUETTE = '#C8880E';
+/** Les deux lignes de texte, latine et native. Releve : (255, 255, 255). */
+const TEXTE_MAQUETTE = '#FFFFFF';
 
 type Identite = {
   langue: Language;
@@ -105,10 +124,9 @@ const BOUTONS: readonly Identite[] = [
     langue: 'dz',
     latin: 'Derija',
     native: 'دارجة',
-    // Le vert WIN du bandeau Emploi et du bandeau de navigation.
-    fond: '#0A4A24',
-    texte: '#F0B429',
-    bord: '#0A4A24',
+    fond: VERT_MAQUETTE,
+    texte: TEXTE_MAQUETTE,
+    bord: OR_MAQUETTE,
   },
   {
     langue: 'kab',
@@ -116,14 +134,17 @@ const BOUTONS: readonly Identite[] = [
     /* TIFINAGH, l'alphabet officiel, et l'orthographe corrigee le 18 novembre : ⵜⴰⵎⴰⵣⵉⵖⵜ
      * (Tamaziɣt) nomme la LANGUE, la ou ⴰⵎⴰⵣⵉⵖ (Amaziɣ) nomme la personne. */
     native: 'ⵜⴰⵎⴰⵣⵉⵖⵜ',
-    // Le brun-rouge berbere, avec la bordure doree que le document demande.
-    fond: '#7A3B1F',
-    texte: '#F0B429',
-    bord: '#F0B429',
+    /* MEME FOND, MEME BORDURE, MEME TEXTE QUE DERIJA : c'est le << meme carre >> de la
+     * maquette. Le brun-rouge d'avant distinguait les deux boutons ; la maquette, elle, les
+     * veut jumeaux, et c'est l'ecriture native qui les distingue. */
+    fond: VERT_MAQUETTE,
+    texte: TEXTE_MAQUETTE,
+    bord: OR_MAQUETTE,
   },
 ];
 
-/** L'or de la bordure qui dit << c'est la langue en cours >>. */
+/** L'or de la bordure qui dit << c'est la langue en cours >>. Plus clair que `OR_MAQUETTE`,
+ * pour que l'etat allume se voie sans rien changer au dessin de la maquette. */
 const OR_ACTIF = '#F0B429';
 
 type Props = {
