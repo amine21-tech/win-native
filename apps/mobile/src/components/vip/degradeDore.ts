@@ -139,3 +139,15 @@ export function segmentsCadre(taille: number, epaisseur = EPAISSEUR_CADRE): Segm
   }
   return arcs;
 }
+
+/**
+ * NOMBRE D'ETOILES SOUS LE BADGE VIP — maquette de la page 6, lue a l'agrandissement.
+ *
+ * Elle est ICI, dans le module sans importation, et non dans EtoilesVip.tsx : ce dernier tire
+ * `react-native`, qu'un verificateur lance par `npx tsx` ne sait pas charger. Toute valeur qui
+ * doit etre EPROUVEE vit donc de ce cote-ci de la frontiere.
+ *
+ * TROIS, FIXES : ce ne sont pas des etoiles de notation. La fiche porte deja ses points juste
+ * en dessous ; une rangee qui se viderait selon un score dirait le contraire du badge.
+ */
+export const NOMBRE_ETOILES = 3;

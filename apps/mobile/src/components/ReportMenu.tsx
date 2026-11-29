@@ -3,6 +3,17 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReportKind } from '../shared';
 import { menuEmoji, REPORT_BADGE, SECTIONS_MENU } from '../reports/kinds';
+import {
+  ECART_INTERNE,
+  ECART_RANGEES,
+  LIGNE_SOUS,
+  MARGE_SECTION,
+  PADDING_TUILE_V,
+  TAILLE_EMOJI,
+  TAILLE_LIBELLE,
+  TAILLE_SECTION,
+  TAILLE_SOUS,
+} from '../reports/tailleMenu';
 import { signalementAutorise } from '../navigation/signalementBlocage';
 import { bordureCarteMenu } from '../map/signalisation';
 import { RadarIcon } from './RadarIcon';
@@ -331,11 +342,11 @@ const styles = StyleSheet.create({
    * carte sans avoir a le grossir. */
   sectionTitre: {
     ...typography.caption,
-    fontSize: 10.5,
+    fontSize: TAILLE_SECTION,
     fontWeight: '800' as const,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    marginBottom: 6,
+    marginBottom: MARGE_SECTION,
   },
   item: {
     /* TROIS FOIS 31,5 % FONT 94,5 %, ET LES DEUX GOUTTIERES PRENNENT LE RESTE. Un tiers tout
@@ -346,18 +357,21 @@ const styles = StyleSheet.create({
     // 16 points a deux colonnes, 13 a trois : le rayon doit suivre la largeur, sinon une petite
     // tuile n'a plus de cotes droits du tout.
     borderRadius: 13,
-    paddingVertical: spacing.sm,
+    /* LES MARGES ET LES INTERLIGNES VIENNENT DE reports/tailleMenu.ts — consigne du
+     * 29 novembre : << tu minimises la taille pour qu'elles soient toutes affichees >>.
+     * Elles y sont avec l'addition qui prouve que le panneau tient sans scroll. */
+    paddingVertical: PADDING_TUILE_V,
     paddingHorizontal: 4,
-    marginBottom: 6,
+    marginBottom: ECART_RANGEES,
     alignItems: 'center',
-    gap: 2,
+    gap: ECART_INTERNE,
   },
   /* << icone ~24dp, texte ~8sp >> : l'icone garde sa taille — c'est elle qu'on reconnait d'un
    * coup d'oeil, et la retrecir couterait plus que les quelques points gagnes. Ce sont les deux
    * lignes de texte qui maigrissent. */
-  emoji: { fontSize: 24 },
-  itemLabel: { fontSize: 11, fontWeight: '800' as const, marginTop: 1 },
-  itemSub: { fontSize: 8.5, textAlign: 'center', lineHeight: 11 },
+  emoji: { fontSize: TAILLE_EMOJI },
+  itemLabel: { fontSize: TAILLE_LIBELLE, fontWeight: '800' as const, marginTop: 0 },
+  itemSub: { fontSize: TAILLE_SOUS, textAlign: 'center', lineHeight: LIGNE_SOUS },
   /* Le badge deborde du coin : pose a l'interieur, il se confondrait avec le contenu ; a cheval
    * sur le bord, il se lit comme une etiquette collee. */
   badge: {

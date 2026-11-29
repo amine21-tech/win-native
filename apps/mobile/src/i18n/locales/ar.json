@@ -363,7 +363,8 @@
     "becomeHint": "تسجيل الأماكن محجوز لمساهمي WIN. إذا تلقيت الرمز فأدخله هنا.",
     "becomeOk": "أنت الآن مساهم. اضغط مطولا على الخريطة لتسجيل مكان.",
     "becomeBad": "رمز خاطئ.",
-    "becomeAlready": "أنت مساهم في WIN."
+    "becomeAlready": "أنت مساهم في WIN.",
+    "membreVip": "عضو VIP"
   },
   "addPlace": {
     "title": "إضافة مكان",

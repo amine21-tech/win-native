@@ -363,7 +363,8 @@
     "becomeHint": "Saving places is reserved for WIN contributors. If you were given the code, enter it here.",
     "becomeOk": "You are a contributor. Long-press the map to save a place.",
     "becomeBad": "Wrong code.",
-    "becomeAlready": "You are a WIN contributor."
+    "becomeAlready": "You are a WIN contributor.",
+    "membreVip": "VIP member"
   },
   "addPlace": {
     "title": "Add a place",

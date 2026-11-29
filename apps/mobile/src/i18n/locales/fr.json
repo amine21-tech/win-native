@@ -363,7 +363,8 @@
     "becomeHint": "L'enregistrement de lieux est réservé aux contributeurs WIN. Si vous en avez reçu le code, saisissez-le ici.",
     "becomeOk": "Vous êtes contributeur. L’appui long sur la carte enregistre un lieu.",
     "becomeBad": "Code incorrect.",
-    "becomeAlready": "Vous êtes contributeur WIN."
+    "becomeAlready": "Vous êtes contributeur WIN.",
+    "membreVip": "Membre VIP"
   },
   "addPlace": {
     "title": "Ajouter un lieu",

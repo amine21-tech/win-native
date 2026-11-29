@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
 import type { FixListener } from '../navigation/useLiveLocation';
+import { RAYON_PASTILLE, TAILLE_PASTILLE } from '../navigation/tailleColonne';
 
 /**
  * Pastille de limite de vitesse reglementaire — transcription de `.limit-badge` (v83, v79 #7) :
@@ -96,9 +97,11 @@ export const SpeedLimitBadge = memo(function SpeedLimitBadge({
 const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    /* 50 -> 58 : la colonne entiere est a une seule taille depuis le 29 novembre.
+     * Elle GRANDIT, elle ne retrecit pas : le chiffre reste au moins aussi lisible. */
+    width: TAILLE_PASTILLE,
+    height: TAILLE_PASTILLE,
+    borderRadius: RAYON_PASTILLE,
     borderWidth: 5,
     borderColor: RED,
     backgroundColor: '#FFFFFF',

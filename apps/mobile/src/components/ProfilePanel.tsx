@@ -10,7 +10,8 @@ import { api } from '../api/client';
 import { palette, radius, spacing, typography, type Palette } from '../theme';
 import { BadgeVipProfil } from './vip/BadgeVipProfil';
 import { CadreDoreRotatif } from './vip/CadreDoreRotatif';
-import { FOND_CARTE_VIP } from './vip/degradeDore';
+import { EtoilesVip } from './vip/EtoilesVip';
+import { COULEURS_CADRE, FOND_CARTE_VIP, HALO_COULEUR, HALO_RAYON } from './vip/degradeDore';
 
 type ContributorMe = {
   placesCount: number;
@@ -91,7 +92,19 @@ export function ProfilePanel({ visible, onClose, colors: couleursDuTheme, positi
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.box, { backgroundColor: colors.surface }]} onPress={(e) => e.stopPropagation()}>
+        <Pressable
+          /* LE HALO DORE AUTOUR DE LA CARTE — option 4 de sa page 6, << halo lumineux dore
+             autour de la carte (glow) >>, et c'est bien la CARTE et non la photo. L'anneau a
+             deja le sien ; celui-ci detache la fiche entiere du fond sombre, ce que sa maquette
+             montre par une lueur orangee tout autour du cadre. Un profil ordinaire n'en a pas :
+             << le profil VIP SE DISTINGUE du profil standard >>. */
+          style={[
+            styles.box,
+            { backgroundColor: colors.surface },
+            estVip ? { shadowColor: HALO_COULEUR, shadowRadius: HALO_RAYON, shadowOpacity: 0.75, shadowOffset: { width: 0, height: 0 }, elevation: 20, borderWidth: 1.5, borderColor: COULEURS_CADRE[1] } : null,
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
             <Text style={{ color: colors.textMuted, fontSize: 18 }}>✕</Text>
           </Pressable>
@@ -108,8 +121,22 @@ export function ProfilePanel({ visible, onClose, colors: couleursDuTheme, positi
               <Text style={{ fontSize: 30 }}>👤</Text>
             </View>
           )}
-          {/* << Texte '★ VIP ★' centre SOUS l'avatar >>. */}
-          {estVip ? <BadgeVipProfil /> : null}
+          {/* << Texte '★ VIP ★' centre SOUS l'avatar >>, pose SUR le bas du cadre comme sur la
+              maquette, puis la rangee de trois etoiles, puis la mention du statut.
+
+              CES DEUX DERNIERES LIGNES VIENNENT DE L'IMAGE ET NON DU TABLEAU. Les
+              specifications ecrites de la page 6 s'arretent au badge ; sa fiche, agrandie,
+              porte aussi trois etoiles et le mot << Membre VIP >> sous le nom. C'est ce qu'il
+              demandait le 29 novembre en renvoyant la page : << ce design exactement >>. */}
+          {estVip ? (
+            <>
+              <BadgeVipProfil />
+              <EtoilesVip />
+              <Text style={styles.membreVip} allowFontScaling={false}>
+                {t('profile.membreVip')}
+              </Text>
+            </>
+          ) : null}
           <Text style={[typography.heading, styles.rankLabel, { color: colors.text }]}>🏅 {rankLabel}</Text>
 
           {isLoading ? (
@@ -303,6 +330,17 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   rankLabel: { marginTop: spacing.sm },
+  /* << Membre VIP >>, dans l'or clair du cadre — maquette de la page 6. Sur sa fiche, cette
+   * ligne remplace le << Utilisateur >> du profil standard : c'est elle qui NOMME le statut,
+   * la ou le cadre et le badge ne font que le montrer. */
+  membreVip: {
+    color: COULEURS_CADRE[0],
+    fontSize: 12,
+    fontWeight: '800' as const,
+    letterSpacing: 0.8,
+    marginTop: 6,
+    textAlign: 'center',
+  },
   statRow: { flexDirection: 'row', width: '100%', marginTop: spacing.lg },
   stat: { flex: 1, alignItems: 'center' },
   statLabel: { fontSize: 10, fontWeight: '700' as const, letterSpacing: 0.3, marginTop: 4, textAlign: 'center' },

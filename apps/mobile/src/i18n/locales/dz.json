@@ -363,7 +363,8 @@
     "becomeHint": "تسجيل البلايص مخصص لمساهمي WIN. إذا عندك الكود دخّلو هنا.",
     "becomeOk": "ولّيت مساهم. اضغط مطوّل على الخريطة باش تسجّل بلاصة.",
     "becomeBad": "الكود غالط.",
-    "becomeAlready": "راك مساهم في WIN."
+    "becomeAlready": "راك مساهم في WIN.",
+    "membreVip": "عضو VIP"
   },
   "addPlace": {
     "title": "زيد بلاصة",

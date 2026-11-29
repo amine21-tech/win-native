@@ -190,13 +190,20 @@ verifier(
  * — deux carres IDENTIQUES, fond (29, 96, 63), bordure (200, 135, 14), texte blanc — et le
  * client a demande le 27 novembre qu'elle soit reproduite telle quelle. Les valeurs ci-dessous
  * sont les pixels de sa page, releves un par un. */
+/* LES DEUX CARRES NE SONT PAS JUMEAUX, ET CE CONTROLE DISAIT L'INVERSE — corrige le
+ * 29 novembre. Il exigeait un meme vert et un meme texte blanc pour les deux, sur une lecture
+ * de maquette qui s'est revelee fausse : la colonne << APRES >> de la page 5, sondee au pixel,
+ * montre deux FONDS DIFFERENTS, et arsanne l'a confirme le 29 — << le bouton Derija va avoir un
+ * background vert, le background de Tamazight va avoir un background dore >>.
+ *
+ * Les valeurs ci-dessous sortent de son image, et non d'un choix. */
 verifier(
-  'les deux carres sont jumeaux, comme la maquette les dessine',
-  langue.includes("const VERT_MAQUETTE = '#1D603F'") &&
+  'les deux carres se distinguent par leur FOND, comme la maquette les dessine',
+  langue.includes("const VERT_DERIJA = '#1A5C37'") &&
+    langue.includes("const OR_TAMAZIGHT = '#7A5010'") &&
     langue.includes("const OR_MAQUETTE = '#C8880E'") &&
-    langue.includes("const TEXTE_MAQUETTE = '#FFFFFF'") &&
-    !langue.includes('#7A3B1F'),
-  '<< meme carre >>, << meme taille >> : plus de brun-rouge, plus de texte dore au repos',
+    !langue.includes('const VERT_MAQUETTE'),
+  'vert pour Derija, or sombre pour Tamazight, bordure doree commune',
 );
 verifier(
   "l'appui long coupe toujours la voix, sur les DEUX boutons",
@@ -224,18 +231,18 @@ verifier(
  * trouve trop gros a cote des autres boutons de la colonne, et a choisi le carre. On verifie
  * donc les NOUVELLES valeurs, et on garde la trace de celles qu'elles remplacent. */
 verifier(
-  '<< textSize ligne 1 : 13sp >>, et plus les 18 de la relance v3',
-  /const TAILLE_LATIN = 13;/.test(langue),
-  'le carre de 72 ne peut pas tenir dix-huit points de police',
+  'la ligne 1 retrecit avec le carre, et plus les 18 de la relance v3',
+  /const TAILLE_LATIN = 10;/.test(langue),
+  '13sp supposait un carre de 72 ; a 58, neuf lettres demandent 65 points pour 53 disponibles',
 );
 verifier(
-  "<< ligne 2 : 11sp >> pour l'ecriture native",
-  /const TAILLE_NATIVE = 11;/.test(langue),
+  "la ligne 2 suit, pour l'ecriture native",
+  /const TAILLE_NATIVE = 8\.5;/.test(langue),
 );
 verifier(
-  '<< 72x72dp >> : le bouton est redevenu carre',
-  /const LARGEUR = 72;/.test(langue) && /const HAUTEUR = 72;/.test(langue),
-  '<< meme taille que les autres boutons de la colonne gauche >>',
+  '<< meme taille que les autres boutons de la colonne gauche >> : le carre suit la colonne',
+  /const LARGEUR = TAILLE_PASTILLE;/.test(langue) && /const HAUTEUR = TAILLE_PASTILLE;/.test(langue),
+  'le 72 du document supposait que les autres faisaient 72 ; ils font 58 — sa capture du 29 l a montre',
 );
 verifier(
   'les deux boutons font la MEME taille',

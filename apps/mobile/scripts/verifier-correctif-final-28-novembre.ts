@@ -40,6 +40,15 @@ import {
 } from '../src/navigation/grandAxe';
 import { OPACITE_QUEUE, QUEUE_COMETE } from '../src/navigation/degradeTrace';
 import { CLIGNOTEMENT_MIN, CLIGNOTEMENT_MS } from '../src/navigation/clignotement';
+import { TAILLE_PASTILLE } from '../src/navigation/tailleColonne';
+import {
+  ECRAN_6_POUCES,
+  hauteurMenu,
+  PART_ECRAN_MAX,
+  TAILLE_EMOJI,
+  TAILLE_SOUS,
+  tientSansScroll,
+} from '../src/reports/tailleMenu';
 import {
   COULEURS_CADRE,
   couleurCadreDore,
@@ -48,6 +57,7 @@ import {
   FOND_CARTE_VIP,
   HALO_COULEUR,
   HALO_RAYON,
+  NOMBRE_ETOILES,
   SEGMENTS,
   segmentsCadre,
   TOUR_MS,
@@ -77,7 +87,9 @@ const grande = lire('src', 'components', 'PanneauDirection.tsx');
 const petite = lire('src', 'components', 'LaneGuidance.tsx');
 const langue = lire('src', 'components', 'BoutonLangueNav.tsx');
 const menu = lire('src', 'components', 'ReportMenu.tsx');
+const bandeau = lire('src', 'components', 'NavigationOverlay.tsx');
 const profil = lire('src', 'components', 'ProfilePanel.tsx');
+const badge = lire('src', 'components', 'vip', 'BadgeVipProfil.tsx');
 const cadre = lire('src', 'components', 'vip', 'CadreDoreRotatif.tsx');
 const carte = lire('src', 'components', 'ReportVoteCard.tsx');
 const ecran = lire('app', 'index.tsx');
@@ -260,27 +272,75 @@ verifier(
 );
 
 /* -------------------------------------------------------------------------------------- */
-titre('CORRECTION 3 — BOUTONS DERIJA & TAMAZIGHT : 72 x 72');
+titre('CORRECTION 3 — BOUTONS DERIJA & TAMAZIGHT : LA TAILLE DE LA COLONNE');
+
+/* ========================================================================================
+ * LE 72 DU DOCUMENT A ETE REMPLACE PAR 58, ET C'EST SA CAPTURE DU 29 NOVEMBRE QUI L'A VOULU.
+ *
+ * Ce controle exigeait << const LARGEUR = 72 >>, mot pour mot, et il etait vert. Il a pourtant
+ * valide trois livraisons d'un ecran ou ces deux carres etaient les PLUS GROS de la colonne —
+ * exactement l'inverse de ce que la correction 3 demande. La phrase complete du document est
+ * << meme taille que vitesse courante, limite vitesse, bouton cadrage >> : le 72 n'etait qu'une
+ * supposition sur la taille des autres, et chez nous ils font 58, 50 et 48.
+ *
+ * Le controle porte donc desormais sur la RELATION — toutes les pastilles de la colonne a la
+ * meme taille — et non plus sur le nombre, qui etait faux. C'est la relation qu'il demandait.
+ * ======================================================================================== */
+const vitesse = lire('src', 'components', 'SpeedBadge.tsx');
+const limite = lire('src', 'components', 'SpeedLimitBadge.tsx');
 
 verifier(
-  '<< layout_width="72dp" · layout_height="72dp" >>',
-  /const LARGEUR = 72;/.test(langue) && /const HAUTEUR = 72;/.test(langue),
+  '<< meme taille que vitesse courante, limite vitesse, bouton cadrage >>',
+  /const LARGEUR = TAILLE_PASTILLE;/.test(langue) &&
+    /const HAUTEUR = TAILLE_PASTILLE;/.test(langue) &&
+    /width: TAILLE_PASTILLE/.test(vitesse) &&
+    /width: TAILLE_PASTILLE/.test(limite) &&
+    /width: TAILLE_PASTILLE/.test(bandeau),
+  `les cinq pastilles de la colonne lisent le meme nombre : ${TAILLE_PASTILLE} points`,
 );
-verifier('<< textSize ligne 1 : 13sp >>', /const TAILLE_LATIN = 13;/.test(langue));
-verifier('<< textSize ligne 2 : 11sp >>', /const TAILLE_NATIVE = 11;/.test(langue));
+verifier(
+  'et plus aucune ne declare sa taille dans son coin',
+  !/width: 58,/.test(vitesse) &&
+    !/width: 50,/.test(limite) &&
+    !/overviewBtn: \{\s*width: 48,/.test(sansCommentaires(bandeau)),
+  'cinq tailles ecrites a cinq endroits : 58, 50, 48 et 72 — c est ce que sa capture montrait',
+);
 verifier(
   '<< Le texte sur 2 lignes est conserve. Ne pas fusionner les lignes. >>',
   /styles\.latin/.test(langue) && /styles\.native/.test(langue) && langue.includes('ⵜⴰⵎⴰⵣⵉⵖⵜ'),
 );
 verifier(
   'et << Tamazight >> entre encore dans le carre',
-  9 * 0.56 * 13 <= 72 - 2 * 2.5,
-  `${(9 * 0.56 * 13).toFixed(1)} points demandes pour ${72 - 5} disponibles, bordure deduite`,
+  9 * 0.56 * 10 <= TAILLE_PASTILLE - 2 * 2.5,
+  `${(9 * 0.56 * 10).toFixed(1)} points demandes pour ${TAILLE_PASTILLE - 5} disponibles, bordure deduite`,
+);
+verifier(
+  'ECART 4 : 13sp et 11sp ne tiennent PAS dans 58, et c est dit',
+  9 * 0.56 * 13 > TAILLE_PASTILLE - 2 * 2.5,
+  `${(9 * 0.56 * 13).toFixed(1)} points pour ${TAILLE_PASTILLE - 5} : les deux lignes passent a 10 et 8,5`,
 );
 verifier(
   'la colonne declare la bonne largeur',
-  /const LARGEUR_COLONNE = 72;/.test(lire('src', 'components', 'NavigationOverlay.tsx')),
-  'le message d echec se decale dessus : a 104 il laisserait un trou de 32 points',
+  /const LARGEUR_COLONNE = TAILLE_PASTILLE;/.test(bandeau),
+  'elle suit la pastille au lieu de la decider',
+);
+
+/* LES DEUX FONDS DE SA MAQUETTE, SONDES AU PIXEL — consigne du 29 novembre : << le bouton
+ * Derija va avoir un background vert, le background de Tamazight va avoir un background dore >>.
+ * Ils avaient ete rendus jumeaux, tous deux verts : c'est corrige, et les valeurs sortent de
+ * son image. */
+verifier(
+  '<< Derija : background vert >> — releve (26, 92, 55)',
+  /const VERT_DERIJA = '#1A5C37';/.test(langue) && /fond: VERT_DERIJA,/.test(langue),
+);
+verifier(
+  '<< Tamazight : background dore >> — releve (122, 80, 16)',
+  /const OR_TAMAZIGHT = '#7A5010';/.test(langue) && /fond: OR_TAMAZIGHT,/.test(langue),
+);
+verifier(
+  'et les deux carres ne sont plus jumeaux',
+  !/const VERT_MAQUETTE/.test(langue),
+  'un fond different se reconnait avant que le mot soit lu — c est tout ce qu on peut faire au volant',
 );
 
 /* -------------------------------------------------------------------------------------- */
@@ -346,6 +406,39 @@ verifier(
   /★ VIP ★/.test(lire('src', 'components', 'vip', 'BadgeVipProfil.tsx')) &&
     /color: '#000000'/.test(lire('src', 'components', 'vip', 'BadgeVipProfil.tsx')),
 );
+/* ========================================================================================
+ * CE QUE LE TABLEAU DE LA PAGE 6 NE DIT PAS, ET QUE SON DESSIN CONTIENT
+ * ========================================================================================
+ *
+ * Les six lignes de specifications ont ete appliquees et verifiees des le 28 novembre. Le
+ * 29, arsanne a renvoye la meme page en demandant << ce design exactement >> : agrandie, la
+ * fiche VIP de l'image porte trois choses que le tableau ne nomme pas — une rangee de trois
+ * etoiles sous le badge, la mention << Membre VIP >> sous le nom, et un badge POSE SUR le bas
+ * du cadre plutot que dessous.
+ *
+ * C'est le meme genre d'ecart que celui des boutons de langue : le texte d'un document et son
+ * image ne disent pas toujours la meme chose, et c'est l'image qu'il regarde.
+ * ======================================================================================== */
+verifier(
+  'la rangee de TROIS etoiles doree sous le badge',
+  NOMBRE_ETOILES === 3 && /<EtoilesVip \/>/.test(sansCommentaires(profil)),
+  'elle est sur son image, pas dans son tableau',
+);
+verifier(
+  "<< Membre VIP >> sous le nom, dans l'or clair",
+  /t\('profile\.membreVip'\)/.test(sansCommentaires(profil)),
+  'c est la ligne qui NOMME le statut, la ou le cadre ne fait que le montrer',
+);
+verifier(
+  'le badge chevauche le bas du cadre au lieu de flotter dessous',
+  /marginTop: -12,/.test(badge) && /zIndex: 2,/.test(badge),
+  'sur sa maquette il mord sur l anneau : c est ce qui le rattache a la photo',
+);
+verifier(
+  '<< halo lumineux dore autour de la CARTE (glow) >>',
+  /shadowColor: HALO_COULEUR, shadowRadius: HALO_RAYON/.test(sansCommentaires(profil)),
+  "l anneau a deja le sien ; celui-ci detache la fiche entiere du fond",
+);
 verifier(
   '<< Fond carte : fond fonce dore #2A2200 >>',
   FOND_CARTE_VIP === '#2A2200' && /FOND_CARTE_VIP/.test(profil),
@@ -371,11 +464,39 @@ verifier(
 );
 verifier(
   '<< texte ~8sp >>',
-  /fontSize: 8\.5, textAlign: 'center'/.test(menu),
+  TAILLE_SOUS === 8 && /fontSize: TAILLE_SOUS/.test(menu),
 );
 verifier(
   '<< icone ~24dp >> : elle ne bouge pas',
-  /emoji: \{ fontSize: 24 \}/.test(menu),
+  TAILLE_EMOJI === 24 && /emoji: \{ fontSize: TAILLE_EMOJI \}/.test(menu),
+  'on retrecit les marges et le texte, jamais l icone : c est elle qu on reconnait au volant',
+);
+
+/* ========================================================================================
+ * << TOUT VISIBLE SANS SCROLL >> — ET CETTE FOIS C'EST UNE ADDITION, PAS UNE ESPERANCE
+ * ========================================================================================
+ *
+ * Les trois colonnes etaient verifiees ; la HAUTEUR, elle, ne l'etait pas. Le panneau a donc
+ * ete livre trois fois en croyant que trois colonnes suffisaient, et arsanne a redemande le
+ * 29 novembre : << tu minimises la taille pour qu'elles soient toutes affichees >>.
+ *
+ * Douze types ranges en 2 + 8 + 2, a trois colonnes : cinq rangees et trois titres. La somme
+ * est faite dans reports/tailleMenu.ts, et comparee aux 86 % d'ecran que la carte s'autorise.
+ * ======================================================================================== */
+verifier(
+  "<< visibles SANS SCROLL sur un ecran de 6 pouces standard >>",
+  tientSansScroll(ECRAN_6_POUCES),
+  `${hauteurMenu(5, 3).toFixed(0)} points de panneau pour ${(ECRAN_6_POUCES * PART_ECRAN_MAX).toFixed(0)} disponibles sur un ecran de ${ECRAN_6_POUCES}`,
+);
+verifier(
+  'et il tient encore sur plus petit que ce qu il demande',
+  tientSansScroll(640),
+  'un six pouces en 19,5:9 descend a 640 points : la marge est reelle, pas juste',
+);
+verifier(
+  'la geometrie du panneau est lisible hors du telephone',
+  /from '\.\.\/reports\/tailleMenu'/.test(menu),
+  'tant qu elle vivait dans le StyleSheet, personne ne pouvait faire l addition',
 );
 verifier(
   "<< Conserver les badges 'Mis a jour' et 'Nouveau' >>",

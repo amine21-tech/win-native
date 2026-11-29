@@ -1,0 +1,123 @@
+/**
+ * ================================================================================
+ * LA GEOMETRIE DU MENU << SIGNALER SUR LA ROUTE >> — POUR QU'ELLE SOIT VERIFIABLE
+ * ================================================================================
+ *
+ * Correction 5 du Correctif Final, et consigne d'arsanne du 29 novembre :
+ *
+ *   << Toutes les categories et tous les items doivent etre visibles SANS SCROLL sur un ecran
+ *   de 6 pouces standard. >>
+ *   << Vu que les icones sont toutes affichees sur l'ecran, ce n'est pas la peine de scroller
+ *   pour les avoir. Donc tu minimises la taille pour qu'elles soient toutes affichees. >>
+ *
+ * POURQUOI CES NOMBRES VIVENT ICI ET NON DANS LA FEUILLE DE STYLE. << Sans scroll >> n'est pas
+ * une couleur ni une marge : c'est une INEGALITE entre une somme de hauteurs et la hauteur de
+ * l'ecran. Tant que les nombres etaient disperses dans un `StyleSheet.create`, personne ne
+ * pouvait faire cette addition — et le passage a trois colonnes a ete livre trois fois en
+ * croyant que ca suffisait, sans que rien ne le PROUVE.
+ *
+ * Ce fichier n'importe rien : `npx tsx` le charge sans telephone, et le verificateur fait
+ * l'addition a chaque livraison. Si quelqu'un remonte une taille de police d'un point, le
+ * controle devient rouge AVANT l'APK, et non sur le telephone du client.
+ *
+ * CE QUI A ETE REDUIT, ET CE QUI NE L'A PAS ETE. L'icone garde ses 24 points — c'est elle qu'on
+ * reconnait d'un coup d'oeil au volant, et son document l'ecrit (<< icone ~24dp >>). Ce sont les
+ * marges, les interlignes et les deux lignes de texte qui maigrissent : elles coutent cher en
+ * hauteur et ne servent qu'a confirmer ce que l'icone a deja dit.
+ */
+
+/* --------------------------------------------------------------------------------------- */
+/* LA TUILE                                                                                  */
+
+/** Hauteur de l'icone. INCHANGEE : << icone ~24dp >>. */
+export const TAILLE_EMOJI = 24;
+/** Ce qu'une ligne de texte occupe reellement : la police multipliee par l'interligne. */
+export const INTERLIGNE = 1.2;
+
+/** Le libelle de la tuile (<< Bouchon >>, << Dos d'ane >>...). Etait a 11. */
+export const TAILLE_LIBELLE = 10;
+/** La ligne d'explication, sous le libelle. Etait a 8,5 avec un interligne de 11. */
+export const TAILLE_SOUS = 8;
+/** Interligne de la ligne d'explication, en points. Etait a 11. */
+export const LIGNE_SOUS = 10;
+
+/** Marge haute et basse a l'interieur de la tuile. Etait a `spacing.sm`, soit 8. */
+export const PADDING_TUILE_V = 5;
+/** Ecart entre l'icone, le libelle et l'explication. Etait a 2. */
+export const ECART_INTERNE = 1;
+/** Epaisseur du trait de la tuile. */
+export const BORD_TUILE = 2;
+/** Ecart vertical entre deux rangees de tuiles. Etait a 6. */
+export const ECART_RANGEES = 4;
+
+/* --------------------------------------------------------------------------------------- */
+/* LE PANNEAU AUTOUR                                                                         */
+
+/** Titre de section (<< CIRCULATION >>), en points. */
+export const TAILLE_SECTION = 10.5;
+/** Ecart sous un titre de section. Etait a 6. */
+export const MARGE_SECTION = 4;
+/** La poignee du haut, trait compris. */
+export const HAUTEUR_POIGNEE = 4 + 12;
+/** Le titre du panneau et sa phrase d'explication, marge comprise. */
+export const HAUTEUR_ENTETE = 22 + 13 + 12;
+/** Le bouton << Alertes actives >> du bas, qui reste pleine largeur. */
+export const HAUTEUR_ALERTES = 44;
+/** Marges hautes et basses de la carte (`paddingTop` + `paddingBottom`). */
+export const PADDING_CARTE = 8 + 16;
+/** Les deux traits du cadre vert. */
+export const BORDURE_CARTE = 2.5 * 2;
+
+/**
+ * Part de l'ecran que le panneau s'autorise au maximum (`maxHeight: '86%'`).
+ *
+ * C'EST LA LIGNE QUI DECLENCHE LE SCROLL : au-dela, le contenu ne rentre plus dans la carte, et
+ * la liste se met a glisser. Tout l'objet du calcul ci-dessous est de rester EN DESSOUS.
+ */
+export const PART_ECRAN_MAX = 0.86;
+
+/**
+ * Le plus petit ecran sur lequel on exige que tout tienne, en points.
+ *
+ * SIX POUCES, COMME SON DOCUMENT LE DEMANDE. Un telephone de six pouces en 19,5:9 declare
+ * environ 640 a 670 points de haut ; on prend 667, la valeur basse deja utilisee par le
+ * controle de chevauchement de la colonne de gauche. Tenir sur 667 signifie tenir sur tous les
+ * telephones plus grands, ce qui comprend celui du client.
+ */
+export const ECRAN_6_POUCES = 667;
+
+/** Hauteur d'une tuile, bordures et marge basse comprises. */
+export function hauteurTuile(): number {
+  const contenu =
+    TAILLE_EMOJI * INTERLIGNE +
+    ECART_INTERNE +
+    TAILLE_LIBELLE * INTERLIGNE +
+    ECART_INTERNE +
+    LIGNE_SOUS;
+  return contenu + PADDING_TUILE_V * 2 + BORD_TUILE * 2;
+}
+
+/**
+ * Hauteur totale du panneau, pour `rangees` rangees de tuiles et `sections` titres.
+ *
+ * Avec douze types ranges en 2 + 8 + 2 et une grille de trois colonnes, cela fait
+ * 1 + 3 + 1 = cinq rangees et trois titres.
+ */
+export function hauteurMenu(rangees: number, sections: number): number {
+  const grille = rangees * (hauteurTuile() + ECART_RANGEES);
+  const titres = sections * (TAILLE_SECTION * INTERLIGNE + MARGE_SECTION);
+  return (
+    PADDING_CARTE +
+    BORDURE_CARTE +
+    HAUTEUR_POIGNEE +
+    HAUTEUR_ENTETE +
+    titres +
+    grille +
+    HAUTEUR_ALERTES
+  );
+}
+
+/** Le panneau tient-il sans scroll sur un ecran de cette hauteur ? */
+export function tientSansScroll(hauteurEcran: number, rangees = 5, sections = 3): boolean {
+  return hauteurMenu(rangees, sections) <= hauteurEcran * PART_ECRAN_MAX;
+}

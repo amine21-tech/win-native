@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '../navigation/routing';
 import { BoutonLangueNav } from './BoutonLangueNav';
+import { COINS_PASTILLE, TAILLE_PASTILLE } from '../navigation/tailleColonne';
 import { LaneGuidance } from './LaneGuidance';
 import { PanneauDirection } from './PanneauDirection';
 import { RecalcToast } from './RecalcToast';
@@ -55,7 +56,10 @@ const BADGE_GAP = 6;
  * scripts/verifier-chevauchements.py la compare aux largeurs reelles des deux fichiers, et
  * echoue si l'une d'elles depasse.
  */
-const LARGEUR_COLONNE = 72;
+/* LA LARGEUR DE LA COLONNE SUIT LA TAILLE DES PASTILLES, elle ne la decide pas. Elle valait 72
+ * tant que les boutons de langue faisaient 72 ; ils font maintenant 58 comme tout le reste, et
+ * la colonne rend quatorze points a la carte. */
+const LARGEUR_COLONNE = TAILLE_PASTILLE;
 
 
 
@@ -808,9 +812,11 @@ const styles = StyleSheet.create({
    */
   colonneGauche: { position: 'absolute', alignItems: 'center', gap: 8 },
   overviewBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
+    /* 48 -> 58, et des coins de 10 : toute la colonne a une seule taille depuis la capture
+     * du 29 novembre. Voir navigation/tailleColonne.ts. */
+    width: TAILLE_PASTILLE,
+    height: TAILLE_PASTILLE,
+    borderRadius: COINS_PASTILLE,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',

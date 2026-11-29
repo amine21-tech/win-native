@@ -54,6 +54,15 @@ def valeur_dans_style(source, nom_style, cle):
     m = re.search(re.escape(nom_style) + r':\s*\{', source)
     if not m:
         return None
+    # Une taille peut etre un NOM plutot qu'un nombre depuis le 29 novembre (TAILLE_PASTILLE,
+    # COINS_PASTILLE) : on la suit jusqu'a sa declaration au lieu de rendre None.
+    bloc_id = re.search(
+        re.escape(nom_style) + r':\s*\{[^}]*?' + re.escape(cle) + r':\s*([A-Z_]+)',
+        source,
+        re.S,
+    )
+    if bloc_id:
+        return constante(taille_colonne, bloc_id.group(1))
     i = m.end()
     profondeur = 1
     while i < len(source) and profondeur > 0:
@@ -69,9 +78,18 @@ def valeur_dans_style(source, nom_style, cle):
 
 def constante(source, nom):
     m = re.search(r'const\s+' + re.escape(nom) + r'\s*=\s*([0-9]+(?:\.[0-9]+)?)', source)
-    return float(m.group(1)) if m else None
+    if m:
+        return float(m.group(1))
+    # LA TAILLE DE LA COLONNE EST PARTAGEE DEPUIS LE 29 NOVEMBRE : cinq pastilles lisaient
+    # cinq nombres differents, et les deux boutons de langue etaient les plus gros de tous.
+    # Une constante qui renvoie a navigation/tailleColonne.ts se resout donc la-bas.
+    m = re.search(r'const\s+' + re.escape(nom) + r'\s*=\s*([A-Z_]+);', source)
+    if m:
+        return constante(taille_colonne, m.group(1))
+    return None
 
 
+taille_colonne = lire('navigation', 'tailleColonne.ts')
 overlay = lire('components', 'NavigationOverlay.tsx')
 vitesse = lire('components', 'SpeedBadge.tsx')
 limite = lire('components', 'SpeedLimitBadge.tsx')
@@ -345,7 +363,17 @@ LARGEUR_LETTRE = 0.56
 # colonne, et a ecrit le 28 : << 72x72dp · textSize ligne 1 : 13sp · ligne 2 : 11sp >>. Les deux
 # contraintes etaient incompatibles ; il a choisi le carre. Le controle de largeur juste en
 # dessous est inchange — il verifie seulement que le mot entre, quelle que soit la taille.
-MINIMUM_LATIN = 13
+# ET IL EST REDESCENDU A 10 LE 29 NOVEMBRE, POUR LA MEME RAISON QU'IL ETAIT TOMBE A 13.
+#
+# Le 28, le client avait choisi le carre contre la police, croyant que 72 etait la taille des
+# autres boutons de la colonne. Sa capture du 29 a montre le contraire : a 72 ces deux carres
+# etaient les PLUS GROS de la colonne, dont les pastilles font 58, 50 et 48. Il a tranche
+# — << les trois boutons sont alignes avec la meme taille >> — et la colonne est passee a 58.
+#
+# Treize points ne tiennent pas dans 58 : neuf lettres en demandent 65, pour 53 disponibles.
+# Le meme arbitrage qu'au 28 se rejoue donc, dans le meme sens : le carre gagne, la police
+# suit. Le controle de largeur ci-dessous reste le juge — il verifie que le mot ENTRE.
+MINIMUM_LATIN = 10
 largeur_langue = constante(langue, 'LARGEUR')
 # LES DEUX TAILLES SONT DES CONSTANTES NOMMEES, et c'est voulu : le calcul de la largeur du
 # bouton en depend, et un nombre pose dans la feuille de style se change sans que personne ne
@@ -367,9 +395,9 @@ verifier(
     '<< textSize pour la ligne 1 (phonetique) : 13sp >>, 28 novembre',
 )
 verifier(
-    "l'ecriture native est aux 11 points du 28 novembre",
-    police_native == 11,
-    '%s points — << ligne 2 : 11sp >>, baisse de 14 avec le passage au carre' % police_native,
+    "l'ecriture native suit le carre, a 8,5 points",
+    police_native == 8.5,
+    '%s points — elle suivait 11 quand le carre faisait 72 ; il fait 58' % police_native,
 )
 if largeur_langue is not None and police is not None:
     utile = largeur_langue - 2 * bordure - 2 * marge

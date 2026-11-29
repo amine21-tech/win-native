@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FixListener } from '../navigation/useLiveLocation';
+import { RAYON_PASTILLE, TAILLE_PASTILLE } from '../navigation/tailleColonne';
 import { spacing, type Palette } from '../theme';
 
 type Props = {
@@ -82,9 +83,11 @@ export const SpeedBadge = memo(function SpeedBadge({
 const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    /* TAILLE UNIQUE DE LA COLONNE — capture du 29 novembre. C'est CETTE pastille qui sert
+     * de reference aux quatre autres : voir navigation/tailleColonne.ts. */
+    width: TAILLE_PASTILLE,
+    height: TAILLE_PASTILLE,
+    borderRadius: RAYON_PASTILLE,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',

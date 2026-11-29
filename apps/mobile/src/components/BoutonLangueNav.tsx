@@ -7,6 +7,7 @@ import { arreterClips, jouerClips } from '../speech/voixKab';
 import { useSession } from '../store/session';
 import type { Language } from '../shared';
 import type { Palette } from '../theme';
+import { TAILLE_PASTILLE } from '../navigation/tailleColonne';
 
 /**
  * LES DEUX BOUTONS DE LANGUE DE LA COLONNE DE NAVIGATION — relance v3, 25 novembre, URGENT 2.
@@ -100,26 +101,73 @@ import type { Palette } from '../theme';
  * `adjustsFontSizeToFit` reduit jusqu'a 80 % si une police systeme est plus large, et
  * `allowFontScaling={false}` empeche un reglage d'accessibilite de tout faire deborder.
  */
-/** Largeur du carre, en points. << 72x72dp >>, mot pour mot. */
-const LARGEUR = 72;
-/** Et sa hauteur. Le meme nombre deux fois : c'est ce que << carre >> veut dire. Les deux sont
- *  ecrits en clair, et non derives l'un de l'autre, parce que le controle de chevauchement les
- *  relit chacun dans ce fichier. */
-const HAUTEUR = 72;
+/**
+ * ================================================================================
+ * LE CARRE FAIT LA TAILLE DE TOUTE LA COLONNE — CAPTURE D'ARSANNE, 29 NOVEMBRE
+ * ================================================================================
+ *
+ *   << Les trois boutons sont alignes avec la meme taille. >>
+ *
+ * IL A FALLU UNE CAPTURE DE L'ECRAN REEL POUR VOIR L'ERREUR. Le document du 28 novembre ecrit
+ * << 72x72dp >>, et 72 avait ete applique mot pour mot. Mais sa phrase complete est << meme
+ * taille que vitesse courante, limite vitesse, bouton cadrage >> : le 72 n'est pas une mesure,
+ * c'est une SUPPOSITION sur la taille des autres. Chez nous ces trois-la font 58, 50 et 48.
+ * Appliquer 72 a donc fait exactement l'inverse de la demande — ces deux carres sont devenus
+ * les plus gros de la colonne, et sa capture le montre sans discussion.
+ *
+ * La taille vient donc desormais de la colonne elle-meme, et d'un seul endroit :
+ * navigation/tailleColonne.ts, ou le choix de 58 est explique.
+ */
+const LARGEUR = TAILLE_PASTILLE;
+/** Et sa hauteur. Le meme nombre deux fois : c'est ce que << carre >> veut dire. */
+const HAUTEUR = TAILLE_PASTILLE;
 
-/** La ligne latine, en points. << textSize pour la ligne 1 (phonetique) : 13sp >>. */
-const TAILLE_LATIN = 13;
-/** La seconde ligne, en ecriture native. << textSize pour la ligne 2 (script natif) : 11sp >>. */
-const TAILLE_NATIVE = 11;
+/**
+ * LES DEUX LIGNES RETRECISSENT AVEC LE CARRE, ET C'EST DE L'ARITHMETIQUE, PAS UN GOUT.
+ *
+ * Le document demandait 13sp et 11sp POUR UN CARRE DE 72. Le carre fait maintenant 58, dont
+ * cinq points pris par la bordure : il reste 53 points de large. << Tamazight >> fait neuf
+ * lettres, et Roboto Bold demande environ 0,56 point de large par point de haut, soit
+ * 9 x 0,56 = 5,04 points de large par point de taille. Le maximum tenable est donc
+ * 53 / 5,04 = 10,5 points.
+ *
+ * DIX, ET NON 10,5 : on garde une demi-marge, parce que le 0,56 est une moyenne et qu'une
+ * police systeme peut etre un peu plus large. `adjustsFontSizeToFit` reste en place par-dessus,
+ * comme dernier filet.
+ *
+ * C'EST UN ECART AU DOCUMENT, ET IL EST ASSUME : on ne peut pas tenir a la fois << 13sp >> et
+ * << meme taille que les autres boutons >>, les deux se contredisent des lors que les autres
+ * font 58. Sa capture du 29 novembre tranche en faveur de la taille.
+ */
+const TAILLE_LATIN = 10;
+/** La seconde ligne, en ecriture native. Elle garde son rapport a la premiere : plus petite,
+ *  parce qu'elle n'est pas celle qu'on lit en roulant. */
+const TAILLE_NATIVE = 8.5;
 
-/* LES TROIS COULEURS RELEVEES SUR LA MAQUETTE DE LA PAGE 3, en clair et nommees, pour que la
- * prochaine lecture du document puisse les verifier sans relire ce fichier. */
-/** Le vert des deux carres. Releve : (29, 96, 63). */
-const VERT_MAQUETTE = '#1D603F';
-/** La bordure doree des deux carres. Releve : (200, 135, 14) — l'or #C8880E de la fiche VIP. */
+/* ================================================================================
+ * LES COULEURS, RELEVEES AU PIXEL SUR LA MAQUETTE DE LA PAGE 5 — 29 NOVEMBRE
+ * ================================================================================
+ *
+ *   << Le bouton Derija va avoir un background vert. Le background de Tamazight va avoir un
+ *   background dore. Tu appliques le meme design qui est a droite. >>
+ *
+ * LES DEUX CARRES NE SONT PAS JUMEAUX, ET C'EST UNE CORRECTION DE MA PART. Ils avaient ete
+ * rendus identiques — meme vert, meme texte blanc — sur la foi d'une maquette lue de travers,
+ * et le brun du Tamazight avait disparu a cette occasion. La colonne << APRES >> de sa page 5,
+ * sondee pixel par pixel, montre deux fonds DIFFERENTS, et c'est ce qu'il vient de confirmer.
+ *
+ * Les valeurs ci-dessous sortent de son image, telles quelles, et non d'un choix. */
+
+/** Le fond du carre Derija. Releve dans la maquette : (26, 92, 55). */
+const VERT_DERIJA = '#1A5C37';
+/** Le texte du carre Derija, ses deux lignes. Releve : un or franc, autour de (212, 160, 23). */
+const TEXTE_DERIJA = '#D4A017';
+/** Le fond du carre Tamazight : l'or sombre, le << dore >> de sa phrase. Releve : (122, 80, 16). */
+const OR_TAMAZIGHT = '#7A5010';
+/** Le texte du carre Tamazight, ses deux lignes. Releve : du blanc sur le fond sombre. */
+const TEXTE_TAMAZIGHT = '#FFFFFF';
+/** La bordure doree, commune aux deux carres — l'or #C8880E de la fiche VIP. */
 const OR_MAQUETTE = '#C8880E';
-/** Les deux lignes de texte, latine et native. Releve : (255, 255, 255). */
-const TEXTE_MAQUETTE = '#FFFFFF';
 
 type Identite = {
   langue: Language;
@@ -148,8 +196,8 @@ const BOUTONS: readonly Identite[] = [
     langue: 'dz',
     latin: 'Derija',
     native: 'دارجة',
-    fond: VERT_MAQUETTE,
-    texte: TEXTE_MAQUETTE,
+    fond: VERT_DERIJA,
+    texte: TEXTE_DERIJA,
     bord: OR_MAQUETTE,
   },
   {
@@ -158,11 +206,12 @@ const BOUTONS: readonly Identite[] = [
     /* TIFINAGH, l'alphabet officiel, et l'orthographe corrigee le 18 novembre : ⵜⴰⵎⴰⵣⵉⵖⵜ
      * (Tamaziɣt) nomme la LANGUE, la ou ⴰⵎⴰⵣⵉⵖ (Amaziɣ) nomme la personne. */
     native: 'ⵜⴰⵎⴰⵣⵉⵖⵜ',
-    /* MEME FOND, MEME BORDURE, MEME TEXTE QUE DERIJA : c'est le << meme carre >> de la
-     * maquette. Le brun-rouge d'avant distinguait les deux boutons ; la maquette, elle, les
-     * veut jumeaux, et c'est l'ecriture native qui les distingue. */
-    fond: VERT_MAQUETTE,
-    texte: TEXTE_MAQUETTE,
+    /* UN FOND DORE, ET NON LE VERT DE DERIJA. Les deux carres avaient ete rendus jumeaux ; la
+     * maquette de la page 5 et sa consigne du 29 novembre les veulent distincts, et c'est le
+     * FOND qui les distingue — on reconnait le bouton a sa couleur avant de lire le mot, ce
+     * qui est tout ce qu'on peut faire au volant. */
+    fond: OR_TAMAZIGHT,
+    texte: TEXTE_TAMAZIGHT,
     bord: OR_MAQUETTE,
   },
 ];

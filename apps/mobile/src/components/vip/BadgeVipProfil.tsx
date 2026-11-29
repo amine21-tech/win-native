@@ -34,7 +34,12 @@ export function BadgeVipProfil({ libelle = '★ VIP ★' }: { libelle?: string }
 
 const styles = StyleSheet.create({
   badge: {
-    marginTop: 10,
+    /* IL CHEVAUCHE LE BAS DU CADRE, IL N'EST PAS POSE DESSOUS — maquette de la page 6, lue a
+     * l'agrandissement le 29 novembre. Le badge y mord sur l'anneau dore, ce qui le rattache a
+     * la photo au lieu d'en faire une etiquette flottante. La marge est donc NEGATIVE, et le
+     * `zIndex` le fait passer par-dessus l'anneau qui tourne. */
+    marginTop: -12,
+    zIndex: 2,
     paddingHorizontal: 14,
     paddingVertical: 4,
     borderRadius: 999,
