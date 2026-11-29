@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { FlecheVoie } from './FlecheVoie';
+import { useClignotementPartage } from './useClignotementPartage';
 import { libelleOption, optionsDeManoeuvre, optionsDeVoies } from '../navigation/optionsVoies';
 import { seuilClignotementM } from '../navigation/grandAxe';
 import type { Lane } from '../navigation/routing';
@@ -75,8 +75,11 @@ export const LANE_GUIDANCE_MIN = 2;
  * dans les trois cents metres. Un clignotement lent se regarde ; un clignotement vif se
  * remarque.
  */
-const CLIGNOTEMENT_MS = 500;
-const CLIGNOTEMENT_MIN = 0.2;
+/* CES DEUX NOMBRES SONT PARTIS DANS navigation/clignotement.ts, ET L'ANIMATION DANS
+ * useClignotementPartage.ts — correction 1 du 28 novembre, point << synchro >>. Cette rangee est
+ * montee sous condition (`!arrived && !recalculating`) : son horloge repartait de zero a chaque
+ * recalcul, pendant que celle de la grande fleche etait au milieu de son cycle. Les deux fleches
+ * clignotaient alors en alternance. Il n'y en a plus qu'une. */
 
 /**
  * LES COULEURS SONT RELEVEES SUR LA MAQUETTE, au pixel — 13 novembre.
@@ -192,28 +195,7 @@ export function LaneGuidance({
    * non un choix : un hook ne peut pas etre appele apres un `return`. L'animation est native
    * et ne touche pas au fil JavaScript — la faire tourner pour rien ne coute rien. */
   const { t } = useTranslation();
-  const clignote = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const boucle = Animated.loop(
-      Animated.sequence([
-        Animated.timing(clignote, {
-          toValue: CLIGNOTEMENT_MIN,
-          duration: CLIGNOTEMENT_MS,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(clignote, {
-          toValue: 1,
-          duration: CLIGNOTEMENT_MS,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    boucle.start();
-    return () => boucle.stop();
-  }, [clignote]);
+  const clignote = useClignotementPartage();
 
   /* LE FILTRE DE GRAND AXE A DISPARU D'ICI — correctif Fleches, bug 2. C'EST LA CORRECTION
    * PRINCIPALE DE CE DOCUMENT, et elle consiste a retirer une ligne.

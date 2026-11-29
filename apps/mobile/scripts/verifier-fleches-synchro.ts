@@ -364,8 +364,21 @@ verifier(
 );
 verifier(
   'le clignotement lui-meme n a pas bouge',
-  /CLIGNOTEMENT_MS/.test(codeGrande) && /CLIGNOTEMENT_MS/.test(codePetite),
+  /useClignotementPartage\(\)/.test(codeGrande) && /useClignotementPartage\(\)/.test(codePetite),
   '<< Ne PAS modifier le design, les couleurs, l animation — seulement le seuil >>',
+);
+/* ET DEPUIS LE 29 NOVEMBRE IL N'Y EN A PLUS QU'UN. Les deux composants avaient la meme
+ * animation, aux memes valeurs, mais chacun la sienne : la rangee de voies etant montee sous
+ * condition, elle repartait de zero a chaque recalcul et les deux fleches finissaient par
+ * clignoter en alternance. << Un seul handler/animator doit controler les deux. >> */
+verifier(
+  'et il est UNIQUE : plus une horloge par fleche',
+  !/new Animated\.Value/.test(codeGrande) &&
+    !/new Animated\.Value/.test(codePetite) &&
+    /^const valeur = new Animated\.Value\(1\);$/m.test(
+      lire('src', 'components', 'useClignotementPartage.ts'),
+    ),
+  'une valeur de module : une par application, pas une par composant',
 );
 
 console.log('\nLA LECTURE DE LA CARTE');

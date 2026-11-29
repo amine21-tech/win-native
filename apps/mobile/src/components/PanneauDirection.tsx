@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { FlecheManoeuvre } from './FlecheManoeuvre';
+import { useClignotementPartage } from './useClignotementPartage';
 import { seuilClignotementM } from '../navigation/grandAxe';
 import { localizedInstruction, roadRef } from '../navigation/instructions';
 import type { Maneuver } from '../navigation/routing';
@@ -106,8 +106,10 @@ const TAILLE_FLECHE = 80;
  * limite reglementaire du troncon. Le RYTHME du clignotement, lui, n'a pas bouge d'une
  * milliseconde — c'est la consigne du document : << uniquement le seuil de declenchement >>.
  */
-const CLIGNOTEMENT_MS = 500;
-const CLIGNOTEMENT_MIN = 0.2;
+/* LE RYTHME ET L'HORLOGE SONT AILLEURS, ET C'EST LA CORRECTION « SYNCHRO » DU 28 NOVEMBRE.
+ * Les deux nombres vivaient ici, et une copie identique vivait dans LaneGuidance ; chaque
+ * composant lancait en plus sa propre animation. Voir useClignotementPartage.ts : une seule
+ * horloge pour les deux fleches, donc plus de phase a accorder. */
 
 const SUIVANTE_PROCHE_M = 300;
 
@@ -176,27 +178,7 @@ export function PanneauDirection({
    * le pont JavaScript, et son opacite n'est appliquee que dans les cinq cents derniers
    * metres. La declarer toujours est donc gratuit ; la declarer conditionnellement etait
    * fatal. */
-  const clignote = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const boucle = Animated.loop(
-      Animated.sequence([
-        Animated.timing(clignote, {
-          toValue: CLIGNOTEMENT_MIN,
-          duration: CLIGNOTEMENT_MS,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(clignote, {
-          toValue: 1,
-          duration: CLIGNOTEMENT_MS,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    boucle.start();
-    return () => boucle.stop();
-  }, [clignote]);
+  const clignote = useClignotementPartage();
 
   /* L'ARRIVEE : le retour anticipe, pose APRES les hooks, jamais avant. */
   if (arrived || !maneuver) {

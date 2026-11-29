@@ -236,9 +236,13 @@ function couleur(nom: string, ok: boolean, detail = '') {
 
 /* Les valeurs exactes de ROUTE_COLORS, recopiees a la main : si l'ecran change de vert, ce test
  * doit etre relu, et non suivre en silence. Jour ET nuit, parce que les deux etaient cassees. */
+/* LE PARCOURU VAUT DESORMAIS LE MEME VERT QUE LE TRACE — arbitrage d'arsanne du 29 novembre, et
+ * mecanisme du Correctif Final du 28 novembre : une seule couleur, dont seule l'OPACITE descend
+ * (ses trois `stop()` portent les memes 26, 92, 55). Le vert clair #B4E6D2 du 8 novembre, qui
+ * distinguait la portion parcourue par sa TEINTE, est retire. */
 const TRACE = {
-  jour: { main: '#0D6E4F', parcouru: '#B4E6D2' },
-  nuit: { main: '#2EE6A6', parcouru: '#1B4D3E' },
+  jour: { main: '#0D6E4F', parcouru: '#0D6E4F' },
+  nuit: { main: '#2EE6A6', parcouru: '#2EE6A6' },
 } as const;
 
 /**
@@ -296,15 +300,34 @@ for (const [mode, c] of Object.entries(TRACE)) {
     `${couleurs[couleurs.length - 1]} (attendu ${attendu})`,
   );
 
-  /* ET DERRIERE, LE VERT CLAIR DU DOCUMENT — pas le meme vert attenue. C'est la demande du
-   * 8 novembre : << vert fonce DEVANT, vert clair DERRIERE >>. Deux teintes distinctes se
-   * distinguent a l'oeil bien mieux que deux opacites de la meme teinte. */
-  const nq = parseInt(c.parcouru.slice(1), 16);
-  const teteTrainee = couleurs[Math.floor((couleurs.length - 1) / 2)];
+  /* ================================================================================
+   * ET DERRIERE, LE MEME VERT — SEULE L'OPACITE DESCEND
+   * ================================================================================
+   *
+   * Ce controle a change de nature le 29 novembre, et c'est ce qu'il faut lire ici.
+   *
+   * Il exigeait un vert CLAIR distinct derriere la fleche, #B4E6D2 : la demande du 8 novembre
+   * etait << vert fonce DEVANT, vert clair DERRIERE >>, deux teintes qui se distinguent mieux
+   * que deux opacites. Le Correctif Final du 28 novembre decrit l'effet autrement — une seule
+   * couleur, dont l'alpha va de 0 a 255 — et arsanne a tranche dans ce sens le 29.
+   *
+   * CE QUI EST VERIFIE MAINTENANT EST DONC PLUS FORT QU'UNE EGALITE DE TEINTE : que la teinte
+   * soit la MEME partout, et que l'opacite, elle, parcoure bien toute la plage. Une rampe qui
+   * resterait plate — tout a 1, ou tout a 0 — passerait le test de couleur et ne donnerait
+   * aucune comete. Les deux bouts sont donc exiges : transparent au loin, plein sous la fleche.
+   */
+  const nm = parseInt(c.main.slice(1), 16);
+  const teinte = `rgba(${(nm >> 16) & 255}, ${(nm >> 8) & 255}, ${nm & 255},`;
+  const alphas = couleurs.map((t) => Number(t.slice(t.lastIndexOf(',') + 1, -1)));
   couleur(
-    `${mode} : derriere la fleche, c'est bien ${c.parcouru}`,
-    (teteTrainee ?? '').startsWith(`rgba(${(nq >> 16) & 255}, ${(nq >> 8) & 255}, ${nq & 255},`),
-    `${teteTrainee}`,
+    `${mode} : derriere la fleche, le MEME vert ${c.main} — et rien d'autre`,
+    couleurs.every((t) => t.startsWith(teinte)),
+    couleurs.find((t) => !t.startsWith(teinte)) ?? 'une seule teinte sur tout le trace',
+  );
+  couleur(
+    `${mode} : et c'est l'OPACITE qui fait la comete, de 0 a 1`,
+    alphas.some((a) => a === 0) && alphas.some((a) => a > 0.999),
+    `min ${Math.min(...alphas)} · max ${Math.max(...alphas)}`,
   );
 }
 

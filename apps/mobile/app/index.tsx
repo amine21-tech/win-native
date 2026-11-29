@@ -175,15 +175,32 @@ const HEADER_HEIGHT = 105;
  * #0B5B2C : le document ne parle que du trace, et aligner tout le reste sur une couleur qu'il
  * ne mentionne pas serait decider a sa place.
  *
- * `parcouru` EST NOUVEAU, et c'est la deuxieme moitie de l'effet comete. Le trace deja
- * parcouru n'est plus le meme vert attenue : c'est un vert CLAIR distinct, #B4E6D2, valeur du
- * document. La distinction se voit mieux qu'une difference d'opacite sur la meme teinte.
+ * ================================================================================
+ * `parcouru` EST LA MEME COULEUR QUE LE TRACE — ARBITRAGE D'ARSANNE, 29 NOVEMBRE
+ * ================================================================================
  *
- * LA NUIT NE SUIT PAS. Un vert fonce sur un fond sombre disparait, et c'est precisement ce que
- * le client avait signale avant — ses maquettes sont dessinees de jour. Le turquoise reste. */
+ * Il valait #B4E6D2 le jour, un vert CLAIR distinct, valeur du document du 8 novembre : la
+ * portion parcourue se distinguait alors par sa TEINTE. Le Correctif Final du 28 novembre decrit
+ * l'effet comete autrement, et c'est la version retenue — une seule couleur pour tout le trace,
+ * dont seule l'OPACITE descend :
+ *
+ *     stop(0f, rgba(26, 92, 55, 0))  ...  stop(1f, rgba(26, 92, 55, 255))
+ *
+ * Les trois valeurs alpha de son code portent la MEME couleur. La traine derriere le vehicule
+ * prend donc le vert du trace et s'efface jusqu'a disparaitre, au lieu de changer de teinte.
+ *
+ * CE QU'ON NE REPREND PAS : LE #1A5C37 DE SON CODE. Le choix a ete pose a arsanne le 29
+ * novembre, et il garde le vert en place — #0D6E4F le jour, le turquoise la nuit. La raison est
+ * la meme que celle deja ecrite ici : #1A5C37 est un vert sombre, dessine pour une maquette de
+ * jour, et sur le fond de carte de nuit il disparaitrait. Le mecanisme du document est applique ;
+ * sa valeur hexadecimale, non — et c'est dit au client.
+ *
+ * LA CLE RESTE NOMMEE `parcouru` meme si elle vaut `main`. Elle nomme une INTENTION — la couleur
+ * de ce qui est derriere nous — et c'est elle qu'il faudra changer si cette decision se
+ * retourne une troisieme fois. Un seul appelant la lit : le `line-gradient` du trace. */
 const ROUTE_COLORS = {
-  day: { main: '#0D6E4F', casing: '#063B2A', halo: '#FFFFFF', alt: '#9AA89F', parcouru: '#B4E6D2' },
-  night: { main: '#2EE6A6', casing: '#0B6B4E', halo: '#06251C', alt: '#5B6B63', parcouru: '#1B4D3E' },
+  day: { main: '#0D6E4F', casing: '#063B2A', halo: '#FFFFFF', alt: '#9AA89F', parcouru: '#0D6E4F' },
+  night: { main: '#2EE6A6', casing: '#0B6B4E', halo: '#06251C', alt: '#5B6B63', parcouru: '#2EE6A6' },
 } as const;
 
 /* Epaisseur des traces, selon le zoom.

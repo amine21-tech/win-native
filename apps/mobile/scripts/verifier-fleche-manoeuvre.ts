@@ -135,14 +135,25 @@ const panneau = readFileSync(
   join(__dirname, '..', 'src', 'components', 'PanneauDirection.tsx'),
   'utf8',
 );
+/* L'`Animated.loop` N'EST PLUS DANS CE FICHIER, ET C'EST LA CORRECTION DU 29 NOVEMBRE. La grande
+ * fleche gardait sa boucle, la rangee de voies la sienne ; la correction 1 du 28 novembre exige
+ * << un seul handler/animator >> pour les deux. La boucle est donc unique, dans
+ * src/components/useClignotementPartage.ts, et ce qu'on verifie ici est que la grande fleche
+ * porte toujours une opacite animee — et qu'elle la prend de cette horloge-la. */
+const horlogePartagee = readFileSync(
+  join(__dirname, '..', 'src', 'components', 'useClignotementPartage.ts'),
+  'utf8',
+);
 verifier(
   'elle porte une opacite animee',
-  /opacity: clignote/.test(panneau) && /Animated\.loop/.test(panneau),
+  /opacity: clignote/.test(panneau) &&
+    /useClignotementPartage\(\)/.test(panneau) &&
+    /Animated\.loop/.test(horlogePartagee),
 );
 verifier(
   'aux memes valeurs que la rangee de voies',
-  /CLIGNOTEMENT_MS = 500/.test(panneau) && /CLIGNOTEMENT_MIN = 0\.2/.test(panneau),
-  'deux objets qui clignotent cote a cote a des rythmes differents se disputent le regard',
+  /CLIGNOTEMENT_MS/.test(horlogePartagee) && /CLIGNOTEMENT_MIN/.test(horlogePartagee),
+  'ce sont les memes par construction : une seule horloge, un seul rythme',
 );
 /* CINQ CENTS METRES N'EST PLUS UN CHIFFRE ECRIT ICI — point 6 du 22 novembre : 50 m en
  * agglomeration, 500 m ailleurs. Le controle porte donc sur le fait que le seuil soit CALCULE,

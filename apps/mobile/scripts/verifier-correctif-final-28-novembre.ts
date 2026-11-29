@@ -39,6 +39,7 @@ import {
   seuilClignotementM,
 } from '../src/navigation/grandAxe';
 import { OPACITE_QUEUE, QUEUE_COMETE } from '../src/navigation/degradeTrace';
+import { CLIGNOTEMENT_MIN, CLIGNOTEMENT_MS } from '../src/navigation/clignotement';
 import {
   COULEURS_CADRE,
   couleurCadreDore,
@@ -161,14 +162,61 @@ verifier(
 console.log('');
 console.log('  Les deux points additionnels');
 verifier(
-  '<< SYNCHRONISATION : le MEME handler declenche les deux >>',
+  '<< SYNCHRONISATION >> — meme DECISION : meme fonction, memes cinq arguments',
   /seuilClignotementM\(\{ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(
     sansCommentaires(grande),
   ) &&
     /seuilClignotementM\(\{ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute \}\)/.test(
       sansCommentaires(petite),
     ),
-  'meme fonction, memes cinq arguments, meme instant',
+  'les deux rangees apparaissent au meme metre',
+);
+
+/* ========================================================================================
+ * << Un seul handler/animator doit controler les deux. Pas de decalage. >>
+ *
+ * CETTE VERIFICATION A ETE AJOUTEE LE 29 NOVEMBRE, PARCE QUE LA PRECEDENTE ETAIT VERTE SUR UN
+ * DEFAUT REEL. Elle prouvait que les deux fleches prennent la meme DECISION — meme seuil, meme
+ * metre. Elle ne disait rien de la PHASE : chaque composant gardait son propre
+ * `useRef(new Animated.Value(1))` et lancait sa propre boucle au montage. Or la rangee de voies
+ * est montee sous condition dans NavigationOverlay (`!arrived && !recalculating`) : a chaque
+ * recalcul elle est demontee, remontee, et son horloge repart de zero pendant que l'autre est au
+ * milieu de son cycle. Les deux fleches clignotaient alors EN ALTERNANCE.
+ *
+ * Un vérificateur qui lit le depot prouve la REGLE ; ici la regle etait juste et le resultat a
+ * l'ecran ne l'etait pas. D'ou ces trois assertions, qui portent sur le MECANISME : une seule
+ * horloge, declaree une seule fois, et aucune horloge locale dans les composants.
+ * ======================================================================================== */
+const horloge = lire('src', 'components', 'useClignotementPartage.ts');
+
+verifier(
+  '<< Un seul handler/animator doit controler les deux >>',
+  /useClignotementPartage\(\)/.test(sansCommentaires(grande)) &&
+    /useClignotementPartage\(\)/.test(sansCommentaires(petite)),
+  'les deux fleches lisent la MEME valeur animee',
+);
+verifier(
+  "et plus aucune des deux ne garde d'horloge a elle",
+  !/new Animated\.Value/.test(sansCommentaires(grande)) &&
+    !/new Animated\.Value/.test(sansCommentaires(petite)) &&
+    !/Animated\.loop/.test(sansCommentaires(grande)) &&
+    !/Animated\.loop/.test(sansCommentaires(petite)),
+  'deux boucles en phase au premier montage derivent des le premier recalcul',
+);
+verifier(
+  "l'horloge est unique par CONSTRUCTION : une valeur de module, pas un useRef",
+  /^const valeur = new Animated\.Value\(1\);$/m.test(sansCommentaires(horloge)) &&
+    (sansCommentaires(horloge).match(/new Animated\.Value/g) ?? []).length === 1 &&
+    /useNativeDriver: true/.test(horloge),
+  'un useRef en rendrait une par composant — c est exactement le defaut corrige',
+);
+verifier(
+  'le rythme ne vit plus en double  - 500 ms et 0,2, un seul exemplaire',
+  CLIGNOTEMENT_MS === 500 &&
+    CLIGNOTEMENT_MIN === 0.2 &&
+    !/CLIGNOTEMENT_MS = /.test(sansCommentaires(grande)) &&
+    !/CLIGNOTEMENT_MS = /.test(sansCommentaires(petite)),
+  'deux copies finissent par differer d un chiffre, et 500 contre 520 derive en quelques secondes',
 );
 verifier(
   '<< COULEUR BLANCHE >> : plus aucune fleche en vert pale',

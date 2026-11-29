@@ -409,8 +409,18 @@ verifier(
 console.log('\nC8 — LE CLIGNOTEMENT DE LA VOIE RECOMMANDEE');
 
 /* Deja livre en v121, aux memes valeurs. Ce controle existe pour qu'il le reste. */
-verifier('de 1,0 a 0,2', /CLIGNOTEMENT_MIN = 0\.2/.test(voies));
-verifier('en 500 ms', /CLIGNOTEMENT_MS = 500/.test(voies));
+/* LE RYTHME A DEMENAGE LE 29 NOVEMBRE, IL N'A PAS CHANGE. Il vivait en double, dans
+ * LaneGuidance et dans PanneauDirection ; la correction 1 du 28 novembre exige << un seul
+ * handler/animator >> pour les deux fleches, donc une seule horloge et un seul rythme. Les deux
+ * nombres sont maintenant dans src/navigation/clignotement.ts, et ce controle les y lit. */
+const rythme = lire('apps/mobile/src/navigation/clignotement.ts');
+verifier('de 1,0 a 0,2', /CLIGNOTEMENT_MIN = 0\.2/.test(rythme));
+verifier('en 500 ms', /CLIGNOTEMENT_MS = 500/.test(rythme));
+verifier(
+  'et la rangee de voies lit bien cette horloge-la',
+  /useClignotementPartage\(\)/.test(voies),
+  'sinon le rythme serait juste quelque part, et la rangee clignoterait sur un autre',
+);
 /* LES COULEURS RELEVEES SUR LA MAQUETTE DU 13 NOVEMBRE, au pixel. Elles ne sont pas choisies,
  * elles sont MESUREES : la maquette des neuf scenarios a ete sondee et ces valeurs en sortent
  * telles quelles. Les figer ici evite de rediscuter d'une nuance de vert a chaque version. */

@@ -343,10 +343,16 @@ verifier(
 );
 verifier(
   'le rythme du clignotement n a bouge dans aucun des deux',
-  panneau.includes('CLIGNOTEMENT_MS = 500') &&
-    panneau.includes('CLIGNOTEMENT_MIN = 0.2') &&
-    rangeeVoies.includes('CLIGNOTEMENT_MS = 500') &&
-    rangeeVoies.includes('CLIGNOTEMENT_MIN = 0.2'),
+  /* IL EST DESORMAIS LU AU MEME ENDROIT PAR LES DEUX, ce qui est plus fort que de le trouver
+   * ecrit a l'identique dans chacun : deux copies peuvent diverger, une seule source non. */
+  panneau.includes('useClignotementPartage()') &&
+    rangeeVoies.includes('useClignotementPartage()') &&
+    readFileSync(resolve('apps/mobile/src/navigation/clignotement.ts'), 'utf8').includes(
+      'CLIGNOTEMENT_MS = 500',
+    ) &&
+    readFileSync(resolve('apps/mobile/src/navigation/clignotement.ts'), 'utf8').includes(
+      'CLIGNOTEMENT_MIN = 0.2',
+    ),
   'de 1,0 a 0,2 en 500 ms, comme depuis le 18 novembre',
 );
 
