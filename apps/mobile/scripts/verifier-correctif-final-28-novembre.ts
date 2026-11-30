@@ -337,6 +337,36 @@ verifier(
   '<< Tamazight : background dore >> — releve (122, 80, 16)',
   /const OR_TAMAZIGHT = '#7A5010';/.test(langue) && /fond: OR_TAMAZIGHT,/.test(langue),
 );
+/* LES COULEURS DE TEXTE ET DE BORDURE — consigne du 30 novembre, apres sa troisieme capture.
+ *
+ *   << Le bouton Derija : la couleur du texte et le border, les deux sont l'or. Le bouton
+ *   Tamazight : le texte sera blanc et le border sera de l'or. >>
+ *
+ * ET SURTOUT, PLUS RIEN NE LES ECRASE. Sur ses trois captures, les deux carres avaient un texte
+ * ET une bordure ROUGES : l'etat << voix coupee >> du 22 novembre passait devant toutes les
+ * autres couleurs. Le design etait donc juste dans le fichier et invisible a l'ecran, tant que
+ * le son restait coupe. Le rouge est retire de ces deux boutons ; le bouton de son de la colonne
+ * de droite continue de porter l'information. */
+verifier(
+  "<< Derija : le texte et le border, les deux sont l'or >>",
+  /const TEXTE_DERIJA = '#D4A017';/.test(langue) && /texte: TEXTE_DERIJA,/.test(langue),
+);
+verifier(
+  '<< Tamazight : le texte sera blanc et le border sera de l or >>',
+  /const TEXTE_TAMAZIGHT = '#FFFFFF';/.test(langue) && /texte: TEXTE_TAMAZIGHT,/.test(langue),
+);
+verifier(
+  'la bordure est doree TOUJOURS : plus de rouge, plus de second or',
+  /const bord = bouton\.bord;/.test(sansCommentaires(langue)) &&
+    !/colors\.danger/.test(sansCommentaires(langue)) &&
+    !/OR_ACTIF/.test(sansCommentaires(langue)),
+  'le rouge de la voix coupee ecrasait le texte ET la bordure sur ses trois captures',
+);
+verifier(
+  "et la langue en cours se lit a l'epaisseur, pas a la teinte",
+  /const epaisseur = actif \? 2\.5 : 1\.5;/.test(sansCommentaires(langue)),
+  'une seconde couleur contredirait << toujours la meme couleur >>',
+);
 verifier(
   'et les deux carres ne sont plus jumeaux',
   !/const VERT_MAQUETTE/.test(langue),

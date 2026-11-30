@@ -216,12 +216,22 @@ const BOUTONS: readonly Identite[] = [
   },
 ];
 
-/** L'or de la bordure qui dit << c'est la langue en cours >>. Plus clair que `OR_MAQUETTE`,
- * pour que l'etat allume se voie sans rien changer au dessin de la maquette. */
-const OR_ACTIF = '#F0B429';
+/* L'OR PLUS CLAIR DE LA LANGUE EN COURS A ETE RETIRE LE 30 NOVEMBRE. Il distinguait le bouton
+ * actif par la TEINTE ; arsanne demande une bordure doree << toujours la meme couleur >> sur les
+ * deux carres. La langue en cours se lit desormais a l'EPAISSEUR du trait, 2,5 points contre
+ * 1,5 — visible, et sans seconde couleur. */
 
 type Props = {
-  colors: Palette;
+  /**
+   * LES COULEURS DU THEME NE SERVENT PLUS A CES DEUX BOUTONS, et la propriete reste pourtant.
+   *
+   * Elle servait au rouge de la voix coupee, retire le 30 novembre. Les deux carres portent
+   * maintenant des couleurs RELEVEES SUR LA MAQUETTE, qui ne doivent justement pas suivre le
+   * theme : leur identite est la meme de jour comme de nuit. La propriete est conservee parce
+   * que l'ecran la passe deja et qu'un composant de la colonne peut en avoir besoin demain ;
+   * la retirer obligerait a toucher NavigationOverlay pour rien.
+   */
+  colors?: Palette;
 };
 
 /**
@@ -249,7 +259,7 @@ type Props = {
  * son cote. Le garder dans un etat ferait un rendu de plus par appui, sur l'ecran ou chaque
  * rendu compte le plus.
  */
-export const BoutonLangueNav = memo(function BoutonLangueNav({ colors }: Props) {
+export const BoutonLangueNav = memo(function BoutonLangueNav(_: Props) {
   const { i18n, t } = useTranslation();
   const voixActive = useSession((s) => s.voiceGuidanceEnabled);
   const basculerVoix = useSession((s) => s.toggleVoiceGuidance);
@@ -298,12 +308,31 @@ export const BoutonLangueNav = memo(function BoutonLangueNav({ colors }: Props) 
     <>
       {BOUTONS.map((bouton) => {
         const actif = actuelle === bouton.langue;
-        /* TROIS ETATS DE BORDURE, ET L'ORDRE DE PRIORITE EST CELUI DU 22 NOVEMBRE : une voix
-         * coupee est un etat ANORMAL qu'il faut reperer d'un coup d'oeil, donc le rouge passe
-         * devant tout. Vient ensuite l'or epais de la langue en cours, puis la bordure
-         * d'identite du bouton au repos. */
-        const bord = !voixActive ? colors.danger : actif ? OR_ACTIF : bouton.bord;
-        const epaisseur = !voixActive || actif ? 2.5 : 1.5;
+        /* ================================================================================
+         * LA BORDURE EST DOREE, TOUJOURS — CONSIGNE D'ARSANNE DU 30 NOVEMBRE
+         * ================================================================================
+         *
+         *   << Le bouton Derija, on va ajouter la couleur du texte et le border : les deux
+         *   couleurs sont la meme, l'or. Et le bouton Tamazight, la couleur du texte sera
+         *   blanc et le border sera de l'or. >>
+         *
+         * CE QUE SA CAPTURE MONTRAIT, ET QUI N'ETAIT PAS UN DEFAUT. Les deux carres y ont une
+         * bordure ET un texte ROUGES. C'est l'etat << voix coupee >> du 22 novembre : le rouge
+         * passait devant toutes les autres couleurs, texte compris. Le reglage etait donc
+         * invisible tant que le son restait coupe — ce qui est son cas sur les trois captures.
+         *
+         * LE ROUGE EST RETIRE D'ICI, ET L'ETAT N'EST PAS PERDU POUR AUTANT : la colonne de
+         * droite porte un bouton de son dedie, barre de rouge quand la voix est coupee, visible
+         * sur sa propre capture. L'information etait donc ecrite deux fois, et la seconde
+         * ecrasait un design valide. L'appui long continue de couper le son, et le message
+         * ephemere continue de confirmer le geste.
+         *
+         * LA LANGUE EN COURS SE LIT MAINTENANT A L'EPAISSEUR, ET NON A LA TEINTE. Il demande
+         * une bordure doree << toujours la meme couleur >> ; distinguer le bouton actif par un
+         * or plus clair contredirait cette phrase. Le trait passe donc de 1,5 a 2,5 points, ce
+         * qui se voit sans changer la couleur. */
+        const bord = bouton.bord;
+        const epaisseur = actif ? 2.5 : 1.5;
         return (
           <Pressable
             key={bouton.langue}
@@ -332,7 +361,7 @@ export const BoutonLangueNav = memo(function BoutonLangueNav({ colors }: Props) 
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
                 allowFontScaling={false}
-                style={[styles.latin, { color: voixActive ? bouton.texte : colors.danger }]}
+                style={[styles.latin, { color: bouton.texte }]}
               >
                 {bouton.latin}
               </Text>
@@ -342,7 +371,7 @@ export const BoutonLangueNav = memo(function BoutonLangueNav({ colors }: Props) 
               <Text
                 numberOfLines={1}
                 allowFontScaling={false}
-                style={[styles.native, { color: voixActive ? bouton.texte : colors.danger }]}
+                style={[styles.native, { color: bouton.texte }]}
               >
                 {bouton.native}
               </Text>
