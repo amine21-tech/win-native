@@ -15,7 +15,9 @@ import { gesteDeManoeuvre, type Geste } from '../navigation/gestes';
  * que pour le radar (voir RadarIcon), et pour la meme raison : ce que le conducteur doit
  * reconnaitre en un dixieme de seconde ne peut pas dependre de la police de son telephone.
  *
- * SIX FORMES SEULEMENT, et c'est volontaire. Valhalla distingue une trentaine de manoeuvres —
+ * SEPT FORMES SEULEMENT — six gestes du volant, plus l'arrivee ajoutee en decembre (voir le
+ * trace `arrivee` ci-dessous et l'en-tete du type `Geste`) —, et c'est volontaire. Valhalla
+ * distingue une trentaine de manoeuvres —
  * « tourner a droite », « prendre la sortie a droite », « rester a droite », « se rabattre a
  * droite ». Pour la MAIN qui tient le volant, ce sont quatre fois le meme geste. Multiplier
  * les pictogrammes obligerait a les lire ; six formes se reconnaissent sans lecture, et le
@@ -35,6 +37,18 @@ const TRACES: Record<Geste, string> = {
    * qu'on lit comme « reviens sur tes pas », la ou une fleche courbe simple se confond avec
    * un virage serre. */
   'demi-tour': 'M66 88 L66 44 Q66 24 48 24 Q30 24 30 44 L30 60 M30 72 L18 50 M30 72 L42 50',
+  /* L'ARRIVEE : LE TRAJET MONTE ET S'ARRETE SUR UNE LIGNE — neuvieme direction de son tableau.
+   *
+   * PAS DE POINTE, ET C'EST TOUT CE QUI LA DISTINGUE DE << TOUT DROIT >>. Les deux partent du
+   * meme point et montent de la meme facon ; l'une se termine par un chevron qui dit
+   * << continue >>, l'autre par une barre en travers qui dit << c'est ici que ca s'arrete >>.
+   * Une ligne d'arrivee se reconnait sans etre lue, ce qui est la seule exigence a laquelle une
+   * fleche de navigation doit repondre.
+   *
+   * POURQUOI PAS UN DRAPEAU. Le bandeau en affiche deja un — l'emoji 🏁 de l'ecran d'arrivee —
+   * et un drapeau dessine au trait de quatorze points devient une tache indistincte a vingt-deux
+   * points, qui est la taille de la miniature. La barre, elle, reste lisible aux deux tailles. */
+  arrivee: 'M50 88 L50 30 M20 22 L80 22',
 };
 
 export function FlecheManoeuvre({

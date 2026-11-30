@@ -10,8 +10,36 @@
  * Meme raison que alerteApproche.ts et traceGeometrie.ts.
  */
 
-/** Les six gestes que la main connait. */
-export type Geste = 'tout-droit' | 'gauche' | 'droite' | 'legere-gauche' | 'legere-droite' | 'demi-tour';
+/**
+ * Les six gestes que la main connait, plus l'arrivee.
+ *
+ * L'ARRIVEE N'EST PAS UN GESTE DU VOLANT, ET C'EST POURQUOI ELLE MANQUAIT — tableau des neuf
+ * directions, document « Flèches FINAL v2 », decembre.
+ *
+ * Son tableau nomme neuf directions. Huit avaient leur fleche : tout droit, droite, gauche,
+ * les deux legeres, le demi-tour, et les deux sorties — qui partagent volontairement le trace
+ * du virage, parce que pour la main qui tient le volant << prendre la sortie a droite >> et
+ * << tourner a droite >> sont le meme mouvement. La neuvieme, l'arrivee, n'en avait aucune.
+ *
+ * LE DEFAUT QUE CELA PRODUISAIT EST PRECIS. Valhalla envoie le type 4 — destination atteinte,
+ * sans cote — et ce type n'etait pas dans la table : il tombait donc sur le defaut
+ * << tout-droit >>. Dans les derniers metres, le bandeau dessinait une fleche qui MONTE au
+ * moment ou la voix annonce << vous etes arrive >>. C'est le meme defaut que celui trouve le
+ * 18 novembre sur les types 5 et 6, ou la fleche contredisait la phrase ; il restait sur le
+ * seul type qui n'a pas de cote.
+ *
+ * LES TYPES 5 ET 6 NE CHANGENT PAS. << Votre destination est sur la droite >> garde sa fleche
+ * a droite : la destination a un cote, c'est une information utile pour se garer, et c'est la
+ * correction du 18 novembre. Seul le type sans cote recoit le trace d'arrivee.
+ */
+export type Geste =
+  | 'tout-droit'
+  | 'gauche'
+  | 'droite'
+  | 'legere-gauche'
+  | 'legere-droite'
+  | 'demi-tour'
+  | 'arrivee';
 
 /**
  * Manoeuvre Valhalla -> geste.
@@ -23,6 +51,9 @@ export type Geste = 'tout-droit' | 'gauche' | 'droite' | 'legere-gauche' | 'lege
 const GESTES: Record<number, Geste> = {
   2: 'droite', // depart vers la droite
   3: 'gauche',
+  /* DESTINATION ATTEINTE, SANS COTE. Voir l'en-tete du type `Geste` : c'est le seul type
+   * d'arrivee qui ne dit pas de quel cote se garer, et il retombait sur << tout droit >>. */
+  4: 'arrivee',
   /* LA DESTINATION A UN COTE, ET LA FLECHE L'IGNORAIT — trouve le 18 novembre en confrontant
    * la table des gestes a celle des phrases, type par type.
    *

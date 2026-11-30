@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { FlecheManoeuvre } from './FlecheManoeuvre';
+import { PetiteFlecheActive } from './PetiteFlecheActive';
 import { useClignotementPartage } from './useClignotementPartage';
 import { seuilClignotementM } from '../navigation/grandAxe';
+import { TAILLE_MINIATURE } from '../navigation/petitesFleches';
 import { localizedInstruction, roadRef } from '../navigation/instructions';
 import type { Maneuver } from '../navigation/routing';
 import { formatDistance, type Language } from '../shared';
@@ -254,21 +256,50 @@ export function PanneauDirection({
         </View>
       </View>
 
-      {montrerSuivante ? (
+      {/* ================================================================================
+          LA RANGEE DU BAS PORTE DESORMAIS DEUX MINIATURES — document « Flèches FINAL v2 ».
+          ================================================================================
+
+          Elle n'en portait qu'une, celle de la manoeuvre d'APRES, et c'est elle qui clignotait.
+          Son document distingue les deux : voir navigation/petitesFleches.ts, qui porte le
+          raisonnement complet. */}
+      {clignoter || montrerSuivante ? (
         <View style={styles.suivante}>
-          {/* LA MEME VALEUR D'ANIMATION que la grande fleche, et non une seconde boucle : c'est
-              ce qui garantit qu'elles s'eteignent et se rallument sur le meme temps. */}
-          <Animated.View style={clignoter ? { opacity: clignote } : undefined}>
-            {/* BLANC PLEIN, ET PLUS 85 % — regle absolue du 24 novembre : << Jamais de fleche
-                transparente, grise, invisible ou reduite en opacite hors zone de blink >>.
-                C'etait le dernier endroit de l'application ou une fleche naissait a moins de
-                100 %. Le texte qui la suit garde ses 85 %, lui : c'est un mot, pas une fleche,
-                et l'attenuer est ce qui le place au second plan sans l'effacer. */}
-            <FlecheManoeuvre type={suivante!.type} size={22} couleur="#FFFFFF" />
-          </Animated.View>
-          <Text style={styles.suivanteTexte} numberOfLines={1}>
-            {t('nav.then')} {localizedInstruction(suivante!, lang)}
-          </Text>
+          {/* LA PETITE FLECHE ACTIVE : << c'est ELLE qui doit clignoter avec la grande >>.
+              Elle porte le MEME `type` que la grande fleche — donc la meme direction, pour
+              chacune des neuf directions de son tableau — et la MEME VALEUR D'ANIMATION, non
+              une seconde boucle : c'est ce qui garantit qu'elles s'eteignent et se rallument
+              sur le meme temps.
+
+              ET ELLE N'APPARAIT QU'EN APPROCHANT : << n'est PAS toujours visible — elle
+              APPARAIT quand on approche du virage >>. `clignoter` est exactement cette
+              condition, celle qui vaut cinquante metres en agglomeration et cinq cents ailleurs.
+              La grande fleche, elle, RESTE affichee hors de la zone : son code Android la cache
+              (`View.GONE`), mais appliquer cela ferait disparaitre toute indication de
+              direction sur une ligne droite de deux kilometres. C'est le badge orange qui
+              apparait, pas la direction qui s'efface. */}
+          {clignoter ? (
+            <Animated.View style={{ opacity: clignote }}>
+              <PetiteFlecheActive type={maneuver.type} />
+            </Animated.View>
+          ) : null}
+
+          {montrerSuivante ? (
+            <>
+              {/* LA PETITE FLECHE SUIVANTE : << NE CLIGNOTE PAS · NE BOUGE PAS · On ne la
+                  touche pas. >> Plus aucune `Animated.View` autour d'elle — c'est le seul
+                  changement qu'elle subit, et il consiste a lui en retirer une.
+
+                  BLANC PLEIN, ET PLUS 85 % — regle absolue du 24 novembre : << Jamais de
+                  fleche transparente, grise, invisible ou reduite en opacite hors zone de
+                  blink >>. Le texte qui la suit garde ses 85 %, lui : c'est un mot, pas une
+                  fleche, et l'attenuer est ce qui le place au second plan sans l'effacer. */}
+              <FlecheManoeuvre type={suivante!.type} size={TAILLE_MINIATURE} couleur="#FFFFFF" />
+              <Text style={styles.suivanteTexte} numberOfLines={1}>
+                {t('nav.then')} {localizedInstruction(suivante!, lang)}
+              </Text>
+            </>
+          ) : null}
         </View>
       ) : null}
     </View>

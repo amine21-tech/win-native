@@ -143,10 +143,27 @@ verifier(
  * permanence ET un clignotement. On garde le clignotement — il est l'objet de l'URGENT 1 — mais
  * l'animation d'opacite est CONDITIONNELLE : hors de la fenetre des 50 ou 500 metres, la vue
  * est rendue sans aucune animation, donc a 1,0 exactement. */
+/* CE CONTROLE COMPTAIT DEUX ENVELOPPES ANIMEES, ET IL N'EN RESTE QU'UNE DE CETTE FORME —
+ * document « Flèches FINAL v2 », decembre. Il ne s'agit pas d'un relachement : les DEUX
+ * fleches animees d'alors etaient la grande et celle de la manoeuvre d'APRES, dont le client
+ * ecrit maintenant qu'elle << NE CLIGNOTE PAS · NE BOUGE PAS >>. Elle a donc perdu son
+ * enveloppe, et la miniature de la manoeuvre EN COURS l'a recue — mais la sienne n'a pas
+ * besoin de ternaire, puisqu'elle n'est rendue QUE dans la fenetre.
+ *
+ * LA REGLE PROTEGEE EST LA MEME, ET ELLE EST VERIFIEE SOUS SA FORME GENERALE : hors de la
+ * fenetre des 50 ou 500 metres, aucune opacite n'est animee dans le bandeau. On le prouve en
+ * comptant TOUTES les opacites animees et en montrant que chacune est sous condition. */
 verifier(
   "l'opacite n'est animee QUE dans la fenetre de clignotement",
-  (panneau.match(/clignoter \? \{ opacity: clignote \} : undefined/g) ?? []).length === 2,
+  (panneau.match(/opacity: clignote/g) ?? []).length === 2 &&
+    (panneau.match(/clignoter \? \{ opacity: clignote \} : undefined/g) ?? []).length === 1 &&
+    /\{clignoter \? \(\s*<Animated\.View style=\{\{ opacity: clignote \}\}>/.test(panneau),
   'hors fenetre : << la meme vue, sans animation visible >>',
+);
+verifier(
+  'et la fleche de la manoeuvre D\'APRES n\'est plus animee du tout',
+  !/<Animated\.View[^>]*>\s*<FlecheManoeuvre\s+type=\{suivante!\.type\}/.test(panneau),
+  'sa section 1 : << NE CLIGNOTE PAS · NE BOUGE PAS · On ne la touche pas >>',
 );
 verifier(
   'et la rangee de voies ne fait clignoter que le FOND, jamais la fleche',
