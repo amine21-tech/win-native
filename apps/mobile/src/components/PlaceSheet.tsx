@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Easing, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { egsaForAirport, isAirport, isTrainStation, SNTF_URL } from '../reports/transport';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  BADGE_GARE,
+  egsaForAirport,
+  isAirport,
+  isTrainStation,
+  LIEN_AEROPORT,
+  LIEN_GARE,
+  REBOND_MS,
+  REBOND_PX,
+  SNTF_URL,
+} from '../reports/transport';
 import type { Route, RouteMode } from '../navigation/routing';
 import type { GeocodedResult } from '../search/geocode';
 import { formatDistance } from '../shared';
@@ -569,7 +580,7 @@ export function PlaceSheet({
             title={t('transport.flightTitle')}
             sub={t('transport.flightSubExact', { org: egsaForAirport(place.lat, place.lon).nom })}
             url={egsaForAirport(place.lat, place.lon).url}
-            colors={colors}
+            variante="aeroport"
           />
         ) : isTrainStation(place) ? (
           <TransportLink
@@ -577,7 +588,7 @@ export function PlaceSheet({
             title={t('transport.trainTitle')}
             sub={t('transport.trainSub')}
             url={SNTF_URL}
-            colors={colors}
+            variante="gare"
           />
         ) : null}
 
@@ -849,18 +860,24 @@ function TransportLink({
   title,
   sub,
   url,
-  colors,
+  variante,
 }: {
   emoji: string;
   title: string;
   sub: string;
   url: string;
-  colors: Palette;
+  /** Gare ou aeroport : deux palettes, pour qu'on les reconnaisse sans lire. Maquette 3. */
+  variante: 'gare' | 'aeroport';
 }) {
   /* UN `useRef` ET NON UN `useState` : la valeur animee ne doit pas provoquer de rendu — c'est
-   * le pilote natif qui la lit. Et les deux hooks sont au tout debut du composant, avant tout
+   * le pilote natif qui la lit. Et les hooks sont au tout debut du composant, avant tout
    * retour conditionnel : c'est la regle qui a coute un ecran noir le 20 novembre. */
   const flash = useRef(new Animated.Value(1)).current;
+  /* LE REBOND DE LA FLECHE — << fleche rebond 1.5s >>, maquette 3 du 1er decembre. Une seconde
+   * valeur et non la meme : le flash respire sur 1,5 s aller-retour, le rebond sur 1,5 s AUSSI,
+   * mais l'un porte une opacite et l'autre une translation. Les confondre ferait disparaitre la
+   * fleche au moment ou elle avance. */
+  const rebond = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const boucle = Animated.loop(
@@ -885,23 +902,72 @@ function TransportLink({
     return () => boucle.stop();
   }, [flash]);
 
+  useEffect(() => {
+    const boucle = Animated.loop(
+      Animated.sequence([
+        Animated.timing(rebond, {
+          toValue: REBOND_PX,
+          duration: REBOND_MS / 2,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(rebond, {
+          toValue: 0,
+          duration: REBOND_MS / 2,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    boucle.start();
+    return () => boucle.stop();
+  }, [rebond]);
+
+  const p = variante === 'gare' ? LIEN_GARE : LIEN_AEROPORT;
+
   return (
-    <Pressable
-      onPress={() => void Linking.openURL(url)}
-      style={({ pressed }) => [styles.transportLink, { backgroundColor: '#DBE8FB', opacity: pressed ? 0.85 : 1 }]}
-    >
-      {/* L'OPACITE EST POSEE SUR LE CONTENU, PAS SUR LA CARTE. Le `Pressable` calcule deja la
-          sienne a l'appui (`pressed ? 0.85 : 1`) : deux opacites sur le meme noeud se
-          disputeraient, et le creux du flash avalerait le retour tactile de l'appui. Le fond
-          bleu de la carte, lui, reste franc — c'est le texte et la fleche qui respirent. */}
-      <Animated.View style={[styles.transportContenu, { opacity: flash }]}>
-        <Text style={{ fontSize: 20 }}>{emoji}</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={[typography.caption, { color: '#1C3F70', fontWeight: '700' as const }]}>{title}</Text>
-          <Text style={[typography.caption, { color: '#2A5EA8' }]}>{sub}</Text>
-        </View>
-        <Text style={{ color: '#2A5EA8', fontWeight: '800' as const }}>↗</Text>
-      </Animated.View>
+    <Pressable onPress={() => void Linking.openURL(url)} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+      {/* LE HALO EST UNE BORDURE, PAS UNE OMBRE — Android n'en dessine pas de colorees. Le
+          degrade et la bordure sont donc portes par le `LinearGradient` lui-meme. */}
+      <LinearGradient
+        colors={[...p.degrade]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.transportLink, { borderColor: p.bordure }]}
+      >
+        {/* L'OPACITE EST POSEE SUR LE CONTENU, PAS SUR LA CARTE. Le `Pressable` calcule deja la
+            sienne a l'appui : deux opacites sur le meme noeud se disputeraient, et le creux du
+            flash avalerait le retour tactile. Le fond, lui, reste franc — c'est le texte et la
+            fleche qui respirent. */}
+        <Animated.View style={[styles.transportContenu, { opacity: flash }]}>
+          <View style={[styles.transportTuile, { backgroundColor: p.tuile, borderColor: p.bordure }]}>
+            <Text style={{ fontSize: 20 }}>{emoji}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[typography.caption, { color: p.titre, fontWeight: '700' as const }]}>{title}</Text>
+            <Text style={[typography.caption, { color: p.sous }]}>{sub}</Text>
+          </View>
+          <Animated.Text
+            style={{ color: p.chevron, fontWeight: '800' as const, fontSize: 18, transform: [{ translateX: rebond }] }}
+          >
+            ›
+          </Animated.Text>
+        </Animated.View>
+
+        {/* LE BADGE DORE, SUR LA GARE SEULEMENT — << petit badge dore anime 'SNTF' en haut-droit
+            du bouton gare >>. L'aeroport n'en a pas : sa maquette n'en montre pas, et il n'y a
+            d'ailleurs pas UN site aeroportuaire mais trois autorites EGSA selon la region.
+
+            IL N'A PAS D'ANIMATION PROPRE : pose a l'interieur du degrade, il herite du flash de
+            la carte. Lui en donner une seconde ferait deux battements sur un meme bouton. */}
+        {variante === 'gare' ? (
+          <View style={styles.transportBadge}>
+            <Text style={styles.transportBadgeTexte} allowFontScaling={false}>
+              {BADGE_GARE}
+            </Text>
+          </View>
+        ) : null}
+      </LinearGradient>
     </Pressable>
   );
 }
@@ -1038,11 +1104,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: '#2A5EA8',
+    /* DEUX POINTS ET NON UN ET DEMI : c'est la bordure qui fait le halo, puisque Android ne
+     * dessine pas d'ombre coloree. Sa couleur vient de la variante — bleu pour la gare, cyan
+     * pour l'aeroport (maquette 3 du 1er decembre). */
+    borderWidth: 2,
     padding: spacing.sm,
     marginTop: spacing.sm,
+    overflow: 'visible',
   },
+  /* LA TUILE DE L'ICONE, a gauche du titre : sa maquette y pose un carre arrondi plus clair que
+   * le fond, qui detache l'emoji du degrade au lieu de le laisser flotter dessus. */
+  transportTuile: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  /* LE BADGE DORE DE LA GARE, en haut a droite. Il MORD sur le bord superieur de la carte,
+   * comme le badge VIP mord sur le cadre de l'avatar : c'est ce qui le rattache au bouton au
+   * lieu d'en faire une etiquette posee a cote. */
+  transportBadge: {
+    position: 'absolute',
+    top: -7,
+    right: spacing.sm,
+    backgroundColor: '#F0B429',
+    borderRadius: radius.pill,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
+  transportBadgeTexte: { color: '#3A2800', fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
   contactRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, flexWrap: 'wrap' },
   cbtn: {
     flexGrow: 1,

@@ -95,3 +95,63 @@ export function isTrainStation(info: { osmKey?: string; osmValue?: string; type?
 }
 
 export const SNTF_URL = 'https://www.sntf.dz';
+
+/**
+ * ================================================================================
+ * LES DEUX LIENS OFFICIELS, DISTINGUES L'UN DE L'AUTRE — maquette 3 du 1er decembre
+ * ================================================================================
+ *
+ *   << Fiche Gare : Lien 'Horaires SNTF' -> site SNTF · fond bleu degrade · bordure bleue halo >>
+ *   << Fiche Aeroport : Lien 'Vols & Horaires — Site officiel' · fond vert sombre · bordure
+ *   cyan halo >>
+ *   << Badge SNTF : Petit badge dore anime 'SNTF' en haut-droit du bouton gare >>
+ *
+ * LES DEUX LIENS ETAIENT IDENTIQUES, ET C'EST LE DEFAUT REEL. Le meme bleu pale #DBE8FB servait
+ * a la gare et a l'aeroport : deux destinations differentes, deux sites differents, une seule
+ * apparence. Sa maquette les separe par la couleur — le bleu du rail, le vert de l'aerien —
+ * et c'est la seule facon de les reconnaitre sans lire.
+ *
+ * CE QUI N'EST PAS TOUCHE : LE FLASH. L'animation d'opacite (750 ms, 1,0 -> 0,4) est le point F
+ * du correctif v2, qu'il a valide. Son nouveau document demande en plus << box-shadow pulse
+ * 2.3s + fleche rebond 1.5s >>. Le rebond de la fleche est AJOUTE ; la pulsation de l'ombre ne
+ * l'est pas, et pour une raison technique : Android ignore `shadowColor` et `shadowRadius`, donc
+ * une ombre doree pulsee n'y produit rien — c'est exactement ce qui a fait disparaitre le halo
+ * de sa carte VIP. Le halo est donc rendu par une BORDURE coloree, qu'Android dessine.
+ *
+ * LES FONDS PASSENT DU CLAIR AU SOMBRE, ET C'EST UN CHOIX DE SA MAQUETTE. Un fond sombre tient
+ * sur les deux themes de l'application ; le bleu pale, lui, ne se detachait du fond blanc de la
+ * fiche de jour que par sa bordure. Les textes deviennent clairs en consequence.
+ */
+
+/** Le lien de la fiche GARE : le bleu du rail. */
+export const LIEN_GARE = {
+  degrade: ['#1B3C6E', '#2A5EA8'] as const,
+  bordure: '#4D8FE0',
+  tuile: '#2A5EA8',
+  titre: '#FFFFFF',
+  sous: '#BBD3F0',
+  chevron: '#9CC6F2',
+} as const;
+
+/** Le lien de la fiche AEROPORT : le vert sombre et le cyan de sa maquette. */
+export const LIEN_AEROPORT = {
+  degrade: ['#0C2E24', '#15543F'] as const,
+  bordure: '#2FD4C0',
+  tuile: '#15543F',
+  titre: '#FFFFFF',
+  sous: '#A9D8CE',
+  chevron: '#6FE3D1',
+} as const;
+
+/**
+ * Le rebond de la fleche — << fleche rebond 1.5s >>.
+ *
+ * QUATRE POINTS, ET PAS DAVANTAGE. La fleche indique une sortie vers un site : son rebond doit
+ * se remarquer du coin de l'oeil sans devenir un mouvement qu'on regarde. Au-dela, elle se
+ * decollerait du bord de la carte et donnerait l'impression de se detacher.
+ */
+export const REBOND_MS = 1500;
+export const REBOND_PX = 4;
+
+/** Le libelle du badge dore de la fiche gare. */
+export const BADGE_GARE = 'SNTF';

@@ -11,7 +11,16 @@ import { palette, radius, spacing, typography, type Palette } from '../theme';
 import { BadgeVipProfil } from './vip/BadgeVipProfil';
 import { CadreDoreRotatif } from './vip/CadreDoreRotatif';
 import { EtoilesVip } from './vip/EtoilesVip';
-import { COULEURS_CADRE, FOND_CARTE_VIP, HALO_COULEUR, HALO_RAYON } from './vip/degradeDore';
+import { AvatarInitiales } from './vip/AvatarInitiales';
+import { CoinsDecoVip } from './vip/CoinsDecoVip';
+import { HaloPulseVip } from './vip/HaloPulseVip';
+import {
+  BORDURE_CARTE_VIP,
+  COULEURS_CADRE,
+  FOND_CARTE_VIP,
+  HALO_COULEUR,
+  HALO_RAYON,
+} from './vip/degradeDore';
 
 type ContributorMe = {
   placesCount: number;
@@ -101,10 +110,28 @@ export function ProfilePanel({ visible, onClose, colors: couleursDuTheme, positi
           style={[
             styles.box,
             { backgroundColor: colors.surface },
-            estVip ? { shadowColor: HALO_COULEUR, shadowRadius: HALO_RAYON, shadowOpacity: 0.75, shadowOffset: { width: 0, height: 0 }, elevation: 20, borderWidth: 1.5, borderColor: COULEURS_CADRE[1] } : null,
+            /* L'OMBRE RESTE, POUR iOS, ET LES ANNEAUX S'Y AJOUTENT POUR ANDROID — maquette 2 du
+               1er decembre. `shadowColor` et `shadowRadius` donnent une vraie lueur doree sur
+               iOS et sont ignores par Android, ou seule `elevation` produit quelque chose, et
+               ce quelque chose est gris. C'est pourquoi il n'a jamais vu de halo. On ne retire
+               donc rien — on AJOUTE ce qu'Android sait rendre.
+
+               LA BORDURE PASSE DE 1,5 A 3 : << Cadre dore (3px epaisseur) >>. C'est elle, le
+               cadre visible des quatre cotes ; la carte, elle, avait deja ses 24 points de
+               marge de chaque cote. Voir degradeDore.ts pour le diagnostic complet. */
+            estVip ? { shadowColor: HALO_COULEUR, shadowRadius: HALO_RAYON, shadowOpacity: 0.75, shadowOffset: { width: 0, height: 0 }, elevation: 20, borderWidth: BORDURE_CARTE_VIP, borderColor: COULEURS_CADRE[1] } : null,
           ]}
           onPress={(e) => e.stopPropagation()}
         >
+          {/* LE HALO ET LES EQUERRES EN PREMIER, pour qu'ils soient dessines SOUS le contenu.
+              Les anneaux debordent de la carte, les equerres se posent dans sa marge : ni l'un
+              ni l'autre ne doit passer par-dessus un chiffre ou un bouton. */}
+          {estVip ? (
+            <>
+              <HaloPulseVip />
+              <CoinsDecoVip />
+            </>
+          ) : null}
           <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
             <Text style={{ color: colors.textMuted, fontSize: 18 }}>✕</Text>
           </Pressable>
@@ -114,7 +141,11 @@ export function ProfilePanel({ visible, onClose, colors: couleursDuTheme, positi
               garde exactement le rond qu'il avait, sans cadre, sans halo et sans badge. */}
           {estVip ? (
             <CadreDoreRotatif taille={TAILLE_AVATAR_VIP}>
-              <Text style={{ fontSize: 30 }}>👤</Text>
+              {/* L'EMOJI A DISPARU — << initiales texte, plus propre que l'emoji tournant >>.
+                  Le profil STANDARD garde le sien : sa plainte vise l'emoji pris dans le cadre
+                  qui tourne, et une carte ordinaire n'a pas de cadre. Voir AvatarInitiales.tsx
+                  pour ce qui s'affiche faute de nom — l'application n'en connait aucun. */}
+              <AvatarInitiales />
             </CadreDoreRotatif>
           ) : (
             <View style={[styles.avatar, { backgroundColor: colors.surfaceAlt }]}>

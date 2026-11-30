@@ -151,3 +151,59 @@ export function segmentsCadre(taille: number, epaisseur = EPAISSEUR_CADRE): Segm
  * en dessous ; une rangee qui se viderait selon un score dirait le contraire du badge.
  */
 export const NOMBRE_ETOILES = 3;
+
+/**
+ * ================================================================================
+ * LE CADRE ET LE HALO DE LA CARTE VIP — maquette 2 du correctif complet v3, 1er decembre
+ * ================================================================================
+ *
+ *   << Probleme : carte trop large -> bords gauche/droit du cadre dore coupes par l'ecran.
+ *   Solution : reduire la largeur de la carte + ajouter un halo lumineux dore pulse sur le
+ *   cadre. >>
+ *   << Cadre dore : gradient gold #F0B429 -> #C8880E -> #FFD700 (3px epaisseur) >>
+ *   << Halo flash : box-shadow 14px + 30px + 55px — animation pulse 2.5s ease-in-out >>
+ *   << Coins deco : L-shapes dores (#F0B429) aux angles haut-gauche et bas-droit >>
+ *
+ * LE DIAGNOSTIC N'EST PAS CELUI DU DOCUMENT, ET IL FAUT LE DIRE. La carte n'est pas trop large :
+ * le panneau vit dans un fond a 24 points de marge de chaque cote, soit deja plus que les 5 %
+ * qu'il demande, et sur un telephone de 412 points elle en laisse 46. Ses bords ne sont donc
+ * pas coupes par l'ecran.
+ *
+ * CE QUI MANQUAIT EST AILLEURS : ANDROID NE DESSINE PAS LES OMBRES COLOREES. Le halo existait
+ * depuis le 29 novembre, ecrit en `shadowColor` + `shadowRadius`, et ces deux proprietes sont
+ * ignorees par Android — seule `elevation` y produit quelque chose, et ce quelque chose est
+ * une ombre GRISE. Sur son telephone, la lueur doree n'a jamais ete rendue : il voyait un cadre
+ * fin de un point et demi, sans rien autour, ce qui se decrit tres bien par << cadre coupe >>.
+ *
+ * LE HALO EST DONC REDESSINE EN ANNEAUX, ce qu'Android rend sans difficulte : trois bordures
+ * concentriques de plus en plus pales, dont l'opacite respire ensemble. Ses trois rayons
+ * d'ombre deviennent les trois ecarts des anneaux — un flou se lit de loin comme une
+ * succession de halos, et c'est exactement ce que sa maquette dessine.
+ */
+
+/** << 3px epaisseur >> : le cadre de la CARTE, et non l'anneau de l'avatar. Il valait 1,5. */
+export const BORDURE_CARTE_VIP = 3;
+
+/**
+ * Les trois ecarts des anneaux du halo, en points, repris de ses trois rayons d'ombre.
+ *
+ * ILS SONT DIVISES PAR TROIS. << box-shadow 14px + 30px + 55px >> decrit un FLOU : une ombre de
+ * 55 points de rayon s'etale sur 55 points mais n'est visible que sur les premiers. Un anneau,
+ * lui, est net : pose a 55 points du cadre, il ne ressemblerait plus a une lueur mais a un
+ * second cadre, perdu au milieu du fond. Le tiers garde la progression de ses trois valeurs —
+ * un rapport de un a quatre entre le premier et le dernier — dans les 24 points de marge dont
+ * le panneau dispose reellement.
+ */
+export const HALO_ANNEAUX = [5, 10, 18] as const;
+
+/** << animation pulse 2.5s ease-in-out >>. Un aller-retour complet, donc 1250 ms par sens. */
+export const PULSE_MS = 2500;
+
+/** Le creux de la respiration. Le halo ne s'eteint jamais : il respire. */
+export const PULSE_MIN = 0.25;
+
+/** Cote des equerres dorees, en points — << L-shapes aux angles haut-gauche et bas-droit >>. */
+export const TAILLE_COIN = 22;
+
+/** Epaisseur du trait des equerres : celle du cadre, pour qu'elles s'y lisent comme un prolongement. */
+export const EPAISSEUR_COIN = BORDURE_CARTE_VIP;
