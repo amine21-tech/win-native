@@ -51,62 +51,52 @@ export const BORD_TUILE = 2;
 export const ECART_RANGEES = 8;
 
 /**
- * HAUTEUR MINIMALE D'UNE TUILE - 80, ET SA MAQUETTE 1 EN DEMANDE 86. ECART MESURE.
+ * HAUTEUR MINIMALE D'UNE TUILE - << tuile min-height: 76dp >>, correctif Aadou, page 3.
  *
  * SON CONTENU N'EN FAIT QUE 66,8, et c'est la tout le sens du mot << minimum >> : la tuile ne
  * retrecit plus jusqu'a son texte, elle garde une assise. A trois colonnes les tuiles sont
  * etroites ; sans plancher, une tuile dont le libelle tient sur une ligne devient nettement
  * plus basse que sa voisine a deux lignes, et la rangee se met a onduler.
  *
- * ================================================================================
- * 76 EST DEVENU 80 LE 4 DECEMBRE. IL EN DEMANDAIT 86, ET 86 DEBORDE DE ONZE POINTS
- * ================================================================================
- *
- * Sa MAQUETTE 1 ecrit << 86 x 86 dp >>, et ce nombre avait ete refuse le 1er decembre parce que
- * les douze types occupaient alors CINQ rangees : 5 x 86 + 218 = 648 points pour 574. Le
- * rangement 3 / 6 / 3 du correctif Aadou a fait disparaitre une rangee entiere, et 86 est
- * redevenu plausible : a QUATRE rangees il demande 562 points pour les 574 d'un ecran de 667.
- *
- * MAIS CE N'EST PAS 667 QUI COMMANDE, C'EST 640, ET LE CONTROLE DU 28 NOVEMBRE LE SAVAIT DEJA.
- * Un six pouces en 19,5:9 ne declare que 640 points de haut - c'est la classe d'Android la plus
- * repandue en Algerie, et scripts/verifier-correctif-final-28-novembre.ts l'exige nommement.
- * Son budget est de 550 points. A 86 le menu en demande 562 : IL DEBORDE DE ONZE POINTS, donc
- * le menu redevient defilant sur les telephones les moins chers - precisement le defaut que
- * tout ce travail supprime, et sur les appareils ou il se verrait le plus.
- *
- * 86 N'A DONC PAS ETE APPLIQUE, ET 83 NON PLUS. Quatre-vingt-trois est le maximum arithmetique :
- * il laisse six DIXIEMES de point sur 640. Un controle qui passe de justesse ne protege de rien,
- * et c'est le meme arbitrage que pour les pastilles de la colonne le meme jour - 52 et non 55.
- *
- * QUATRE-VINGTS LAISSE TREIZE POINTS sur le plus petit ecran garde, et vingt-six sur un ecran de
- * 667. C'est quatre points de plus par tuile qu'avant, sur les quatre rangees : la tuile grandit
- * dans le sens qu'il demande, sans rendre le defilement a personne.
+ * NEUF POINTS DE PLUS PAR RANGEE, QUATRE RANGEES : trente-six points. Ils sont payes - et
+ * au-dela - par la rangee entiere que le rangement 3 / 6 / 3 fait disparaitre, qui en valait
+ * soixante-dix a elle seule. C'est pour cela que ses deux demandes vont ensemble et qu'aucune
+ * des deux ne tient seule : le plancher sans le rangement redonnerait le scroll.
  *
  * ================================================================================
- * SEULE LA HAUTEUR PREND 86. LA LARGEUR NE PEUT PAS, ET CE N'EST PAS UN CHOIX
+ * IL EST PASSE A 80 PUIS EST REVENU A 76 LE MEME JOUR, ET LE DETOUR EST INSTRUCTIF
  * ================================================================================
  *
- * Sa case dit << 86 x 86 >>, donc un CARRE. Sur un telephone etroit de 320 points, la grille
- * n'offre que 255 points de large : trois tuiles de 86 plus deux gouttieres de 8 demandent 274
- * points. La troisieme tuile passerait a la ligne et le menu redeviendrait six rangees - soit
- * exactement le scroll que tout ce travail supprime.
+ * DEUX DE SES DOCUMENTS DONNENT DEUX CHIFFRES. Le correctif Aadou - celui-ci - ecrit 76. La
+ * MAQUETTE 1 du Correctif Complet v2 ecrit << 86 x 86 dp >>. Le 4 decembre au matin, il a
+ * demande d'appliquer la seconde ; 86 s'est revele impossible et 80 a ete pose a la place. Le
+ * meme jour il a redonne CE document-ci en demandant qu'il soit applique << telles qu'elles sont
+ * la, avec les memes dimensions >>. C'est donc 76, et c'est son arbitrage entre ses deux
+ * documents, pas le mien.
  *
- * LE MAXIMUM EST DONC 79,7 POINTS, et les tuiles l'ont deja : leur largeur est un POURCENTAGE
- * de la grille (voir LARGEUR_TUILE_PCT), pas un nombre fixe. Elles sont donc aussi larges que
- * trois-par-ligne le permet sur chaque telephone - 79,7 sur un ecran de 320, environ 93 sur un
- * ecran de 360, ou elles depassent son 86. Le carre exact n'existe que vers 360 points ; en
- * dessous, c'est la largeur qui cede, et il valait mieux que ce soit elle que la rangee.
+ * CE QUE LE DETOUR A PROUVE, ET QUI RESTE VRAI QUEL QUE SOIT LE CHIFFRE RETENU :
  *
- * arsanne a vu ce calcul et a repondu le 4 decembre : la largeur reste telle quelle.
+ *   - 86 DE HAUT DEBORDE. Ce n'est pas 667 qui commande mais 640 - un six pouces en 19,5:9, la
+ *     classe d'Android la plus repandue en Algerie, que verifier-correctif-final-28-novembre.ts
+ *     exige nommement. Son budget est de 550 points ; a 86 le menu en demande 562. Le
+ *     defilement reviendrait sur les telephones les moins chers. 83 est le maximum, a six
+ *     dixiemes de point pres - et un controle qui passe de justesse ne protege de rien.
  *
- * CE QUI RESTE A SA MAIN. Faire entrer 86 reclamerait de rogner ailleurs : le bouton d'alertes
- * du bas (44 points), l'entete du panneau (47) ou l'ecart des rangees - trois choses que ses
- * documents demandent de CONSERVER. On ne les touche pas sans qu'il le dise.
+ *   - 86 DE LARGE EST IMPOSSIBLE. Sa case decrit un CARRE. Sur un ecran de 320 points la grille
+ *     n'offre que 255 points : trois tuiles de 86 plus deux gouttieres en demandent 274. La
+ *     troisieme passerait a la ligne et le menu redeviendrait six rangees. Le maximum par tuile
+ *     est 79,7, et les tuiles l'ont deja - leur largeur est un POURCENTAGE de la grille (voir
+ *     LARGEUR_TUILE_PCT), donc elles sont aussi larges que trois-par-ligne le permet sur chaque
+ *     telephone : 79,7 sur un ecran de 320, environ 93 sur un ecran de 360.
+ *
+ * LES DEUX INEGALITES SONT REFAITES A CHAQUE PASSAGE du verificateur, et non racontees ici :
+ * voir scripts/verifier-correctif-aadou.ts. Le jour ou il tranchera pour 86, c'est la que le
+ * cout apparaitra, chiffre, avant le telephone.
  *
  * ET C'EST POURQUOI CETTE VALEUR EST ICI ET NON DANS LA FEUILLE DE STYLE : le verificateur
  * refait l'addition, au lieu de croire le nombre.
  */
-export const HAUTEUR_MIN_TUILE = 80;
+export const HAUTEUR_MIN_TUILE = 76;
 
 /* --------------------------------------------------------------------------------------- */
 /* LE PANNEAU AUTOUR                                                                         */

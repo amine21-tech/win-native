@@ -105,13 +105,41 @@ verifier(
   doublonsCarte.join(' · ') || 'le chevalet reste a Route barree',
 );
 
-console.log('\nLE BADGE DORE << MIS A JOUR >> EST SUR ROUTE BARREE');
+/* ================================================================================
+ * ILS SONT TROIS DEPUIS LE 4 DECEMBRE, ET CE CONTROLE EN EXIGEAIT DEUX
+ * ================================================================================
+ *
+ * Il verifiait << Object.keys(REPORT_BADGE).length === 2 >>, et il avait raison de le faire :
+ * un badge qui est partout ne dit plus rien, et c'est la seule chose qui le protege.
+ *
+ * MAIS SON CHIFFRE N'ETAIT PAS LA REGLE. La liste de la page 3 du correctif Aadou nomme DEUX
+ * << Mis a jour >> - << Travaux [Mis a jour] - Route barree [Mis a jour] >> - et le premier
+ * passage n'en avait pose qu'un, en lisant la maquette de la page plutot que sa liste. Le badge
+ * de Travaux n'est donc pas un ajout : c'est une ligne de son document qui avait ete manquee.
+ *
+ * CE QU'ON EPROUVE DESORMAIS : les badges sont EXACTEMENT les types que ses documents nomment,
+ * et ils restent une MINORITE des douze. La seconde moitie est ce qui portait vraiment la
+ * protection - elle survit au changement de chiffre, et c'est elle qui arretera le quatrieme
+ * badge pose sans document. */
+console.log('\nLE BADGE DORE << MIS A JOUR >> : TRAVAUX ET ROUTE BARREE');
 verifier('Route barree le porte', REPORT_BADGE.block === 'misAJour');
-verifier('Dechets sauvages garde << Nouveau >>', REPORT_BADGE.waste === 'nouveau');
 verifier(
-  'et personne d autre n en porte',
-  Object.keys(REPORT_BADGE).length === 2,
-  `${Object.keys(REPORT_BADGE).join(', ')} — deux badges sur douze cartes, sinon ils ne disent plus rien`,
+  'Travaux aussi - << Travaux [Mis a jour] >>, page 3 du correctif Aadou',
+  REPORT_BADGE.works === 'misAJour',
+  'la liste de la page le nomme ; sa maquette ne le montrait pas',
+);
+verifier('Dechets sauvages garde << Nouveau >>', REPORT_BADGE.waste === 'nouveau');
+const BADGES_DOCUMENTES = ['waste', 'works', 'block'] as const;
+verifier(
+  'et personne d autre n en porte : seuls les types que ses documents nomment',
+  Object.keys(REPORT_BADGE).length === BADGES_DOCUMENTES.length &&
+    BADGES_DOCUMENTES.every((k) => REPORT_BADGE[k] !== undefined),
+  Object.keys(REPORT_BADGE).join(', '),
+);
+verifier(
+  'et ils restent une minorite des douze, sinon ils ne diraient plus rien',
+  Object.keys(REPORT_BADGE).length * 2 < REPORT_MENU_ORDER.length,
+  `${Object.keys(REPORT_BADGE).length} badges sur ${REPORT_MENU_ORDER.length} cartes`,
 );
 
 /* LE LIBELLE DU BADGE EXISTE DANS LES CINQ LANGUES. Une cle absente ne plante pas : i18next

@@ -210,8 +210,29 @@ export const REPORT_EMOJI: Record<ReportKind, string> = {
  */
 export type ReportBadge = 'nouveau' | 'misAJour';
 
+/*
+ * ================================================================================
+ * << TRAVAUX [MIS A JOUR] >> MANQUAIT - RELU MOT POUR MOT LE 4 DECEMBRE
+ * ================================================================================
+ *
+ * La page 3 du correctif Aadou liste la section ROUTE ainsi :
+ *
+ *   << Travaux [Mis a jour] · Route barree [Mis a jour] · Objet · Dos d'ane · Trou route
+ *   · Radar >>
+ *
+ * DEUX BADGES << MIS A JOUR >>, ET NOUS N'EN AVIONS POSE QU'UN. Le premier passage avait lu la
+ * maquette du panneau, ou le badge de Travaux ne se voit pas, plutot que la LISTE de la meme
+ * page, qui le nomme. arsanne a redonne le document en demandant qu'il soit applique
+ * << telles qu'elles sont la >> : c'est cette relecture qui l'a trouve.
+ *
+ * ET IL DIT LA MEME CHOSE QUE SUR ROUTE BARREE : que le comportement du type a change, non
+ * qu'il vient d'arriver. Travaux est passe a deux mois de duree de vie et pese sur le calcul
+ * d'itineraire comme un barrage - c'est ce que le conducteur ne peut pas deviner de la carte,
+ * et c'est exactement ce que le badge sert a dire.
+ */
 export const REPORT_BADGE: Partial<Record<ReportKind, ReportBadge>> = {
   waste: 'nouveau',
+  works: 'misAJour',
   block: 'misAJour',
 };
 

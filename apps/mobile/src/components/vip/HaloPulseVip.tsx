@@ -46,9 +46,19 @@ export function HaloPulseVip({
   rayon = radius.lg,
   /** Ramene le bas des anneaux au ras du parent, pour une feuille posee sur le bord bas. */
   collerEnBas = false,
+  /**
+   * L'or de la lueur. Par defaut celui de la carte de PROFIL (#C8880E, maquette du 1er
+   * decembre) ; la fiche partenaire passe le sien, que son propre document chiffre autrement.
+   * Voir HALO_COULEUR_PARTENAIRE dans degradeDore.ts.
+   */
+  couleur = HALO_COULEUR,
+  /** L'opacite du premier anneau. La fiche partenaire demande 0,6 ; le profil n'en chiffre pas. */
+  alpha = 0.5,
 }: {
   rayon?: number;
   collerEnBas?: boolean;
+  couleur?: string;
+  alpha?: number;
 } = {}) {
   const pulse = useRef(new Animated.Value(1)).current;
 
@@ -87,9 +97,10 @@ export function HaloPulseVip({
               bottom: collerEnBas ? 0 : -ecart,
               left: -ecart,
               borderRadius: rayon + ecart,
+              borderColor: couleur,
               /* LE PLUS PROCHE EST LE PLUS FRANC. Une lueur s'eteint en s'eloignant de sa
                * source : trois anneaux d'egale intensite donneraient une cible, pas un halo. */
-              opacity: Animated.multiply(pulse, 0.5 / (i + 1)),
+              opacity: Animated.multiply(pulse, alpha / (i + 1)),
             },
           ]}
         />
@@ -102,6 +113,9 @@ const styles = StyleSheet.create({
   anneau: {
     position: 'absolute',
     borderWidth: 2,
+    /* LA COULEUR EST ICI POUR LE CAS OU LA PROPRIETE NE SERAIT PAS PASSEE, et elle est
+     * surchargee juste au-dessus par `couleur`. Une feuille de style sans couleur de bordure
+     * dessinerait du noir si la propriete venait a manquer. */
     borderColor: HALO_COULEUR,
     backgroundColor: 'transparent',
   },

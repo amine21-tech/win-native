@@ -42,9 +42,36 @@ export const EPAISSEUR_CADRE = 4;
 /** L'espace clair entre le cadre et la photo. << avec 2dp d'espace blanc interieur >>. */
 export const ESPACE_INTERIEUR = 2;
 
-/** Couleur et rayon du halo. << Ombre portee doree [...] couleur #C8880E, rayon 20dp >>. */
+/** Couleur et rayon du halo de la CARTE DE PROFIL. << Ombre portee doree [...] couleur #C8880E,
+ *  rayon 20dp >>, maquette du 1er decembre. */
 export const HALO_COULEUR = '#C8880E';
 export const HALO_RAYON = 20;
+
+/**
+ * LA LUEUR DE LA FICHE PARTENAIRE N'EST PAS DU MEME OR, ET LES DEUX DOCUMENTS LE DISENT.
+ *
+ *   << Ajouter - box-shadow / elevation doree : 0 0 0 3px #F0B429 + glow
+ *   rgba(240,180,41,0.6) >> - correctif Aadou, page 4.
+ *
+ * rgba(240, 180, 41) EST EXACTEMENT #F0B429, soit le gold300 du theme : le meme or que la
+ * bordure de trois points que la meme ligne demande. La carte de PROFIL, elle, tient son halo
+ * d'une autre maquette - celle du 1er decembre - qui ecrit #C8880E. Deux objets, deux documents,
+ * deux ors, et c'est le document de chaque objet qui gagne.
+ *
+ * LE MECANISME RESTE UN SEUL, et c'est tout l'interet : `HaloPulseVip` prend desormais sa
+ * couleur en parametre au lieu de la lire ici. Ecrire un second composant pour une teinte
+ * donnerait deux lueurs qui finiraient par respirer a deux rythmes differents dans la meme
+ * application - la lecon du 28 novembre, et elle vaut partout.
+ */
+export const HALO_COULEUR_PARTENAIRE = '#F0B429';
+
+/**
+ * L'opacite du PREMIER anneau de la fiche partenaire. << glow rgba(...,0.6) >>.
+ *
+ * Elle vaut 0,6 chez lui et 0,5 sur la carte de profil, dont la maquette ne donnait aucune
+ * valeur alpha : on ne touche pas a ce que son document ne chiffre pas.
+ */
+export const HALO_ALPHA_PARTENAIRE = 0.6;
 
 /** Le fond de la carte d'un profil VIP. << #2A2200 (different du fond standard) >>. */
 export const FOND_CARTE_VIP = '#2A2200';

@@ -38,6 +38,7 @@ import { BadgeVipShimmer } from './vip/BadgeVipShimmer';
 import { CarouselPhotos } from './vip/CarouselPhotos';
 import { HorairesVip } from './vip/HorairesVip';
 import { BandeauVip } from './vip/BandeauVip';
+import { HALO_ALPHA_PARTENAIRE, HALO_COULEUR_PARTENAIRE } from './vip/degradeDore';
 import { HaloPulseVip } from './vip/HaloPulseVip';
 import { aDesHoraires } from '../place/horaires';
 import { TripCard } from './TripCard';
@@ -365,7 +366,18 @@ export function PlaceSheet({
       {/* LA SECONDE MOITIE DE SA DEMANDE : << + glow rgba(240,180,41,0.6) >>. Trois anneaux et
           non une ombre portee, parce qu'Android ignore `shadowColor` et `shadowRadius` — c'est
           le diagnostic du 1er decembre, pose sur la carte VIP du profil et verifie depuis. */}
-      {place.isPartner ? <HaloPulseVip rayon={RAYON_FICHE} collerEnBas /> : null}
+      {/* L'OR DE SA PAGE 4, ET NON CELUI DE LA CARTE DE PROFIL. << glow rgba(240,180,41,0.6) >>
+          est exactement #F0B429 a 0,6 - le meme or que la bordure de trois points que la meme
+          ligne demande, ce qui est coherent : une lueur est le prolongement de son trait. Le
+          profil garde son #C8880E, qui vient d'une autre maquette. */}
+      {place.isPartner ? (
+        <HaloPulseVip
+          rayon={RAYON_FICHE}
+          collerEnBas
+          couleur={HALO_COULEUR_PARTENAIRE}
+          alpha={HALO_ALPHA_PARTENAIRE}
+        />
+      ) : null}
       <View style={[styles.grip, { backgroundColor: colors.border }]} />
       {/* LE BANDEAU D'EN-TETE DORE A REMPLACE LE LISERE — correctif Aadou, correction 3.
           Hors du defilement, d'un bord a l'autre : il marque la fiche et ne remonte pas avec le

@@ -54,7 +54,7 @@ import {
   ANTICIPATION_RASE_M,
   seuilClignotementM,
 } from '../src/navigation/grandAxe';
-import { REPORT_MENU_ORDER, SECTIONS_MENU } from '../src/reports/kinds';
+import { REPORT_BADGE, REPORT_MENU_ORDER, SECTIONS_MENU } from '../src/reports/kinds';
 import {
   ECART_RANGEES,
   ECRAN_6_POUCES,
@@ -112,6 +112,7 @@ const HALO_VIP = sansCommentaires(lire('src', 'components', 'vip', 'HaloPulseVip
 const CAROUSEL = sansCommentaires(lire('src', 'components', 'vip', 'CarouselPhotos.tsx'));
 const EMPLOI = sansCommentaires(lire('src', 'components', 'JobsSheet.tsx'));
 const RECHERCHE = sansCommentaires(lire('src', 'components', 'SearchResults.tsx'));
+const DEGRADE = sansCommentaires(lire('src', 'components', 'vip', 'degradeDore.ts'));
 const THEME = lire('src', 'theme.ts');
 
 /* LA TAILLE DE LA GRANDE FLECHE ET L'ECART QUI LA SEPARE DU TEXTE. Ils ne sont pas exportes —
@@ -356,8 +357,8 @@ verifier(
  * sur les telephones les moins chers. On refait l'inegalite ici, pour que l'ecart entre sa case
  * et l'ecran reste une mesure et non un souvenir. */
 verifier(
-  'le plancher a grandi vers son 86 sans rendre le defilement a personne',
-  HAUTEUR_MIN_TUILE > 76 && tientSansScroll(ECRAN_PETIT, rangees, SECTIONS_MENU.length),
+  '<< tuile min-height: 76dp >>, et le menu tient sur le plus petit ecran garde',
+  HAUTEUR_MIN_TUILE === 76 && tientSansScroll(ECRAN_PETIT, rangees, SECTIONS_MENU.length),
   `${HAUTEUR_MIN_TUILE} pt : ${hauteurMenu(rangees, SECTIONS_MENU.length).toFixed(0)} pt de menu pour ${(ECRAN_PETIT * PART_ECRAN_MAX).toFixed(0)} pt sur un ecran de ${ECRAN_PETIT}`,
 );
 verifier(
@@ -442,6 +443,24 @@ verifier(
   'les badges << Mis a jour >> et << Nouveau >> sont conserves',
   /REPORT_BADGE\[kind\]/.test(MENU),
 );
+/* SA LISTE DE LA PAGE 3 PORTE DEUX << MIS A JOUR >>, ET LE PREMIER PASSAGE N'EN AVAIT POSE QU UN.
+ *
+ *   << Travaux [Mis a jour] · Route barree [Mis a jour] · Objet · Dos d'ane · Trou route
+ *   · Radar >>
+ *
+ * La MAQUETTE de la meme page ne montre pas le badge de Travaux - c'est elle qui avait ete lue,
+ * et la LISTE qui avait raison. Le controle lit maintenant la table des badges elle-meme, type
+ * par type, au lieu de se contenter de verifier qu'un badge existe quelque part. */
+verifier(
+  'et ce sont bien les trois types que sa liste nomme, ni plus ni moins',
+  REPORT_BADGE.works === 'misAJour' &&
+    REPORT_BADGE.block === 'misAJour' &&
+    REPORT_BADGE.waste === 'nouveau' &&
+    Object.keys(REPORT_BADGE).length === 3,
+  Object.entries(REPORT_BADGE)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' · '),
+);
 verifier(
   'le bouton << Alertes actives >> du bas est conserve',
   /alertesActives/.test(MENU) && /setAlertes/.test(MENU),
@@ -497,9 +516,38 @@ verifier(
   /strokeWidth: 2,/.test(THEME) && /borderWidth: vip\.strokeWidth/.test(RECHERCHE),
   'son document ne parle que de la fiche',
 );
+/* << glow rgba(240,180,41,0.6) >> : SA LUEUR N'ETAIT PAS DU BON OR, ET PERSONNE NE L'AVAIT VU.
+ *
+ * rgba(240, 180, 41) est exactement #F0B429 - le gold300 du theme, le meme or que la bordure de
+ * trois points que la MEME LIGNE de son document demande. Les anneaux etaient dessines en
+ * #C8880E, qui vient de la maquette du 1er decembre et appartient a la carte de PROFIL. Un
+ * composant partage avait donc impose a la fiche la couleur de l'autre objet.
+ *
+ * LE MECANISME RESTE UN SEUL : la couleur est passee en parametre, le profil garde la sienne.
+ * Deux lueurs ecrites separement finiraient par respirer a deux rythmes differents. */
 verifier(
-  'le glow est pose sur la fiche partenaire',
-  /\{place\.isPartner \? <HaloPulseVip rayon=\{RAYON_FICHE\} collerEnBas \/> : null\}/.test(FICHE),
+  'la lueur de la fiche est de l or de SON document, et non de celui du profil',
+  /HALO_COULEUR_PARTENAIRE = '#F0B429'/.test(DEGRADE) &&
+    /HALO_ALPHA_PARTENAIRE = 0\.6/.test(DEGRADE) &&
+    /couleur=\{HALO_COULEUR_PARTENAIRE\}/.test(FICHE) &&
+    /alpha=\{HALO_ALPHA_PARTENAIRE\}/.test(FICHE),
+  'rgba(240,180,41,0.6) est #F0B429 a 0,6 : le meme or que la bordure de trois points',
+);
+verifier(
+  'et la carte de profil garde le sien, que son autre maquette chiffre a #C8880E',
+  /HALO_COULEUR = '#C8880E'/.test(DEGRADE) && /couleur = HALO_COULEUR/.test(HALO_VIP),
+  'deux objets, deux documents, deux ors : on ne remplace pas l un par l autre',
+);
+/* CE CONTROLE NE RECOPIE PLUS LA LIGNE, IL EN EPROUVE LES PIECES. Il attendait le JSX mot pour
+ * mot, et il est devenu rouge quand la lueur a recu sa couleur en parametre - alors que rien de
+ * ce qu'il protege n'avait change. Un controle qui tombe sur un saut de ligne ne protege rien. */
+verifier(
+  'le glow est pose sur la fiche partenaire, et seulement sur elle',
+  /place\.isPartner \?/.test(FICHE) &&
+    /<HaloPulseVip/.test(FICHE) &&
+    /rayon=\{RAYON_FICHE\}/.test(FICHE) &&
+    /collerEnBas/.test(FICHE),
+  'il suit le rayon de la feuille et reste colle a son bas',
 );
 verifier(
   'ce sont des anneaux, pas une ombre portee',
