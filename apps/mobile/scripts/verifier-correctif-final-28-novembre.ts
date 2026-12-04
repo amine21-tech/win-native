@@ -341,15 +341,33 @@ verifier(
   '<< Le texte sur 2 lignes est conserve. Ne pas fusionner les lignes. >>',
   /styles\.latin/.test(langue) && /styles\.native/.test(langue) && langue.includes('ⵜⴰⵎⴰⵣⵉⵖⵜ'),
 );
+/* LES DEUX TAILLES SONT LUES, PLUS ECRITES ICI - ET C'EST LA MEME LECON QUE PARTOUT.
+ *
+ * Dix points etaient justes tant que la pastille faisait 58. arsanne l'a fait passer a 52 le
+ * 4 decembre, la police a suivi a neuf, et un controle qui aurait garde << 10 >> en dur aurait
+ * continue a prouver l'ANCIENNE regle en restant vert. Le nombre vient donc du fichier. */
+const nombreDe = (nom: string, source: string): number => {
+  const trouve = new RegExp(`const ${nom} = ([0-9.]+);`).exec(source);
+  return trouve?.[1] === undefined ? NaN : Number(trouve[1]);
+};
+const LATIN = nombreDe('TAILLE_LATIN', langue);
+const NATIVE = nombreDe('TAILLE_NATIVE', langue);
+/** La largeur utile du carre : son cote, moins la bordure epaisse des deux cotes. */
+const UTILE = TAILLE_PASTILLE - 2 * 2.5;
 verifier(
   'et << Tamazight >> entre encore dans le carre',
-  9 * 0.56 * 10 <= TAILLE_PASTILLE - 2 * 2.5,
-  `${(9 * 0.56 * 10).toFixed(1)} points demandes pour ${TAILLE_PASTILLE - 5} disponibles, bordure deduite`,
+  9 * 0.56 * LATIN <= UTILE,
+  `${(9 * 0.56 * LATIN).toFixed(1)} points demandes a ${LATIN}sp pour ${UTILE} disponibles, bordure deduite`,
 );
 verifier(
-  'ECART 4 : 13sp et 11sp ne tiennent PAS dans 58, et c est dit',
-  9 * 0.56 * 13 > TAILLE_PASTILLE - 2 * 2.5,
-  `${(9 * 0.56 * 13).toFixed(1)} points pour ${TAILLE_PASTILLE - 5} : les deux lignes passent a 10 et 8,5`,
+  'ECART 4 : 13sp et 11sp ne tiennent PAS dans la pastille, et c est dit',
+  9 * 0.56 * 13 > UTILE,
+  `${(9 * 0.56 * 13).toFixed(1)} points pour ${UTILE} : les deux lignes passent a ${LATIN} et ${NATIVE}`,
+);
+verifier(
+  'et la seconde ligne garde son rapport a la premiere',
+  Math.abs(NATIVE / LATIN - 0.85) < 0.02,
+  `${NATIVE} / ${LATIN} = ${(NATIVE / LATIN).toFixed(2)} : c est le rapport qui fait le dessin`,
 );
 verifier(
   'la colonne declare la bonne largeur',

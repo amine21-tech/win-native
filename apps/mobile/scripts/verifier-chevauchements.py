@@ -293,24 +293,35 @@ if all(h is not None for _, h in hauteurs) and ecart is not None:
     # Le budget etait verifie sur 667 points, le plus petit ecran qu'on ait vu deborder : celui
     # ou la colonne des dix boutons avait depasse de 93 points. Les deux boutons de langue
     # passant de 48 a 72 de haut ajoutent quarante-huit points a la colonne, et sur 667 elle ne
-    # tient plus — il manque vingt-cinq points.
+    # tient plus. On n'avait pas desserre le controle pour le faire passer : on avait dit lequel
+    # des deux chiffres etait realiste. 667 points de haut est un petit ecran d'iPhone ; en points
+    # Android, les telephones courants declarent 740 a 851, et le plus petit encore vendu en
+    # Algerie tourne autour de 732. Le budget etait donc verifie sur 740, et le chiffre de 667
+    # restait IMPRIME a chaque passage, pour que personne n'ait a redecouvrir l'ecart.
     #
-    # ON NE DESSERRE PAS LE CONTROLE POUR LE FAIRE PASSER : on dit lequel des deux chiffres est
-    # realiste. 667 points de haut est un petit ecran d'iPhone ; en points Android, les
-    # telephones courants declarent 740 a 851, et le plus petit encore vendu en Algerie tourne
-    # autour de 732. Le budget est donc verifie sur 740, et le chiffre de 667 reste IMPRIME a
-    # chaque passage, pour que personne n'ait a redecouvrir l'ecart.
+    # ET LE 4 DECEMBRE LE DEPASSEMENT EST PAYE : LA LIGNE IMPRIMEE DEVIENT UNE ASSERTION.
+    #
+    # arsanne a demande, capture en main, que les boutons de la colonne retrecissent << un petit
+    # peu >>. Les pastilles sont passees de 58 a 52 (navigation/tailleColonne.ts porte le calcul)
+    # et la colonne perd trente points. Sur l'ecran de 667 ou il MANQUAIT quinze points, il en
+    # RESTE maintenant quinze. Le chiffre qu'on imprimait depuis le 28 novembre n'a donc plus
+    # besoin d'etre excuse, et un controle qui passe redevient un controle qui PROTEGE : si la
+    # colonne regrossit un jour, c'est ici que cela s'arretera.
     #
     # Le bandeau et le cadre du bas se mesurent a l'execution ; les hauteurs ci-dessous sont
     # genereuses, parce qu'un controle qui passe de justesse ne protege de rien.
     BANDEAU_MAX = 170   # bandeau vert avec deux lignes de consigne et la languette
     CADRE_BAS = 150     # arreter / temps restant / etapes
     budget = lambda ecran: ecran - BANDEAU_MAX - gap_bandeau - total - CADRE_BAS
-    print('    ecran de 667 points (petit) : il reste %s points' % budget(667))
     verifier(
-        'la colonne tient sur un ecran Android courant de 740 points',
+        'la colonne tient sur un petit ecran de 667 points',
+        budget(667) >= 0,
+        'il reste %s points, la ou il en manquait quinze avec des pastilles de 58' % budget(667),
+    )
+    verifier(
+        'et largement sur un ecran Android courant de 740 points',
         budget(740) >= 0,
-        'il reste %s points — le carre de 72 du 28 novembre coute 48 points' % budget(740),
+        'il reste %s points' % budget(740),
     )
 
 print('\nLES SOUS-CATEGORIES NE PASSENT PLUS SOUS LE MICROPHONE — point 4')
@@ -373,7 +384,13 @@ LARGEUR_LETTRE = 0.56
 # Treize points ne tiennent pas dans 58 : neuf lettres en demandent 65, pour 53 disponibles.
 # Le meme arbitrage qu'au 28 se rejoue donc, dans le meme sens : le carre gagne, la police
 # suit. Le controle de largeur ci-dessous reste le juge — il verifie que le mot ENTRE.
-MINIMUM_LATIN = 10
+# ET IL EST REDESCENDU A NEUF LE 4 DECEMBRE, TOUJOURS DANS LE MEME SENS.
+#
+# arsanne a demande que les boutons de la colonne retrecissent un petit peu ; les pastilles sont
+# passees de 58 a 52. A 52 le carre offre 47 points utiles, et neuf lettres a dix points en
+# demandent 50,4 : la police devait suivre, pour la TROISIEME fois et toujours dans le meme sens.
+# Le maximum tenable est 47 / 5,04 = 9,32 ; on prend neuf, qui garde la demi-marge.
+MINIMUM_LATIN = 9
 largeur_langue = constante(langue, 'LARGEUR')
 # LES DEUX TAILLES SONT DES CONSTANTES NOMMEES, et c'est voulu : le calcul de la largeur du
 # bouton en depend, et un nombre pose dans la feuille de style se change sans que personne ne
@@ -395,9 +412,9 @@ verifier(
     '<< textSize pour la ligne 1 (phonetique) : 13sp >>, 28 novembre',
 )
 verifier(
-    "l'ecriture native suit le carre, a 8,5 points",
-    police_native == 8.5,
-    '%s points — elle suivait 11 quand le carre faisait 72 ; il fait 58' % police_native,
+    "l'ecriture native suit le carre, a 7,5 points",
+    police_native == 7.5,
+    '%s points : elle garde son rapport de 0,85 a la ligne latine, comme a 58' % police_native,
 )
 if largeur_langue is not None and police is not None:
     utile = largeur_langue - 2 * bordure - 2 * marge
@@ -407,7 +424,8 @@ if largeur_langue is not None and police is not None:
     verifier(
         'il tient dans la largeur du bouton',
         demande <= utile,
-        'dans un carre de 52 il aurait demande %.1f points pour 47' % demande,
+        'a %s points, neuf lettres demandent %.1f points pour %.1f disponibles dans le carre'
+        % (police, demande, utile),
     )
 # LES DEUX BOUTONS FONT LA MEME TAILLE — << Meme taille que btnDerija >>. Ils partagent le meme
 # style, donc la seule facon de les desaccorder serait d'en ecrire un second : on verifie qu'il

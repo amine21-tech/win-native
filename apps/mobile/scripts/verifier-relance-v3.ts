@@ -40,6 +40,7 @@ import {
 } from '../src/navigation/grandAxe';
 import { estEnAgglomeration, preuvesAgglomeration, type TraitDeCarte } from '../src/navigation/agglomeration';
 import { PALIERS_M } from '../src/navigation/alerteApproche';
+import { TAILLE_PASTILLE } from '../src/navigation/tailleColonne';
 import {
   ABSENT_VOTE_THRESHOLD,
   seuilDegagement,
@@ -260,14 +261,42 @@ verifier(
  * onze points de large et le bouton ne peut pas etre carre. Il a vu le rectangle a l'ecran, l'a
  * trouve trop gros a cote des autres boutons de la colonne, et a choisi le carre. On verifie
  * donc les NOUVELLES valeurs, et on garde la trace de celles qu'elles remplacent. */
+/* ET LE 4 DECEMBRE ELLES ONT BAISSE UNE TROISIEME FOIS, POUR LA MEME RAISON.
+ *
+ * arsanne a demande, capture en main, que les boutons de la colonne retrecissent << un petit
+ * peu >> : les pastilles sont passees de 58 a 52. Les deux controles ci-dessous attendaient
+ * << 10 >> et << 8,5 >> MOT POUR MOT, et ils sont devenus rouges le jour ou le carre a bouge.
+ *
+ * C'EST EXACTEMENT LA FAUTE QU'UN CONTROLE NE DOIT PAS COMMETTRE : ils verifiaient le NOMBRE
+ * d'un jour, pas la REGLE. La regle, elle, n'a jamais change depuis le 28 novembre - la ligne
+ * latine est la plus grande taille a laquelle les neuf lettres de << Tamazight >> entrent dans
+ * le carre, bordure deduite - et c'est elle qu'on eprouve maintenant. Le nombre vient du
+ * fichier, et la taille du carre de la colonne : le controle suivra tout seul le prochain
+ * changement de taille, au lieu de le signaler comme une panne. */
+const tailleDe = (nom: string): number => {
+  const trouve = new RegExp(`const ${nom} = ([0-9.]+);`).exec(langue);
+  return trouve?.[1] === undefined ? NaN : Number(trouve[1]);
+};
+const LATIN = tailleDe('TAILLE_LATIN');
+const NATIVE = tailleDe('TAILLE_NATIVE');
+/** La largeur utile : le cote de la pastille, moins la bordure epaisse de chaque cote. */
+const UTILE = TAILLE_PASTILLE - 2 * 2.5;
+/** Neuf lettres de Roboto Bold, a 0,56 point de large par point de haut. */
+const DEMANDE = (taille: number) => 9 * 0.56 * taille;
 verifier(
-  'la ligne 1 retrecit avec le carre, et plus les 18 de la relance v3',
-  /const TAILLE_LATIN = 10;/.test(langue),
-  '13sp supposait un carre de 72 ; a 58, neuf lettres demandent 65 points pour 53 disponibles',
+  'la ligne 1 est la plus grande taille a laquelle << Tamazight >> entre dans le carre',
+  DEMANDE(LATIN) <= UTILE && DEMANDE(LATIN + 1) > UTILE,
+  `${LATIN}sp : ${DEMANDE(LATIN).toFixed(1)} points pour ${UTILE} ; a ${LATIN + 1}sp il en faudrait ${DEMANDE(LATIN + 1).toFixed(1)}`,
 );
 verifier(
   "la ligne 2 suit, pour l'ecriture native",
-  /const TAILLE_NATIVE = 8\.5;/.test(langue),
+  Math.abs(NATIVE / LATIN - 0.85) < 0.02,
+  `${NATIVE} / ${LATIN} = ${(NATIVE / LATIN).toFixed(2)} : le rapport des deux lignes est ce qui fait le dessin`,
+);
+verifier(
+  'et les 18sp de la relance v3 restent impossibles, ce qui est l ecart assume',
+  DEMANDE(18) > UTILE,
+  `18sp demanderaient ${DEMANDE(18).toFixed(1)} points pour ${UTILE} : aucun reglage ne fait entrer cela`,
 );
 verifier(
   '<< meme taille que les autres boutons de la colonne gauche >> : le carre suit la colonne',

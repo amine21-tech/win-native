@@ -125,24 +125,29 @@ const HAUTEUR = TAILLE_PASTILLE;
 /**
  * LES DEUX LIGNES RETRECISSENT AVEC LE CARRE, ET C'EST DE L'ARITHMETIQUE, PAS UN GOUT.
  *
- * Le document demandait 13sp et 11sp POUR UN CARRE DE 72. Le carre fait maintenant 58, dont
- * cinq points pris par la bordure : il reste 53 points de large. << Tamazight >> fait neuf
- * lettres, et Roboto Bold demande environ 0,56 point de large par point de haut, soit
- * 9 x 0,56 = 5,04 points de large par point de taille. Le maximum tenable est donc
- * 53 / 5,04 = 10,5 points.
+ * Le document demandait 13sp et 11sp POUR UN CARRE DE 72. Le carre fait maintenant CINQUANTE-DEUX
+ * (il valait 58 ; arsanne a demande sur capture qu'il retrecisse << un petit peu >>, et
+ * navigation/tailleColonne.ts porte le calcul). Cinq points sont pris par la bordure epaisse des
+ * deux cotes : il reste 47 points de large.
  *
- * DIX, ET NON 10,5 : on garde une demi-marge, parce que le 0,56 est une moyenne et qu'une
- * police systeme peut etre un peu plus large. `adjustsFontSizeToFit` reste en place par-dessus,
- * comme dernier filet.
+ * << Tamazight >> fait neuf lettres, et Roboto Bold demande environ 0,56 point de large par point
+ * de haut, soit 9 x 0,56 = 5,04 points de large par point de taille. Le maximum tenable est donc
+ * 47 / 5,04 = 9,32 points.
+ *
+ * NEUF, ET NON 9,32 : on garde la meme demi-marge qu'a 58, parce que le 0,56 est une moyenne et
+ * qu'une police systeme peut etre un peu plus large. A neuf points le mot demande 45,4 points
+ * contre 47 disponibles. `adjustsFontSizeToFit` reste en place par-dessus, comme dernier filet.
  *
  * C'EST UN ECART AU DOCUMENT, ET IL EST ASSUME : on ne peut pas tenir a la fois << 13sp >> et
  * << meme taille que les autres boutons >>, les deux se contredisent des lors que les autres
- * font 58. Sa capture du 29 novembre tranche en faveur de la taille.
+ * font 52. Sa capture du 29 novembre tranche en faveur de la taille, et celle d'aujourd'hui la
+ * reduit encore.
  */
-const TAILLE_LATIN = 10;
-/** La seconde ligne, en ecriture native. Elle garde son rapport a la premiere : plus petite,
- *  parce qu'elle n'est pas celle qu'on lit en roulant. */
-const TAILLE_NATIVE = 8.5;
+const TAILLE_LATIN = 9;
+/** La seconde ligne, en ecriture native. Elle garde SON RAPPORT A LA PREMIERE — 0,85, le meme
+ *  qu'a 58 quand elle valait 8,5 pour 10 : c'est le rapport qui fait le dessin, pas le nombre.
+ *  Elle n'est pas celle qu'on lit en roulant. */
+const TAILLE_NATIVE = 7.5;
 
 /* ================================================================================
  * LES COULEURS, RELEVEES AU PIXEL SUR LA MAQUETTE DE LA PAGE 5 — 29 NOVEMBRE
@@ -410,6 +415,10 @@ const styles = StyleSheet.create({
   lignes: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
   /* DIX-HUIT POINTS : le minimum ecrit dans le document, et la raison pour laquelle le bouton
    * n'est plus carre. L'arithmetique est en tete de fichier. */
-  latin: { fontSize: TAILLE_LATIN, lineHeight: 16, fontWeight: '800', textAlign: 'center' },
-  native: { fontSize: TAILLE_NATIVE, lineHeight: 15, fontWeight: '700', textAlign: 'center' },
+  /* LES INTERLIGNES SUIVENT LES POLICES, ET CE N'EST PAS DECORATIF : les deux lignes empilees
+   * plus leurs interlignes doivent entrer dans le carre moins sa bordure, soit 47 points a 52.
+   * A 16 + 15 = 31 elles y entraient deja largement ; a 14 + 13 = 27 le bloc reste centre et
+   * les deux mots gardent leur air. Le rapport des deux lignes est conserve. */
+  latin: { fontSize: TAILLE_LATIN, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
+  native: { fontSize: TAILLE_NATIVE, lineHeight: 13, fontWeight: '700', textAlign: 'center' },
 });

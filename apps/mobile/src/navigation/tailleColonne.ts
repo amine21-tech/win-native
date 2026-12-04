@@ -37,16 +37,61 @@
  * CE FICHIER N'IMPORTE RIEN, pour que les verificateurs le lisent sans telephone.
  */
 
-/** Le cote de toutes les pastilles de la colonne de gauche, en points. */
-export const TAILLE_PASTILLE = 58;
+/**
+ * ================================================================================
+ * ELLES RETRECISSENT DE SIX POINTS - DEMANDE D'ARSANNE, SUR CAPTURE
+ * ================================================================================
+ *
+ *   << Je veux que les boutons restent avec le meme design, avec les memes couleurs. C'est
+ *   juste que je vais minimiser un petit peu la taille. Tu gardes la meme structure, le meme
+ *   design. >>
+ *
+ * RIEN NE CHANGE SAUF LE NOMBRE. Les cinq pastilles lisent cette seule constante depuis le
+ * 29 novembre : les deux rondes gardent leur rond, les trois carrees leurs coins, le vert du
+ * Derija reste #1A5C37, l'or du Tamazight #7A5010, la bordure #C8880E, l'anneau rouge de la
+ * limitation ses cinq points. L'ordre de la colonne ne bouge pas non plus.
+ *
+ * ================================================================================
+ * ET CE N'ETAIT PAS QU'UNE QUESTION DE GOUT : LA COLONNE DEBORDAIT
+ * ================================================================================
+ *
+ * A 58, la colonne mesure 26 + cinq fois 58 + cinq ecarts de 8 = 356 points. Avec le bandeau
+ * vert en haut (170 au plus), les six points qui l'en separent et le cadre du bas (150), il
+ * faut 682 points de hauteur d'ecran. Sur un ecran de 667 points il en MANQUE QUINZE.
+ *
+ * CE DEPASSEMENT ETAIT CONNU ET IMPRIME A CHAQUE PASSAGE du controle, sans etre une faute :
+ * le 29 novembre, on avait juge que 667 points etait un petit ecran d'iPhone et que les
+ * telephones Android courants en declarent 740. C'etait vrai, et c'etait quand meme une dette.
+ *
+ * A 52, la colonne fait 326 points, et il en RESTE QUINZE sur le meme ecran de 667. Sa demande
+ * paie donc exactement la dette : le controle de scripts/verifier-chevauchements.py cesse
+ * d'imprimer un nombre negatif et devient une assertion.
+ *
+ * POURQUOI 52 ET NON 55. Cinquante-cinq est le plus grand nombre qui tienne sur 667 - au point
+ * pres, sans aucune marge. Un controle qui passe de justesse ne protege de rien : le jour ou
+ * le bandeau prend trois points de plus, il repasse au rouge. Cinquante-deux laisse quinze
+ * points, et c'est une reduction d'un dixieme - ce qu'il demande, << un petit peu >>.
+ *
+ * CE QUI SUIT LA TAILLE. Les deux lignes des boutons de langue, parce que << Tamazight >> doit
+ * entrer dans la largeur : voir BoutonLangueNav.tsx, ou l'arithmetique est refaite. Les
+ * chiffres des deux pastilles rondes, eux, ne bougent PAS : a 19 points dans un carre de 52 il
+ * reste largement la place, et c'est le nombre qu'on lit en roulant.
+ */
+
+/** Le cote de toutes les pastilles de la colonne de gauche, en points. Il valait 58. */
+export const TAILLE_PASTILLE = 52;
 
 /** Le rayon des pastilles RONDES — vitesse et limite. La moitie du cote, par definition. */
 export const RAYON_PASTILLE = TAILLE_PASTILLE / 2;
 
 /**
- * Le rayon des coins des pastilles CARREES — cadrage, Derija, Tamazight.
+ * Le rayon des coins des pastilles CARREES - cadrage, Derija, Tamazight.
  *
  * Pas la moitie : un carre a coins arrondis reste un carre, et c'est ce que montre la maquette.
- * Dix points sur cinquante-huit donnent la meme douceur que le bouton de cadrage avait deja.
+ *
+ * IL SE CALCULE DEPUIS LE COTE, ET NE SE RECOPIE PLUS. Dix points sur cinquante-huit donnaient
+ * la douceur que le bouton de cadrage avait deja ; garder dix sur cinquante-deux rendrait le
+ * carre plus mou qu'avant, ce qui serait un changement de DESSIN - et il demande le meme
+ * dessin. Un sixieme du cote reproduit 10 a 58 et donne 9 a 52 : la meme forme, a l'echelle.
  */
-export const COINS_PASTILLE = 10;
+export const COINS_PASTILLE = Math.round(TAILLE_PASTILLE / 6);
