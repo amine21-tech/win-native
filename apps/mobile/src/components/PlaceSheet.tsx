@@ -37,12 +37,23 @@ import { AvisVip } from './vip/AvisVip';
 import { BadgeVipShimmer } from './vip/BadgeVipShimmer';
 import { CarouselPhotos } from './vip/CarouselPhotos';
 import { HorairesVip } from './vip/HorairesVip';
-import { LisereDore } from './vip/LisereDore';
+import { BandeauVip } from './vip/BandeauVip';
+import { HaloPulseVip } from './vip/HaloPulseVip';
 import { aDesHoraires } from '../place/horaires';
 import { TripCard } from './TripCard';
 import { WinPlaceActions, WinPlaceCard } from './WinPlaceCard';
 
 export type SelectedPlace = GeocodedResult & { distanceM?: number };
+
+/**
+ * Rayon des deux coins hauts de la fiche. Trente points, valeur de la maquette du 27 octobre.
+ *
+ * IL EST NOMME DEPUIS LE CORRECTIF AADOU parce qu'une seconde chose le lit : les anneaux du
+ * halo dore, qui doivent epouser la courbe de la fiche. Un halo au rayon different de celui de
+ * la carte qu'il entoure se decolle aux quatre coins, et c'est precisement la que l'oeil le
+ * regarde. Deux copies d'un meme nombre finissent par differer.
+ */
+const RAYON_FICHE = 30;
 
 /**
  * Referme la fiche APRES avoir laisse un panneau enfant disparaitre.
@@ -344,16 +355,23 @@ export function PlaceSheet({
          * repousse le contenu de deux points vers l'interieur, ce qui est exactement ce qu'une
          * bordure doit faire — et ce que les cent quarante points de marge laterale absorbent
          * sans qu'une ligne se deplace. */
+        /* TROIS POINTS DEPUIS LE CORRECTIF AADOU — << 0 0 0 3px #F0B429 >>. Voir
+         * `vip.cardStroke` pour la raison du point supplementaire. */
         place.isPartner
-          ? { borderWidth: vip.strokeWidth, borderColor: colors.gold300 }
+          ? { borderWidth: vip.cardStroke, borderColor: colors.gold300 }
           : null,
       ]}
     >
+      {/* LA SECONDE MOITIE DE SA DEMANDE : << + glow rgba(240,180,41,0.6) >>. Trois anneaux et
+          non une ombre portee, parce qu'Android ignore `shadowColor` et `shadowRadius` — c'est
+          le diagnostic du 1er decembre, pose sur la carte VIP du profil et verifie depuis. */}
+      {place.isPartner ? <HaloPulseVip rayon={RAYON_FICHE} collerEnBas /> : null}
       <View style={[styles.grip, { backgroundColor: colors.border }]} />
-      {/* LE LISERE DORE ANIME — amelioration 1. Hors du defilement, pleine largeur : il marque
-          la fiche et ne remonte pas avec le texte. Les fiches ordinaires n'en ont pas, et c'est
-          tout l'interet : la difference se voit avant d'avoir lu un mot. */}
-      {place.isPartner ? <LisereDore /> : null}
+      {/* LE BANDEAU D'EN-TETE DORE A REMPLACE LE LISERE — correctif Aadou, correction 3.
+          Hors du defilement, d'un bord a l'autre : il marque la fiche et ne remonte pas avec le
+          texte, comme le lisere avant lui. Les fiches ordinaires n'en ont pas, et c'est tout
+          l'interet : la difference se voit avant d'avoir lu un mot. */}
+      {place.isPartner ? <BandeauVip /> : null}
       {/* `flexShrink` EST INDISPENSABLE, et son absence est un piege connu de React Native :
           il vaut zero par defaut, la liste garde alors la hauteur de son contenu, et les
           boutons epingles en dessous sont simplement pousses hors du cadre. C'est exactement
@@ -435,6 +453,7 @@ export function PlaceSheet({
             colors={colors}
             credit={t('place.photoByWin')}
             vignettes="droite"
+            pastilleDoree
           />
         ) : mainPhoto && photoState !== 'failed' ? (
           <View style={[styles.photoBox, { backgroundColor: colors.surfaceAlt }]}>
@@ -1004,8 +1023,8 @@ const styles = StyleSheet.create({
      * feuille blanche en pleine nuit eblouit un conducteur — c'est precisement la raison
      * d'etre du mode nuit. Les deux cartes metriques, elles, portent bien les fonds pleins
      * demandes. */
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
+    borderTopLeftRadius: RAYON_FICHE,
+    borderTopRightRadius: RAYON_FICHE,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     // La marge basse est calculee au rendu : elle depend de la barre du systeme (voir le

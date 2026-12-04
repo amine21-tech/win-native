@@ -6,6 +6,9 @@ import { menuEmoji, REPORT_BADGE, SECTIONS_MENU } from '../reports/kinds';
 import {
   ECART_INTERNE,
   ECART_RANGEES,
+  GOUTTIERE,
+  HAUTEUR_MIN_TUILE,
+  LARGEUR_TUILE_PCT,
   LIGNE_SOUS,
   MARGE_SECTION,
   PADDING_TUILE_V,
@@ -74,8 +77,9 @@ const TEXTE_CARTE_DOUX = '#5E6B64';
 const VERT_WIN = '#1A6B45';
 const BORDURE_PANNEAU = 2.5;
 const MARGE_PANNEAU = 14;
-/** Espace entre deux tuiles de la grille. Voir `styles.grid` pour l'arithmetique des 31,5 %. */
-const GOUTTIERE = 6;
+/* L'ECART ENTRE DEUX TUILES ET LEUR LARGEUR VIENNENT DE reports/tailleMenu.ts, comme les
+ * hauteurs : ce sont les deux termes d'une inegalite — trois largeurs plus deux ecarts contre
+ * la largeur de la grille — et une inegalite se verifie, elle ne se regle pas a l'oeil. */
 
 /** Menu de signalement : grille 2 colonnes, heritee de `.alert-menu`/`.am-grid` en v83. */
 export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, avanceSegmentM }: Props) {
@@ -322,10 +326,9 @@ const styles = StyleSheet.create({
    *   SCROLL sur un ecran de 6 pouces standard. >>
    *
    * CE QUE LA TROISIEME COLONNE FAIT GAGNER, EN LIGNES. Douze tuiles reparties en trois
-   * sections : deux en CIRCULATION, huit en ROUTE, deux en ENVIRONNEMENT. A deux colonnes cela
-   * fait 1 + 4 + 1 = six rangees ; a trois, 1 + 3 + 1 = cinq. Une rangee de moins, et des
-   * tuiles plus basses parce qu'elles sont plus etroites : c'est la somme des deux qui fait
-   * entrer le panneau dans l'ecran, pas la troisieme colonne a elle seule.
+   * sections : a deux colonnes cela faisait six rangees, a trois cinq, et le rangement
+   * 3 / 6 / 3 du correctif Aadou en fait QUATRE — toutes pleines. Voir SECTIONS_MENU pour le
+   * detail des deux cartes deplacees, et reports/tailleMenu.ts pour l'addition.
    *
    * `justifyContent` PASSE DE `space-between` A `flex-start`, ET CE N'EST PAS UN DETAIL. Avec
    * `space-between`, une rangee incomplete — et il y en a deux : CIRCULATION et ENVIRONNEMENT
@@ -349,10 +352,16 @@ const styles = StyleSheet.create({
     marginBottom: MARGE_SECTION,
   },
   item: {
-    /* TROIS FOIS 31,5 % FONT 94,5 %, ET LES DEUX GOUTTIERES PRENNENT LE RESTE. Un tiers tout
-     * rond (33,33 %) ne laisserait rien entre les tuiles et la troisieme passerait a la ligne
-     * des que la gouttiere existe — c'est la faute classique de ce reglage. */
-    width: '31.5%',
+    /* TROIS FOIS 31 % FONT 93 %, ET LES DEUX GOUTTIERES DE HUIT PRENNENT LE RESTE. Un tiers
+     * tout rond (33,33 %) ne laisserait rien entre les tuiles et la troisieme passerait a la
+     * ligne des que la gouttiere existe — c'est la faute classique de ce reglage, et
+     * `grilleTientEnLargeur` est l'addition qui l'interdit. */
+    width: `${LARGEUR_TUILE_PCT}%` as `${number}%`,
+    /* << tuile min-height: 76dp >>. Un plancher, pas une hauteur : la tuile a deux lignes de
+     * texte reste ce qu'elle est, celle qui n'en a qu'une cesse d'etre plus basse que sa
+     * voisine. */
+    minHeight: HAUTEUR_MIN_TUILE,
+    justifyContent: 'center',
     borderWidth: EPAISSEUR_CARTE,
     // 16 points a deux colonnes, 13 a trois : le rayon doit suivre la largeur, sinon une petite
     // tuile n'a plus de cotes droits du tout.

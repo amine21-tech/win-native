@@ -362,10 +362,29 @@ verifier(
   'et la rangee de voies ne recoit plus ni nom de voie ni drapeau d autoroute',
   !/nomVoie=|surAutoroute=/.test(sansCommentaires(bandeau)),
 );
+/* ----------------------------------------------------------------------------------------
+ * LE DOCUMENT DU 23 NOVEMBRE DISAIT << NE PAS MODIFIER L'ANIMATION >>. CELUI D'AADOU LA
+ * MODIFIE, ET C'EST SON DROIT.
+ * ----------------------------------------------------------------------------------------
+ *
+ *   << Probleme constate : le clignotement (AlphaAnimation) s'interrompt lors des mises a jour
+ *   de l'UI. Solution validee - Option 2 : halo dore pulsant. >>
+ *
+ * CE QUE CETTE ASSERTION PROTEGEAIT RESTE PROTEGE. Son but, en novembre, etait d'empecher
+ * qu'on touche a l'animation en croyant corriger le SEUIL : les deux vivaient dans le meme
+ * fichier, et une correction de distance emportait regulierement le rythme avec elle. La
+ * garantie tient toujours, formulee a l'endroit ou elle compte maintenant : la grande fleche
+ * et la miniature active portent la MEME animation, et c'est le meme composant qui la porte.
+ *
+ * ET LE SEUIL, LUI, N'A PAS BOUGE D'UN METRE : les sept cas de son document sont rejoues
+ * au-dessus, et ils sont tous verts. C'est bien cela que << seulement le seuil >> voulait
+ * dire, et c'est bien la seule chose que la couche visuelle ne doit pas pouvoir deplacer.
+ * ------------------------------------------------------------------------------------- */
 verifier(
-  'le clignotement lui-meme n a pas bouge',
-  /useClignotementPartage\(\)/.test(codeGrande) && /useClignotementPartage\(\)/.test(codePetite),
-  '<< Ne PAS modifier le design, les couleurs, l animation — seulement le seuil >>',
+  'l animation des deux fleches du bandeau est la meme, et une seule',
+  /<HaloFleche /.test(codeGrande) &&
+    /<HaloFleche /.test(sansCommentaires(lire('src', 'components', 'PetiteFlecheActive.tsx'))),
+  'l un ne peut plus deriver de l autre : il n y a plus deux lignes a tenir d accord',
 );
 /* ET DEPUIS LE 29 NOVEMBRE IL N'Y EN A PLUS QU'UN. Les deux composants avaient la meme
  * animation, aux memes valeurs, mais chacun la sienne : la rangee de voies etant montee sous
@@ -375,10 +394,13 @@ verifier(
   'et il est UNIQUE : plus une horloge par fleche',
   !/new Animated\.Value/.test(codeGrande) &&
     !/new Animated\.Value/.test(codePetite) &&
+    /^const valeur = new Animated\.Value\(0\);$/m.test(
+      lire('src', 'components', 'useHaloPartage.ts'),
+    ) &&
     /^const valeur = new Animated\.Value\(1\);$/m.test(
       lire('src', 'components', 'useClignotementPartage.ts'),
     ),
-  'une valeur de module : une par application, pas une par composant',
+  'une valeur de module par animation : une par application, pas une par composant',
 );
 
 console.log('\nLA LECTURE DE LA CARTE');

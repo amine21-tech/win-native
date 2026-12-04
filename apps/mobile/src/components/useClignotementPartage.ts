@@ -35,10 +35,20 @@ import { CLIGNOTEMENT_MIN, CLIGNOTEMENT_MS } from '../navigation/clignotement';
  * POURQUOI UN COMPTEUR D'ABONNES PLUTOT QU'UNE BOUCLE LANCEE UNE FOIS POUR TOUTES. Une
  * animation qui tourne quand aucune fleche n'est affichee garde le pilote natif eveille pour
  * rien, et l'application passe l'essentiel de son temps hors navigation. La boucle demarre donc
- * au premier abonne et s'arrete au dernier parti. PanneauDirection restant monte pendant tout le
- * guidage, elle ne s'arrete jamais en cours de route : le remontage de la rangee de voies ne
- * fait que s'abonner a une horloge DEJA en marche, et la nouvelle fleche apparait exactement sur
- * la phase de l'autre.
+ * au premier abonne et s'arrete au dernier parti.
+ *
+ * ================================================================================
+ * IL N'Y A PLUS QU'UN ABONNE — CORRECTIF AADOU, CORRECTION 1
+ * ================================================================================
+ *
+ * Les deux fleches du bandeau ne clignotent plus : elles sont DOREES et portent un anneau
+ * pulsant, qui a son horloge a lui dans useHaloPartage.ts. Ce fichier ne sert donc plus qu'a
+ * la rangee de voies, dont le document d'Aadou ne parle pas et qu'on ne touche pas.
+ *
+ * LA PHASE N'A PLUS RIEN A ACCORDER, et le defaut decrit ci-dessus ne peut plus se produire :
+ * avec un seul abonne, la boucle naissait et mourait avec lui de toute facon. Si une seconde
+ * fleche clignotante revenait un jour, le compteur la remettrait en phase sans qu'on y pense —
+ * c'est pour cela que le montage reste tel quel.
  *
  * `useNativeDriver: true` : l'animation vit dans la couche graphique et ne traverse pas le pont
  * JavaScript. C'est ce qui lui permet de rester regulière pendant que la carte se redessine.

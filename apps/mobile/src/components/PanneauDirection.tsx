@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { FlecheManoeuvre } from './FlecheManoeuvre';
+import { HaloFleche } from './HaloFleche';
 import { PetiteFlecheActive } from './PetiteFlecheActive';
-import { useClignotementPartage } from './useClignotementPartage';
 import { seuilClignotementM } from '../navigation/grandAxe';
+import { BLANC_FLECHE, OR_FLECHE } from '../navigation/haloFleche';
 import { TAILLE_MINIATURE } from '../navigation/petitesFleches';
 import { localizedInstruction, roadRef } from '../navigation/instructions';
 import type { Maneuver } from '../navigation/routing';
@@ -176,11 +177,11 @@ export function PanneauDirection({
    * entier — ecran noir au volant, au moment ou le conducteur avait le plus besoin de sa
    * carte. Le 20 novembre, c'est ce qui est arrive sur le telephone de test.
    *
-   * L'animation ne coute rien la ou elle est : elle tourne sur le fil natif, sans traverser
-   * le pont JavaScript, et son opacite n'est appliquee que dans les cinq cents derniers
-   * metres. La declarer toujours est donc gratuit ; la declarer conditionnellement etait
-   * fatal. */
-  const clignote = useClignotementPartage();
+   * L'HORLOGE DU HALO A REMPLACE CELLE DU CLIGNOTEMENT — correctif Aadou, correction 1.
+   * Elle n'est plus appelee ici : elle vit dans `HaloFleche`, qui n'est monte que dans la zone
+   * de declenchement. Le piege des hooks ne revient pas pour autant, parce que ce composant-ci
+   * n'en declare plus aucun de ce cote : il n'y a plus de hook a declarer avant le retour de
+   * l'arrivee, donc plus de compte a tenir. */
 
   /* L'ARRIVEE : le retour anticipe, pose APRES les hooks, jamais avant. */
   if (arrived || !maneuver) {
@@ -221,12 +222,37 @@ export function PanneauDirection({
   return (
     <View style={styles.bloc} pointerEvents="none">
       <View style={styles.ligne}>
-        {/* ELLE NE CLIGNOTE QUE DANS LES DERNIERS METRES — cinquante en ville, cinq cents en
-            rase campagne — ET SUR GRAND AXE.
-            Ailleurs, l'opacite reste a 1 : la meme vue, sans animation visible. */}
-        <Animated.View style={clignoter ? { opacity: clignote } : undefined}>
-          <FlecheManoeuvre type={maneuver.type} size={TAILLE_FLECHE} />
-        </Animated.View>
+        {/* ================================================================================
+            ELLE DEVIENT DOREE ET PREND SON ANNEAU — CORRECTIF AADOU, CORRECTION 1
+            ================================================================================
+
+            << Couleur fleches : jaune dore #FFD700 >> · << halo lumineux pulsant autour des
+            fleches >> · << Apres le virage : remettre blanc >>.
+
+            ELLE NE CLIGNOTE PLUS, ET C'EST LE CHANGEMENT. Son opacite descendait a 0,2 une
+            demi-seconde sur deux ; sa propre correction du 28 novembre exigeait pourtant
+            << alpha = 255 >> sur les fleches DANS TOUS LES ETATS, et celle du 24 interdisait
+            toute fleche << reduite en opacite >>. Les deux regles se contredisaient depuis
+            quinze jours. Ce qui pulse est desormais l'anneau, pas la fleche : le signal existe
+            toujours, et la fleche reste pleine a chaque image.
+
+            LA CONDITION, ELLE, N'A PAS BOUGE D'UN METRE. `clignoter` est le meme calcul qu'au
+            28 novembre — cinquante metres en agglomeration, cinq cents ailleurs, et rien du
+            tout hors grand axe. Ses deux seuils de la page 1 (<< ≤ 60 km/h : 50 m >>,
+            << > 70 km/h : 500 m >>) sont exactement le niveau 1 de cette cascade, deja en
+            place. Seule la COUCHE VISUELLE change, comme son document le demande.
+
+            ELLE RESTE AFFICHEE HORS DE LA ZONE, en blanc. Son code Android la cache
+            (`View.GONE`) ; appliquer cela ferait disparaitre toute indication de direction sur
+            une ligne droite de deux kilometres. */}
+        <View style={styles.carreFleche}>
+          {clignoter ? <HaloFleche taille={TAILLE_FLECHE} rayon={TAILLE_FLECHE / 2} /> : null}
+          <FlecheManoeuvre
+            type={maneuver.type}
+            size={TAILLE_FLECHE}
+            couleur={clignoter ? OR_FLECHE : BLANC_FLECHE}
+          />
+        </View>
 
         <View style={styles.textes}>
           <View style={styles.distanceLigne}>
@@ -278,11 +304,10 @@ export function PanneauDirection({
               (`View.GONE`), mais appliquer cela ferait disparaitre toute indication de
               direction sur une ligne droite de deux kilometres. C'est le badge orange qui
               apparait, pas la direction qui s'efface. */}
-          {clignoter ? (
-            <Animated.View style={{ opacity: clignote }}>
-              <PetiteFlecheActive type={maneuver.type} />
-            </Animated.View>
-          ) : null}
+          {/* SON ANNEAU EST DANS LE COMPOSANT, et non autour de lui : elle n'existe que dans
+              la zone de declenchement, donc elle n'a aucune condition a porter. Les deux
+              anneaux lisent la meme valeur de module — << animation synchronisee >>. */}
+          {clignoter ? <PetiteFlecheActive type={maneuver.type} /> : null}
 
           {montrerSuivante ? (
             <>
@@ -312,6 +337,12 @@ const styles = StyleSheet.create({
    * bandeau fournit aussi les marges laterales, d'ou l'absence de padding horizontal ici. */
   bloc: { marginBottom: spacing.sm },
   ligne: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  /* LE CARRE QUI PORTE LA GRANDE FLECHE ET SON ANNEAU. Il mesure exactement la fleche : c'est
+   * de ce carre que l'anneau part, et c'est pour cela qu'il doit etre donne, pas deduit. Sans
+   * lui, le conteneur prendrait la taille du plus grand des deux enfants — donc celle de
+   * l'anneau — et le texte reculerait de onze points en permanence pour une onde qui ne passe
+   * qu'un tiers du temps. */
+  carreFleche: { width: TAILLE_FLECHE, height: TAILLE_FLECHE },
   textes: { flex: 1, minWidth: 0 },
 
   distanceLigne: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

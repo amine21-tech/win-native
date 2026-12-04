@@ -325,14 +325,24 @@ verifier(
 
 verifier(
   'la fiche partenaire porte une bordure doree sur les quatre cotes',
-  /borderWidth: vip\.strokeWidth, borderColor: colors\.gold300/.test(fiche),
+  /borderWidth: vip\.cardStroke, borderColor: colors\.gold300/.test(fiche),
   '<< bordure doree complete autour de la carte, strokeColor #F0B429 >>',
 );
 verifier(
   'et une fiche ORDINAIRE n en a pas',
-  /place\.isPartner\s*\?\s*\{ borderWidth: vip\.strokeWidth/.test(fiche),
-  'une bordure sur toutes les fiches ne distinguerait plus rien — c est le defaut signale',
+  /place\.isPartner\s*\?\s*\{ borderWidth: vip\.cardStroke/.test(fiche),
+  'une bordure sur toutes les fiches ne distinguerait plus rien : c est le defaut signale',
 );
+/* ELLE EST PASSEE DE DEUX A TROIS POINTS AU CORRECTIF AADOU : << 0 0 0 3px #F0B429 >>. La
+ * ligne de resultat de recherche, elle, garde `vip.strokeWidth` et ses deux points : son
+ * document ne parle que de la fiche, et soixante-dix points de haut ne portent pas un trait
+ * de trois sans devenir un cadre. */
+verifier(
+  'et elle fait trois points, un de plus que partout ailleurs',
+  /cardStroke: 3,/.test(theme) && /strokeWidth: 2,/.test(theme),
+  'les deux valeurs sont lues dans theme.ts, qui ne se charge pas sans react-native',
+);
+
 
 verifier(
   'le carousel sait poser des miniatures cliquables',

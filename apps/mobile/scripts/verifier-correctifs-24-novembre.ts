@@ -145,10 +145,21 @@ verifier(
   !/couleur="rgba\(255,\s*255,\s*255,\s*0\./.test(panneau) && /couleur="#FFFFFF"/.test(panneau),
   'la fleche << puis >> etait a 85 % — le dernier endroit du document',
 );
+/* << JAMAIS DE FLECHE TRANSPARENTE, GRISE, INVISIBLE OU REDUITE EN OPACITE >> : LA REGLE DU
+ * 24 NOVEMBRE EST ENFIN TENUE EN ENTIER, depuis le correctif Aadou.
+ *
+ * ELLE NE L'ETAIT QU'A MOITIE. Hors de la zone, l'opacite revenait bien a 1 ; DANS la zone,
+ * elle descendait a 0,2 une demi-seconde sur deux - c'est-a-dire exactement une fleche
+ * << reduite en opacite >>, au moment precis ou le conducteur la regarde. On l'assumait comme
+ * un ecart, faute de pouvoir signaler autrement.
+ *
+ * LE HALO DORE LEVE L'ECART. Ce qui pulse est un anneau pose autour de la fleche ; la fleche,
+ * elle, ne descend plus jamais sous 1. L'assertion devient donc la regle elle-meme, sans
+ * exception a nommer. */
 verifier(
-  "l'opacite animee n'est posee que DANS la zone de clignotement",
-  /clignoter \? \{ opacity: clignote \} : undefined/.test(panneau),
-  'hors zone le style est retire, donc l opacite revient a 1 toute seule',
+  "plus aucune opacite animee sur une fleche, dans la zone comme en dehors",
+  !/opacity: clignote/.test(panneau),
+  'c est l anneau dore qui pulse autour d elle - correctif Aadou, correction 1',
 );
 verifier(
   'dans la rangee de voies, c est le FOND qui clignote, jamais la fleche',

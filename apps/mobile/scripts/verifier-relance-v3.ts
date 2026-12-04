@@ -129,6 +129,12 @@ verifier(
 );
 
 console.log('\n<< Grande fleche + petite fleche BLANCHES en permanence (alpha=1.0) >>');
+/* LE BANDEAU, SANS SES COMMENTAIRES : il EXPLIQUE que la fleche suivante n a plus
+ * d `Animated.View`, et une recherche dans le texte brut trouverait cette phrase-la. */
+const sansCommentairesPanneau = panneau
+  .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/\/\/[^\n]*/g, ' ');
+
 verifier(
   'la fleche est blanche par defaut, et la petite l est explicitement',
   /couleur = '#FFFFFF'/.test(fleche) && /couleur="#FFFFFF"/.test(panneau),
@@ -153,12 +159,19 @@ verifier(
  * LA REGLE PROTEGEE EST LA MEME, ET ELLE EST VERIFIEE SOUS SA FORME GENERALE : hors de la
  * fenetre des 50 ou 500 metres, aucune opacite n'est animee dans le bandeau. On le prouve en
  * comptant TOUTES les opacites animees et en montrant que chacune est sous condition. */
+/* ET DEPUIS LE CORRECTIF AADOU, AUCUNE OPACITE N'EST PLUS ANIMEE DU TOUT DANS LE BANDEAU.
+ *
+ * L'ECART N 3 CI-DESSUS EST DONC REFERME, et pas par un arrangement : son document de decembre
+ * remplace le clignotement par un halo dore pulsant, pose AUTOUR des fleches. Les fleches,
+ * elles, restent a alpha 1 a chaque image et dans tous les etats - ce que ses documents du 24
+ * et du 28 novembre exigeaient tous les deux, et que le clignotement empechait de tenir.
+ *
+ * LA FORME FORTE DE LA REGLE EST DONC VERIFIABLE : plus une seule opacite animee dans le
+ * bandeau, au lieu d'une opacite animee sous condition. */
 verifier(
-  "l'opacite n'est animee QUE dans la fenetre de clignotement",
-  (panneau.match(/opacity: clignote/g) ?? []).length === 2 &&
-    (panneau.match(/clignoter \? \{ opacity: clignote \} : undefined/g) ?? []).length === 1 &&
-    /\{clignoter \? \(\s*<Animated\.View style=\{\{ opacity: clignote \}\}>/.test(panneau),
-  'hors fenetre : << la meme vue, sans animation visible >>',
+  "aucune opacite animee ne reste dans le bandeau",
+  !/opacity: clignote/.test(panneau) && !/Animated\./.test(sansCommentairesPanneau),
+  'les fleches restent a alpha 1 : c est l anneau qui pulse, pas elles',
 );
 verifier(
   'et la fleche de la manoeuvre D\'APRES n\'est plus animee du tout',

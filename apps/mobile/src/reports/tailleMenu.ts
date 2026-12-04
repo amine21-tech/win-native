@@ -47,8 +47,26 @@ export const PADDING_TUILE_V = 5;
 export const ECART_INTERNE = 1;
 /** Epaisseur du trait de la tuile. */
 export const BORD_TUILE = 2;
-/** Ecart vertical entre deux rangees de tuiles. Etait a 6. */
-export const ECART_RANGEES = 4;
+/** Ecart vertical entre deux rangees de tuiles. Etait a 6, puis a 4. << gap: 8px >>. */
+export const ECART_RANGEES = 8;
+
+/**
+ * HAUTEUR MINIMALE D'UNE TUILE — << tuile min-height: 76dp >>, correctif Aadou.
+ *
+ * SON CONTENU N'EN FAIT QUE 66,8, et c'est la tout le sens du mot << minimum >> : la tuile ne
+ * retrecit plus jusqu'a son texte, elle garde une assise. A trois colonnes les tuiles sont
+ * etroites ; sans plancher, une tuile dont le libelle tient sur une ligne devient nettement
+ * plus basse que sa voisine a deux lignes, et la rangee se met a onduler.
+ *
+ * NEUF POINTS DE PLUS PAR RANGEE, QUATRE RANGEES : trente-six points. Ils sont payes — et
+ * au-dela — par la rangee entiere que le rangement 3 / 6 / 3 fait disparaitre, qui en valait
+ * soixante-dix a elle seule. C'est pour cela que ses deux demandes vont ensemble et qu'aucune
+ * des deux ne tient seule : le plancher sans le rangement redonnerait le scroll.
+ *
+ * ET C'EST POURQUOI CETTE VALEUR EST ICI ET NON DANS LA FEUILLE DE STYLE : le verificateur
+ * refait l'addition, au lieu de croire le nombre.
+ */
+export const HAUTEUR_MIN_TUILE = 76;
 
 /* --------------------------------------------------------------------------------------- */
 /* LE PANNEAU AUTOUR                                                                         */
@@ -86,8 +104,8 @@ export const PART_ECRAN_MAX = 0.86;
  */
 export const ECRAN_6_POUCES = 667;
 
-/** Hauteur d'une tuile, bordures et marge basse comprises. */
-export function hauteurTuile(): number {
+/** Hauteur de ce qu'une tuile CONTIENT, bordures et marges internes comprises. */
+export function hauteurContenuTuile(): number {
   const contenu =
     TAILLE_EMOJI * INTERLIGNE +
     ECART_INTERNE +
@@ -98,10 +116,23 @@ export function hauteurTuile(): number {
 }
 
 /**
+ * Hauteur reelle d'une tuile : son contenu, ou le plancher s'il est plus haut.
+ *
+ * `minHeight` de React Native se comporte comme `min-height` en bordure incluse : il ne
+ * s'ajoute pas a la hauteur du contenu, il la releve quand elle est inferieure. L'addition doit
+ * donc prendre le PLUS GRAND des deux, et non leur somme — se tromper ici ferait croire le
+ * panneau trop haut de soixante-six points et declarerait un scroll qui n'existe pas.
+ */
+export function hauteurTuile(): number {
+  return Math.max(hauteurContenuTuile(), HAUTEUR_MIN_TUILE);
+}
+
+/**
  * Hauteur totale du panneau, pour `rangees` rangees de tuiles et `sections` titres.
  *
- * Avec douze types ranges en 2 + 8 + 2 et une grille de trois colonnes, cela fait
- * 1 + 3 + 1 = cinq rangees et trois titres.
+ * Avec douze types ranges en 3 + 6 + 3 et une grille de trois colonnes, cela fait
+ * 1 + 2 + 1 = QUATRE rangees et trois titres. C'etait 2 / 8 / 2 et cinq rangees jusqu'au
+ * correctif Aadou.
  */
 export function hauteurMenu(rangees: number, sections: number): number {
   const grille = rangees * (hauteurTuile() + ECART_RANGEES);
@@ -118,6 +149,48 @@ export function hauteurMenu(rangees: number, sections: number): number {
 }
 
 /** Le panneau tient-il sans scroll sur un ecran de cette hauteur ? */
-export function tientSansScroll(hauteurEcran: number, rangees = 5, sections = 3): boolean {
+export function tientSansScroll(hauteurEcran: number, rangees = 4, sections = 3): boolean {
   return hauteurMenu(rangees, sections) <= hauteurEcran * PART_ECRAN_MAX;
+}
+
+/* --------------------------------------------------------------------------------------- */
+/* LA LARGEUR — L'AUTRE INEGALITE, CELLE QU'ON AVAIT FAILLI OUBLIER                          */
+
+/**
+ * Ecart horizontal entre deux tuiles. << gap: 8px >>, le meme que l'ecart vertical.
+ *
+ * IL ETAIT A SIX, ET LE PASSER A HUIT N'EST PAS GRATUIT : les trois largeurs et les deux
+ * ecarts doivent tenir dans la grille, sinon la troisieme tuile passe a la ligne et le panneau
+ * compte six rangees au lieu de quatre. C'est une panne silencieuse — rien ne deborde, rien ne
+ * se chevauche, la mise en page est simplement fausse — et c'est pour cela qu'elle se calcule
+ * ici au lieu de se constater sur un telephone.
+ */
+export const GOUTTIERE = 8;
+
+/**
+ * Largeur d'une tuile, en pourcentage de la grille.
+ *
+ * ELLE DESCEND DE 31,5 A 31 AVEC LA GOUTTIERE DE HUIT. Trois fois 31,5 % font 94,5 %, et sur
+ * un ecran etroit les 5,5 % restants ne valent plus les seize points qu'il faut : voir
+ * `grilleTientEnLargeur`, qui fait l'addition sur le plus petit ecran retenu.
+ */
+export const LARGEUR_TUILE_PCT = 31;
+
+/** Marges laterales mangees entre le bord de l'ecran et la grille : carte, cadre, padding. */
+export const MARGES_LATERALES = 14 * 2 + 2.5 * 2 + 16 * 2;
+
+/**
+ * Le plus petit ecran retenu pour la largeur, en points.
+ *
+ * TROIS CENT VINGT, ET NON TROIS CENT SOIXANTE. Les telephones vendus en Algerie declarent
+ * presque tous 360 points de large, mais la marge coute une demi-unite de pourcentage et la
+ * panne qu'elle evite est invisible a la relecture. On prend la valeur basse.
+ */
+export const ECRAN_ETROIT = 320;
+
+/** Les trois tuiles et les deux gouttieres tiennent-elles dans la grille ? */
+export function grilleTientEnLargeur(largeurEcran = ECRAN_ETROIT, colonnes = 3): boolean {
+  const grille = largeurEcran - MARGES_LATERALES;
+  const tuiles = grille * (LARGEUR_TUILE_PCT / 100) * colonnes;
+  return tuiles + GOUTTIERE * (colonnes - 1) <= grille;
 }

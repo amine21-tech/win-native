@@ -37,30 +37,55 @@ import type { ReportKind } from '../shared';
 export type SectionMenu = { cle: string; types: ReportKind[] };
 
 /**
- * AUCUNE SECTION NE LAISSE DE CASE VIDE — correction d'arsanne, le 14 novembre, sur capture.
+ * ================================================================================
+ * TROIS, SIX, TROIS — ET QUATRE RANGEES PLEINES. CORRECTIF AADOU, CORRECTION 2
+ * ================================================================================
  *
- * La grille a deux colonnes : une section d'un nombre IMPAIR de cartes finit donc par une
- * carte seule, avec un trou a cote. Avec 2 / 7 / 3, il y en avait DEUX — un a cote du Radar, un
- * a cote de l'Incendie. arsanne a entoure le premier en rouge et demande d'y mettre l'Incendie.
+ *   << APRES : 3 colonnes × 4 lignes = 12 tuiles completes visibles sans aucun scroll.
+ *      CIRCULATION : Bouchon · Accident · Barrage
+ *      ROUTE : Travaux · Route barree · Objet · Dos d'ane · Trou route · Radar
+ *      ENVIRONNEMENT : Incendie · Dechets · Inondation >>
  *
- * Cela resout les deux trous d'un seul deplacement : la section Route passe a huit cartes et
- * Environnement a deux. Quatre rangees pleines, puis une. Plus aucun blanc.
+ * CE SONT LES MEMES DOUZE TYPES, DANS UN AUTRE RANGEMENT. Rien n'est ajoute, rien n'est
+ * retire : sa maquette liste exactement les douze qui existent, dans l'ordre qui est deja le
+ * leur. Deux cartes seulement changent de section — le Barrage monte dans CIRCULATION,
+ * l'Incendie descend dans ENVIRONNEMENT — et les quatre autres sections gardent leur suite au
+ * mot pres.
  *
- * L'INCENDIE PASSE DONC SOUS << ROUTE >>, et ce n'est pas qu'un arrangement de cases. Son
- * libelle est << Feu visible depuis la route >> : ce qu'on signale n'est pas l'incendie, c'est
- * la fumee en travers de la chaussee et les vehicules de secours qui vont arriver. A ce titre
- * il est aussi << la route >> que les travaux. Dechets et inondation, eux, restent ce qui vient
- * d'autour : une decharge en bord de route et une chaussee submergee.
+ * CE DEPLACEMENT VAUT UNE RANGEE ENTIERE, ET C'EST TOUT L'OBJET DE SA CORRECTION. A trois
+ * colonnes, 2 / 8 / 2 donne 1 + 3 + 1 = CINQ rangees, dont trois incompletes. 3 / 6 / 3 donne
+ * 1 + 2 + 1 = QUATRE rangees, toutes pleines. Une rangee de moins, aucun blanc, et c'est cette
+ * rangee qui finit de faire entrer le panneau dans un ecran de six pouces — l'addition est
+ * dans reports/tailleMenu.ts, et le verificateur la refait a chaque livraison.
+ *
+ * ================================================================================
+ * CE QUE CELA DEFAIT, ET POURQUOI C'EST SON DROIT
+ * ================================================================================
+ *
+ * L'INCENDIE AVAIT ETE MIS SOUS << ROUTE >> LE 14 NOVEMBRE, a la demande d'arsanne sur
+ * capture : a deux colonnes, une section impaire laissait une case vide a cote du Radar, et il
+ * avait entoure ce trou en rouge. Le raisonnement tenait aussi au fond — << feu visible depuis
+ * la route >>, c'est la fumee en travers de la chaussee qu'on signale.
+ *
+ * LA RAISON DE FORME A DISPARU AVEC LA DEUXIEME COLONNE. A trois colonnes, c'est l'inverse qui
+ * est vrai : huit cartes dans ROUTE laissent une case vide, neuf a trois et trois n'en laissent
+ * aucune. Le trou qu'arsanne avait entoure est exactement celui que ce rangement-ci supprime.
+ *
+ * ET LA RAISON DE FOND SE RETOURNE AUSSI BIEN : l'incendie, les dechets et l'inondation sont
+ * les trois seules choses du menu qui n'ont pas lieu SUR la chaussee mais autour d'elle. Les
+ * six de ROUTE, elles, sont toutes sous les roues. Le Barrage, lui, n'abime pas la route : il
+ * arrete la circulation, comme le bouchon et l'accident.
  */
 export const SECTIONS_MENU: SectionMenu[] = [
-  /* CE QUI RALENTIT OU ARRETE LA CIRCULATION, sans que la route elle-meme soit en cause. */
-  { cle: 'circulation', types: ['jam', 'crash'] },
-  /* LA ROUTE ELLE-MEME : ce qui la barre, l'abime, s'y trouve ou la rend impraticable. Le
-   * barrage ouvre la section, comme sur la maquette ; l'incendie la ferme, dans la case que la
-   * capture du 14 novembre designe. */
-  { cle: 'route', types: ['police', 'works', 'block', 'object', 'bump', 'pothole', 'radar', 'fire'] },
-  /* CE QUI VIENT D'AUTOUR DE LA ROUTE et ne depend pas de la circulation. */
-  { cle: 'environnement', types: ['waste', 'flood'] },
+  /* CE QUI RALENTIT OU ARRETE LA CIRCULATION, sans que la route elle-meme soit en cause. Le
+   * barrage y est entre avec le correctif Aadou : c'est bien la circulation qu'il arrete, la
+   * route sous les roues etant intacte. */
+  { cle: 'circulation', types: ['jam', 'crash', 'police'] },
+  /* LA ROUTE ELLE-MEME : ce qui la barre, l'abime ou s'y trouve. */
+  { cle: 'route', types: ['works', 'block', 'object', 'bump', 'pothole', 'radar'] },
+  /* CE QUI VIENT D'AUTOUR DE LA ROUTE et ne depend pas de la circulation. L'incendie y a
+   * rejoint les dechets et l'inondation : il vient du bas-cote, pas de la chaussee. */
+  { cle: 'environnement', types: ['fire', 'waste', 'flood'] },
 ];
 
 /**

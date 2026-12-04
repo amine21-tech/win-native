@@ -135,25 +135,49 @@ const panneau = readFileSync(
   join(__dirname, '..', 'src', 'components', 'PanneauDirection.tsx'),
   'utf8',
 );
-/* L'`Animated.loop` N'EST PLUS DANS CE FICHIER, ET C'EST LA CORRECTION DU 29 NOVEMBRE. La grande
- * fleche gardait sa boucle, la rangee de voies la sienne ; la correction 1 du 28 novembre exige
- * << un seul handler/animator >> pour les deux. La boucle est donc unique, dans
- * src/components/useClignotementPartage.ts, et ce qu'on verifie ici est que la grande fleche
- * porte toujours une opacite animee — et qu'elle la prend de cette horloge-la. */
+/* ========================================================================================
+ * CE QUI SIGNALE LA MANOEUVRE N'EST PLUS UNE OPACITE — CORRECTIF AADOU, CORRECTION 1
+ * ========================================================================================
+ *
+ *   << Solution validee — Option ② : Halo dore pulsant. Couleur fleches : #FFD700. >>
+ *
+ * LA REGLE VERIFIEE ICI RESTE LA MEME : dans les derniers metres, la grande fleche DOIT porter
+ * une animation, et cette animation doit venir d'une horloge unique et partagee. Ce qui change
+ * est l'objet anime — un anneau pose autour d'elle, au lieu de son opacite a elle.
+ *
+ * ET CE N'EST PAS UN DETAIL DE GOUT : le clignotement faisait descendre la fleche a 0,2 une
+ * demi-seconde sur deux, alors que sa correction du 28 novembre exige << alpha = 255 >> sur les
+ * fleches DANS TOUS LES ETATS et que celle du 24 interdit toute fleche << reduite en opacite >>.
+ * Les deux regles se contredisaient ; le halo les reconcilie. L'assertion suivante verifie donc
+ * aussi l'inverse de l'ancienne : qu'aucune opacite animee ne revienne sur la fleche.
+ * ======================================================================================== */
 const horlogePartagee = readFileSync(
-  join(__dirname, '..', 'src', 'components', 'useClignotementPartage.ts'),
+  join(__dirname, '..', 'src', 'components', 'useHaloPartage.ts'),
+  'utf8',
+);
+const anneauDore = readFileSync(
+  join(__dirname, '..', 'src', 'components', 'HaloFleche.tsx'),
   'utf8',
 );
 verifier(
-  'elle porte une opacite animee',
-  /opacity: clignote/.test(panneau) &&
-    /useClignotementPartage\(\)/.test(panneau) &&
+  'elle porte un anneau dore anime dans les derniers metres',
+  /clignoter \? <HaloFleche /.test(panneau) &&
+    /useHaloPartage\(\)/.test(anneauDore) &&
     /Animated\.loop/.test(horlogePartagee),
 );
+/* LA LECTURE SE FAIT SANS LES COMMENTAIRES : le bandeau EXPLIQUE, en toutes lettres, que la
+ * petite fleche suivante n'a plus d'`Animated.View` autour d'elle. Une assertion qui cherche
+ * << Animated >> dans le texte brut trouverait donc la phrase qui dit qu'il n'y en a plus. */
+const panneauNu = panneau.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
 verifier(
-  'aux memes valeurs que la rangee de voies',
-  /CLIGNOTEMENT_MS/.test(horlogePartagee) && /CLIGNOTEMENT_MIN/.test(horlogePartagee),
-  'ce sont les memes par construction : une seule horloge, un seul rythme',
+  "et plus aucune opacite animee ne vient l'eteindre",
+  !/opacity: clignote/.test(panneauNu) && !/Animated\./.test(panneauNu),
+  '<< alpha = 255 >> sur les fleches dans tous les etats — 28 novembre',
+);
+verifier(
+  'elle devient doree dans la zone, et redevient blanche en sortant',
+  /couleur=\{clignoter \? OR_FLECHE : BLANC_FLECHE\}/.test(panneau),
+  '<< Apres le virage : remettre blanc >> — la couleur PORTE le << c est maintenant >>',
 );
 /* CINQ CENTS METRES N'EST PLUS UN CHIFFRE ECRIT ICI — point 6 du 22 novembre : 50 m en
  * agglomeration, 500 m ailleurs. Le controle porte donc sur le fait que le seuil soit CALCULE,

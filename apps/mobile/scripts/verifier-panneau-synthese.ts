@@ -163,18 +163,23 @@ verifier(
 
 console.log("\nAUCUNE SECTION NE LAISSE DE CASE VIDE");
 
-/* LA GRILLE A DEUX COLONNES. Une section d'un nombre IMPAIR de cartes finit donc par une carte
- * seule, avec un blanc a cote — et comme chaque section recommence une rangee, le blanc ne se
- * comble jamais. Avec 2 / 7 / 3 il y en avait deux, dont celui qu'arsanne a entoure en rouge
- * sur sa capture du 14 novembre.
+/* LA GRILLE A TROIS COLONNES DEPUIS LE 28 NOVEMBRE. Une section dont le nombre de cartes
+ * n'est pas un MULTIPLE DE TROIS finit donc par une rangee incomplete, avec un ou deux blancs
+ * a cote - et comme chaque section recommence une rangee, le blanc ne se comble jamais.
+ *
+ * LE CONTROLE COMPTAIT PAR DEUX JUSQU'AU CORRECTIF AADOU, et il etait vert sur un defaut
+ * reel : 2 / 8 / 2 est pair partout, et laissait pourtant trois rangees incompletes sur cinq.
+ * C'est le genre de controle qui rassure sans rien prouver - il verifiait une grille qui
+ * n'existait plus depuis dix jours. Son rangement 3 / 6 / 3, lui, ne laisse aucun blanc.
  *
  * POURQUOI UN CONTROLE. Le defaut ne vient d'aucune ligne fausse : chaque section est juste
  * prise seule, et le trou n'apparait qu'a l'ecran, apres un build et une installation. Il
  * reviendra le jour ou un treizieme type sera ajoute, ou un type deplace d'une section a
- * l'autre — c'est-a-dire exactement ce qu'on vient de faire deux fois en deux jours. */
-const impaires = SECTIONS_MENU.filter((s) => s.types.length % 2 !== 0);
+ * l'autre - c'est-a-dire exactement ce qu'on vient de faire. */
+const COLONNES_MENU = 3;
+const impaires = SECTIONS_MENU.filter((s) => s.types.length % COLONNES_MENU !== 0);
 verifier(
-  'chaque section remplit ses rangees de deux',
+  'chaque section remplit ses rangees de trois',
   impaires.length === 0,
   impaires.map((s) => `${s.cle} (${s.types.length})`).join(' · ') ||
     SECTIONS_MENU.map((s) => `${s.cle} ${s.types.length}`).join(' · '),

@@ -201,11 +201,43 @@ verifier(
  * ======================================================================================== */
 const horloge = lire('src', 'components', 'useClignotementPartage.ts');
 
+/* ----------------------------------------------------------------------------------------
+ * CE QUE LE CORRECTIF AADOU A CHANGE ICI, ET CE QU'IL N'A PAS CHANGE
+ * ----------------------------------------------------------------------------------------
+ *
+ * Sa correction 1 remplace le clignotement du bandeau par un HALO DORE PULSANT. Les deux
+ * fleches du bandeau ne lisent donc plus `useClignotementPartage` : elles portent toutes deux
+ * le composant `HaloFleche`, qui lit `useHaloPartage`.
+ *
+ * LA REGLE DU 28 NOVEMBRE N'EST PAS ABANDONNEE POUR AUTANT, ELLE EST MIEUX TENUE. Elle disait
+ * << un seul handler/animator doit controler les deux >>. Les deux fleches ne partagent plus
+ * seulement une valeur : elles partagent le COMPOSANT ENTIER qui la lit. Il n'y a plus une
+ * ligne a recopier d'un fichier a l'autre, donc plus rien qui puisse diverger.
+ *
+ * `useClignotementPartage` RESTE, inchange, pour la rangee de voies — dont le document d'Aadou
+ * ne parle pas et qu'on ne touche pas. Les assertions qui suivent sur sa construction valent
+ * donc toujours, mot pour mot.
+ * ------------------------------------------------------------------------------------- */
+const anneau = sansCommentaires(lire('src', 'components', 'HaloFleche.tsx'));
+const miniature = sansCommentaires(lire('src', 'components', 'PetiteFlecheActive.tsx'));
+
 verifier(
   '<< Un seul handler/animator doit controler les deux >>',
-  /useClignotementPartage\(\)/.test(sansCommentaires(grande)) &&
-    /useClignotementPartage\(\)/.test(sansCommentaires(petite)),
-  'les deux fleches lisent la MEME valeur animee',
+  /<HaloFleche /.test(sansCommentaires(grande)) &&
+    /<HaloFleche /.test(miniature) &&
+    /useHaloPartage\(\)/.test(anneau),
+  'les deux fleches du bandeau portent le MEME composant, qui lit la MEME valeur animee',
+);
+verifier(
+  "et personne d'autre que lui n'appelle cette horloge",
+  !/useHaloPartage\(\)/.test(sansCommentaires(grande)) &&
+    !/useHaloPartage\(\)/.test(miniature),
+  'deux appels directs rouvriraient la porte a deux phases',
+);
+verifier(
+  "la rangee de voies, elle, garde le clignotement — son document n'en parle pas",
+  /useClignotementPartage\(\)/.test(sansCommentaires(petite)),
+  'ne rien casser : ce qui n est pas demande ne bouge pas',
 );
 verifier(
   "et plus aucune des deux ne garde d'horloge a elle",
@@ -484,8 +516,8 @@ titre('CORRECTION 5 — TABLEAU SIGNALISATION : GRILLE 3 COLONNES');
 
 verifier(
   "<< spanCount = 3 (au lieu de 2) >>",
-  /width: '31\.5%'/.test(menu) && !/width: '48%'/.test(menu),
-  'trois fois 31,5 % et deux gouttieres : un tiers rond ferait passer la troisieme a la ligne',
+  /width: `\$\{LARGEUR_TUILE_PCT\}%`/.test(menu) && !/width: '48%'/.test(menu),
+  'la largeur vient de tailleMenu.ts depuis le correctif Aadou : 31 % et des gouttieres de 8',
 );
 verifier(
   'les rangees incompletes ne s ecartent plus aux deux bords',

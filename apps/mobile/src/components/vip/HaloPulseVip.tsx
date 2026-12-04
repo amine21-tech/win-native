@@ -23,8 +23,33 @@ import { radius } from '../../theme';
  *
  * `pointerEvents="none"` SUR CHAQUE ANNEAU : ils debordent de la carte et passeraient sinon
  * par-dessus le fond cliquable qui ferme le panneau. Un halo n'attrape pas les doigts.
+ *
+ * ================================================================================
+ * IL SERT AUSSI LA FICHE PARTENAIRE — CORRECTIF AADOU, CORRECTION 3
+ * ================================================================================
+ *
+ *   << Ajouter — box-shadow / elevation doree : 0 0 0 3px #F0B429 + glow rgba(240,180,41,0.6) >>
+ *
+ * SA PREMIERE MOITIE EST LA BORDURE (`vip.cardStroke`, trois points) ; sa seconde est ce halo.
+ * Le meme mecanisme sert donc deux objets, et il ne fallait surtout pas en ecrire un second :
+ * deux lueurs dorees ecrites separement finissent par respirer a deux rythmes differents dans
+ * la meme application.
+ *
+ * MAIS LA FICHE EST COLLEE AU BAS ET AUX COTES DE L'ECRAN, et une lueur n'a nulle part ou
+ * aller de ces trois cotes-la : ce qui deborde d'un bord d'ecran n'est pas rogne, il est
+ * simplement hors de vue. C'est au-DESSUS que le halo se voit, sur la carte, et c'est
+ * exactement l'endroit que sa page 4 designe de sa fleche. D'ou `collerEnBas`, qui ramene le
+ * bas des anneaux au ras de la fiche plutot que de les envoyer sous l'ecran.
  */
-export function HaloPulseVip() {
+export function HaloPulseVip({
+  /** Rayon des coins de la carte entouree. La carte de profil a celui du theme. */
+  rayon = radius.lg,
+  /** Ramene le bas des anneaux au ras du parent, pour une feuille posee sur le bord bas. */
+  collerEnBas = false,
+}: {
+  rayon?: number;
+  collerEnBas?: boolean;
+} = {}) {
   const pulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -59,9 +84,9 @@ export function HaloPulseVip() {
             {
               top: -ecart,
               right: -ecart,
-              bottom: -ecart,
+              bottom: collerEnBas ? 0 : -ecart,
               left: -ecart,
-              borderRadius: radius.lg + ecart,
+              borderRadius: rayon + ecart,
               /* LE PLUS PROCHE EST LE PLUS FRANC. Une lueur s'eteint en s'eloignant de sa
                * source : trois anneaux d'egale intensite donneraient une cible, pas un halo. */
               opacity: Animated.multiply(pulse, 0.5 / (i + 1)),

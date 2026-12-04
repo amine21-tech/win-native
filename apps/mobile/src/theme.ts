@@ -138,6 +138,16 @@ export const vip = {
   cardCorner: 16,
   /** `vip_stroke_width` : epaisseur de la bordure doree. */
   strokeWidth: 2,
+  /**
+   * Epaisseur de la bordure doree de la FICHE partenaire — << 0 0 0 3px #F0B429 >>, correctif
+   * Aadou, correction 3.
+   *
+   * UN POINT DE PLUS QUE PARTOUT AILLEURS, ET C'EST VOULU. La ligne de resultat de recherche
+   * garde ses deux points : elle mesure soixante-dix points de haut, un trait de trois y
+   * deviendrait un cadre. La fiche, elle, occupe la moitie de l'ecran — c'est la que la
+   * bordure doit se voir de loin, et c'est d'elle que son document parle.
+   */
+  cardStroke: 3,
   /** `vip_gold_stripe_h` : hauteur du lisere anime en haut de la carte. */
   goldStripeH: 3,
   /** `carousel_height` : hauteur du carousel de photos. */

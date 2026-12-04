@@ -342,10 +342,16 @@ verifier(
   codeRangee.includes('seuilClignotementM({'),
 );
 verifier(
-  'le rythme du clignotement n a bouge dans aucun des deux',
-  /* IL EST DESORMAIS LU AU MEME ENDROIT PAR LES DEUX, ce qui est plus fort que de le trouver
-   * ecrit a l'identique dans chacun : deux copies peuvent diverger, une seule source non. */
-  panneau.includes('useClignotementPartage()') &&
+  'le rythme du clignotement de la rangee de voies n a pas bouge',
+  /* ELLE EST SEULE A CLIGNOTER DEPUIS LE CORRECTIF AADOU. Les deux fleches du bandeau sont
+   * passees au halo dore ; la rangee de voies, dont son document ne parle pas, garde son
+   * clignotement et son horloge, au rythme du 18 novembre. C'est l'application stricte du
+   * principe du fondateur : ce qui n'est pas demande ne bouge pas.
+   *
+   * LE SEUIL, LUI, RESTE COMMUN AUX DEUX, et c'est verifie juste au-dessus : le bandeau et la
+   * rangee appellent la meme fonction avec les memes arguments. Ils apparaissent donc toujours
+   * au meme metre, meme s'ils ne s'animent plus de la meme facon. */
+  !panneau.includes('useClignotementPartage()') &&
     rangeeVoies.includes('useClignotementPartage()') &&
     readFileSync(resolve('apps/mobile/src/navigation/clignotement.ts'), 'utf8').includes(
       'CLIGNOTEMENT_MS = 500',

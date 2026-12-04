@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { photoSource } from '../../place/placePhoto';
-import { radius, spacing, vip, type Palette } from '../../theme';
+import { palette, radius, spacing, vip, type Palette } from '../../theme';
 
 /**
  * LE CAROUSEL DE PHOTOS — amelioration 2 de la synthese « Fiche VIP Premium ».
@@ -79,6 +79,17 @@ type Props = {
   hauteur?: number;
   /** Ou poser les miniatures cliquables. Par defaut : aucune, comme avant le correctif v2. */
   vignettes?: 'aucune' | 'bas' | 'droite';
+  /**
+   * LA PASTILLE ACTIVE EN DORE — << Dots de navigation en bas (4 points, le 1er actif dore) >>,
+   * correctif Aadou, correction 3.
+   *
+   * ELLE EST FACULTATIVE ET FAUSSE PAR DEFAUT, ce qui n'est pas de la prudence pour la forme :
+   * ce meme carousel sert les annonces d'emploi (point C du 19 novembre), dont son document ne
+   * parle pas. Une pastille doree pour tout le monde aurait change un ecran qu'il n'a pas
+   * demande de changer — c'est la regle du fondateur, et c'est aussi la seule facon de savoir
+   * plus tard d'ou vient chaque couleur.
+   */
+  pastilleDoree?: boolean;
 };
 
 /** Cote d'une miniature de la colonne de droite, et hauteur d'une miniature du bas. */
@@ -91,6 +102,7 @@ export function CarouselPhotos({
   credit,
   hauteur = vip.carouselHeight,
   vignettes = 'aucune',
+  pastilleDoree = false,
 }: Props) {
   const { t } = useTranslation();
   const { width: largeurEcran } = useWindowDimensions();
@@ -226,6 +238,7 @@ export function CarouselPhotos({
                 style={[
                   styles.pastille,
                   i === index ? styles.pastilleActive : null,
+                  i === index && pastilleDoree ? styles.pastilleActiveDoree : null,
                 ]}
               />
             ))}
@@ -352,6 +365,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.45)',
   },
   pastilleActive: { backgroundColor: '#FFFFFF', width: 16 },
+  /* L'OR CLAIR DE L'APPLICATION (#F0B429), POSE PAR-DESSUS LE BLANC et non a sa place : la
+   * forme allongee de la pastille active reste decrite a un seul endroit, et seule la couleur
+   * change. Superposer coute une ligne et evite d'avoir deux fois la largeur de seize points. */
+  pastilleActiveDoree: { backgroundColor: palette.light.gold300 },
   compteur: {
     position: 'absolute',
     top: 8,

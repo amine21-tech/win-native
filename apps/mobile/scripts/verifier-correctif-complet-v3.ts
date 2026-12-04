@@ -35,9 +35,13 @@ import {
   ECRAN_6_POUCES,
   hauteurMenu,
   hauteurTuile,
+  LARGEUR_TUILE_PCT,
   PART_ECRAN_MAX,
   tientSansScroll,
 } from '../src/reports/tailleMenu';
+
+/* QUATRE RANGEES DEPUIS LE CORRECTIF AADOU : 3 + 6 + 3 sur trois colonnes font 1 + 2 + 1. */
+const RANGEES = 4;
 import { MIN_SEGMENT_M } from '../src/navigation/signalementBlocage';
 import {
   ABSENT_VOTE_THRESHOLD,
@@ -82,7 +86,7 @@ verifier(
 );
 verifier(
   'TROIS COLONNES, et non deux',
-  /width: '31\.5%'/.test(MENU),
+  /width: `\$\{LARGEUR_TUILE_PCT\}%`/.test(MENU),
   '<< passer a 3 colonnes >> — correction 5 du 28 novembre, deja livree',
 );
 verifier(
@@ -98,35 +102,46 @@ verifier(
 verifier(
   'TOUT TIENT SANS SCROLL sur un ecran de six pouces',
   tientSansScroll(ECRAN_6_POUCES),
-  `menu ${hauteurMenu(5, 3).toFixed(0)} pt pour un budget de ${(ECRAN_6_POUCES * PART_ECRAN_MAX).toFixed(0)} pt`,
+  `menu ${hauteurMenu(RANGEES, 3).toFixed(0)} pt pour un budget de ${(ECRAN_6_POUCES * PART_ECRAN_MAX).toFixed(0)} pt`,
 );
 
 /* ================================================================================
- * LA DEMONSTRATION QUI COMPTE : SES 86 dp RAMENERAIENT LE SCROLL
+ * SES 86 dp RAMENAIENT LE SCROLL. SON PROPRE CORRECTIF SUIVANT LES A RATTRAPES.
  * ================================================================================
  *
- * << Taille tuile : 86x86dp — legerement plus compact pour tenir 3 par ligne. >> Et, deux lignes
- * plus haut : << 3 col x 4 lignes = 12 tuiles exactement — tout visible sans aucun defilement. >>
+ * CE QUI A ETE DEMONTRE ICI LE 1er DECEMBRE, ET QUI ETAIT JUSTE. Il ecrivait, dans la meme
+ * page : << Taille tuile : 86x86dp >> et << 3 col x 4 lignes = 12 tuiles exactement - tout
+ * visible sans aucun defilement >>. Les deux ne pouvaient pas etre vraies ensemble, parce que
+ * les douze signalements etaient alors ranges en 2 / 8 / 2 : avec les titres de section, cela
+ * fait CINQ rangees et non quatre, et cinq rangees de 86 points debordaient de l'ecran.
  *
- * LES DEUX NE PEUVENT PAS ETRE VRAIES ENSEMBLE, parce qu'il demande aussi de garder les trois
- * sections. Douze signalements repartis en 2 + 8 + 2 donnent 1 + 3 + 1 = CINQ rangees, pas
- * quatre : les libelles de section coupent les rangees. Et cinq rangees de 86 points debordent.
+ * CE QUE LE CORRECTIF AADOU CHANGE. Il range les memes douze types en 3 / 6 / 3, ce qui donne
+ * les QUATRE rangees qu'il annoncait depuis le debut. La contradiction n'en etait donc pas
+ * une : il manquait une piece, et c'est lui qui l'apporte.
  *
- * C'est le meme piege que les << 72 dp >> du 28 novembre : un chiffre suppose, applique a la
- * lettre, qui produit l'inverse de la demande. On le prouve ici au lieu de l'expliquer.
+ * ON GARDE LES DEUX CALCULS, parce qu'ils ne disent pas la meme chose. Le premier rappelle
+ * pourquoi 86 avait ete refuse - cinq rangees - et le second montre qu'a quatre rangees il
+ * passerait. Ce n'est pas pour autant ce qu'on applique : son document de decembre ecrit
+ * << tuile min-height: 76dp >>, et c'est le chiffre le plus recent qui fait foi.
  */
-const horsTuiles = hauteurMenu(5, 3) - 5 * hauteurTuile();
+const horsTuiles = hauteurMenu(RANGEES, 3) - RANGEES * hauteurTuile();
 const budget = ECRAN_6_POUCES * PART_ECRAN_MAX;
-const avec86 = 5 * 86 + horsTuiles;
+const avec86cinqRangees = 5 * 86 + (hauteurMenu(5, 3) - 5 * hauteurTuile());
 verifier(
-  'et 86 dp par tuile ramenerait le defilement qu\'il veut supprimer',
-  avec86 > budget,
-  `${avec86.toFixed(0)} pt contre ${budget.toFixed(0)} — ${(avec86 - budget).toFixed(0)} pt de trop, soit une rangee entiere`,
+  'a CINQ rangees, ses 86 dp ramenaient bien le defilement',
+  avec86cinqRangees > budget,
+  `${avec86cinqRangees.toFixed(0)} pt contre ${budget.toFixed(0)} - c etait le refus du 1er decembre`,
+);
+const avec86 = RANGEES * 86 + horsTuiles;
+verifier(
+  'a QUATRE rangees, ils passeraient - son rangement 3 / 6 / 3 les rattrape',
+  avec86 <= budget,
+  `${avec86.toFixed(0)} pt contre ${budget.toFixed(0)} : la contradiction est levee par son propre correctif`,
 );
 verifier(
-  'la tuile actuelle, elle, laisse de la marge',
-  hauteurMenu(5, 3) < budget,
-  `${hauteurTuile().toFixed(1)} pt de haut — on ne la touche pas`,
+  'et les 76 dp qu il demande finalement laissent de la marge',
+  hauteurMenu(RANGEES, 3) < budget,
+  `tuile ${hauteurTuile().toFixed(1)} pt, menu ${hauteurMenu(RANGEES, 3).toFixed(0)} pt contre ${budget.toFixed(0)}`,
 );
 
 console.log('\n============================================================');

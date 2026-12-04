@@ -61,6 +61,9 @@ const FLECHE = sansCommentaires(lire('src', 'components', 'FlecheManoeuvre.tsx')
 const PETITES = sansCommentaires(lire('src', 'navigation', 'petitesFleches.ts'));
 const ROUTING = sansCommentaires(lire('src', 'navigation', 'routing.ts'));
 const HORLOGE = sansCommentaires(lire('src', 'components', 'useClignotementPartage.ts'));
+/* L'HORLOGE DU HALO, celle que les deux fleches du bandeau lisent depuis le correctif Aadou.
+ * Celle du clignotement reste lue plus bas : elle regle encore la rangee de voies. */
+const HORLOGE_HALO = sansCommentaires(lire('src', 'components', 'useHaloPartage.ts'));
 
 console.log('\n============================================================');
 console.log('SECTION 1 — TROIS FLECHES DANS LE BANDEAU, ET NON DEUX');
@@ -135,10 +138,32 @@ console.log('============================================================');
 /* LE COEUR DU CORRECTIF. On isole la rangee du bas, puis on regarde ce qu'elle anime. */
 const rangeeBas = PANNEAU.slice(PANNEAU.indexOf('styles.suivante'));
 
+/* ----------------------------------------------------------------------------------------
+ * ELLE N'ANIME PLUS SON OPACITE, ELLE PORTE UN ANNEAU - CORRECTIF AADOU, CORRECTION 1
+ * ----------------------------------------------------------------------------------------
+ *
+ * SA DEMANDE DE DECEMBRE EST TENUE, ET PLUS STRICTEMENT QU'AVANT. Elle disait : la miniature
+ * ACTIVE s'anime avec la grande, la SUIVANTE ne bouge pas. C'est toujours exactement cela ;
+ * seul l'objet anime a change, et il a change dans les deux fleches a la fois.
+ *
+ * L'ANIMATION EST DESCENDUE DANS LE COMPOSANT. Elle etait posee autour de la miniature par le
+ * bandeau (`<Animated.View style={{ opacity: clignote }}>`) ; elle est maintenant DANS
+ * PetiteFlecheActive, qui porte son propre `<HaloFleche />`. C'est plus sur : la miniature
+ * active n'existe que dans la zone de declenchement, donc son anneau ne peut pas s'afficher
+ * ailleurs, meme si quelqu'un oubliait la condition en recopiant la rangee.
+ * ------------------------------------------------------------------------------------- */
+const MINIATURE = sansCommentaires(lire('src', 'components', 'PetiteFlecheActive.tsx'));
+
 verifier(
-  "LA FLECHE ACTIVE CLIGNOTE : << c'est ELLE qui doit clignoter avec la grande >>",
-  /<Animated\.View style=\{\{ opacity: clignote \}\}>\s*<PetiteFlecheActive/.test(rangeeBas),
-  '',
+  "LA FLECHE ACTIVE S'ANIME AVEC LA GRANDE : << c'est ELLE qui doit clignoter avec la grande >>",
+  /<HaloFleche /.test(MINIATURE) && /<HaloFleche /.test(sansCommentaires(PANNEAU)),
+  'le meme composant dans les deux : il ne peut pas y avoir deux phases',
+);
+
+verifier(
+  'et elle est doree, comme la grande',
+  /couleur=\{OR_FLECHE\}/.test(MINIATURE),
+  '<< dorees + halo ensemble >> : jaune dore #FFD700',
 );
 
 verifier(
@@ -151,19 +176,23 @@ verifier(
 
 verifier(
   "la fleche active n'apparait qu'en approchant du virage",
-  /\{clignoter \?\s*\(/.test(rangeeBas),
+  /\{clignoter \? <PetiteFlecheActive/.test(rangeeBas),
   '<< elle APPARAIT quand on approche du virage >>',
 );
 
 verifier(
   'UNE SEULE HORLOGE pour les deux fleches, et elle est ailleurs',
-  /useClignotementPartage\(\)/.test(PANNEAU) && !/Animated\.loop/.test(PANNEAU),
-  'section 8 : << UN SEUL objet AlphaAnimation = synchronisation PARFAITE >>',
+  /useHaloPartage\(\)/.test(sansCommentaires(lire('src', 'components', 'HaloFleche.tsx'))) &&
+    !/Animated\.loop/.test(sansCommentaires(PANNEAU)) &&
+    !/Animated\.loop/.test(MINIATURE),
+  'section 8 : << UN SEUL objet = synchronisation PARFAITE >>',
 );
 
 verifier(
   "et cette horloge n'existe qu'en un seul exemplaire, partage",
-  /let abonnes = 0/.test(HORLOGE) && (HORLOGE.match(/Animated\.loop/g) ?? []).length === 1,
+  /let abonnes = 0/.test(HORLOGE_HALO) &&
+    (HORLOGE_HALO.match(/Animated\.loop/g) ?? []).length === 1 &&
+    (HORLOGE_HALO.match(/new Animated\.Value/g) ?? []).length === 1,
   'le defaut du 28 novembre : deux boucles qui se decalaient a chaque recalcul',
 );
 
@@ -290,7 +319,7 @@ verifier(
 
 console.log(
   fautes === 0
-    ? '\nLes trois fleches du bandeau sont a leur place, et la bonne clignote.\n'
+    ? '\nLes trois fleches du bandeau sont a leur place, et la bonne porte l anneau dore.\n'
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);
