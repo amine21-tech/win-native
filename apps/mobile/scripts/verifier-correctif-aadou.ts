@@ -66,6 +66,7 @@ import {
   hauteurTuile,
   HAUTEUR_MIN_TUILE,
   LARGEUR_TUILE_PCT,
+  TAILLE_SECTION,
   MARGES_LATERALES,
   PART_ECRAN_MAX,
   tientSansScroll,
@@ -328,12 +329,51 @@ verifier(
   SECTIONS_MENU.every((s) => s.types.length % COLONNES === 0),
   SECTIONS_MENU.map((s) => `${s.cle} ${s.types.length}`).join(' · '),
 );
+/** Le plus petit ecran que le projet garde : un six pouces en 19,5:9, la classe d'Android la
+ *  plus repandue en Algerie. C'est verifier-correctif-final-28-novembre.ts qui l'exige. */
+const ECRAN_PETIT = 640;
+/* ET SON 86 EST ECRIT EN DUR ICI, CONTRAIREMENT A TOUT LE RESTE - c'est voulu. Les autres
+ * controles lisent la constante pour suivre nos changements ; celui-ci eprouve une phrase de SON
+ * document, qui ne bougera pas parce que nous aurons bouge. Lire HAUTEUR_MIN_TUILE affaiblirait
+ * la preuve a chaque fois qu'on s'approche de 86. */
+const SON_CARRE = 86;
 
 console.log('\n  Ses deux mesures, et l addition qui les autorise');
+/* LE PLANCHER EST PASSE DE 76 A 86 LE 4 DECEMBRE - c'est le << 86 x 86 dp >> de sa MAQUETTE 1,
+ * que le rangement 3 / 6 / 3 a rendu possible en supprimant une rangee. LE CONTROLE N'ATTEND
+ * PLUS LE NOMBRE, il eprouve les deux proprietes qui font de lui un plancher : il DEPASSE le
+ * contenu (sinon il ne plancherait rien) et il tient dans le budget sans scroll. Attendre
+ * << === 76 >> aurait rendu ce controle rouge le jour ou son propre document a ete applique. */
 verifier(
-  '<< tuile min-height: 76dp >>',
-  HAUTEUR_MIN_TUILE === 76 && /minHeight: HAUTEUR_MIN_TUILE/.test(MENU),
+  'le plancher de la tuile est un vrai plancher : il depasse son contenu',
+  HAUTEUR_MIN_TUILE > hauteurContenuTuile() && /minHeight: HAUTEUR_MIN_TUILE/.test(MENU),
   `contenu ${hauteurContenuTuile().toFixed(1)} pt, plancher ${HAUTEUR_MIN_TUILE} pt`,
+);
+/* << 86 x 86 dp >> DE SA MAQUETTE 1 : ON EST MONTE A 80, ET LE CONTROLE PROUVE POURQUOI PAS 86.
+ * Ce n'est pas 667 qui commande mais 640 - un six pouces en 19,5:9, la classe d'Android la plus
+ * repandue en Algerie, que verifier-correctif-final-28-novembre.ts exige nommement. A 86 le menu
+ * demande 562 points pour les 550 de ce budget-la : il deborde de onze, et le defilement revient
+ * sur les telephones les moins chers. On refait l'inegalite ici, pour que l'ecart entre sa case
+ * et l'ecran reste une mesure et non un souvenir. */
+verifier(
+  'le plancher a grandi vers son 86 sans rendre le defilement a personne',
+  HAUTEUR_MIN_TUILE > 76 && tientSansScroll(ECRAN_PETIT, rangees, SECTIONS_MENU.length),
+  `${HAUTEUR_MIN_TUILE} pt : ${hauteurMenu(rangees, SECTIONS_MENU.length).toFixed(0)} pt de menu pour ${(ECRAN_PETIT * PART_ECRAN_MAX).toFixed(0)} pt sur un ecran de ${ECRAN_PETIT}`,
+);
+verifier(
+  'et son 86 deborderait de ce meme ecran, ce qui est l ecart assume',
+  rangees * SON_CARRE + (hauteurMenu(rangees, SECTIONS_MENU.length) - rangees * hauteurTuile()) >
+    ECRAN_PETIT * PART_ECRAN_MAX,
+  `86 demanderait ${(rangees * SON_CARRE + (hauteurMenu(rangees, SECTIONS_MENU.length) - rangees * hauteurTuile())).toFixed(0)} pt pour ${(ECRAN_PETIT * PART_ECRAN_MAX).toFixed(0)} ; 83 est le maximum, a six dixiemes pres`,
+);
+/* ET LA LARGEUR NE PEUT PAS SUIVRE : CE CONTROLE EXISTE POUR QUE L ECART RESTE PROUVE.
+ * Sa case dit un CARRE. Sur 320 points, trois tuiles de 86 plus deux gouttieres demandent 274
+ * points pour 255 disponibles : la troisieme passerait a la ligne et le menu redeviendrait six
+ * rangees. On refait l inegalite ici plutot que de l affirmer dans un commentaire. */
+verifier(
+  'et 86 de LARGE ne tiendrait pas non plus : c est pourquoi la largeur reste un %',
+  SON_CARRE * COLONNES + GOUTTIERE * (COLONNES - 1) > ECRAN_ETROIT - MARGES_LATERALES,
+  `${SON_CARRE * COLONNES + GOUTTIERE * (COLONNES - 1)} pt demandes pour ${(ECRAN_ETROIT - MARGES_LATERALES).toFixed(0)} pt de grille ; le maximum par tuile est ${((ECRAN_ETROIT - MARGES_LATERALES - GOUTTIERE * (COLONNES - 1)) / COLONNES).toFixed(1)} pt`,
 );
 verifier(
   'le plancher RELEVE la tuile, il ne s ajoute pas a elle',
@@ -386,6 +426,17 @@ verifier(
   'les trois titres de section sont conserves',
   SECTIONS_MENU.length === 3,
   '<< CIRCULATION / ROUTE / ENVIRONNEMENT >>',
+);
+/* ECART ASSUME, TRANCHE PAR ARSANNE LE 4 DECEMBRE. Sa MAQUETTE 1 du Correctif Complet v2 ecrit
+ * << labels 7,5sp gris >> pour ces trois titres ; ils restent a 10,5. Ce sont les seuls reperes
+ * qui disent ou chercher dans douze tuiles, et la place n'etait pas le probleme - le menu tient
+ * en 522 points pour un budget de 574. Le raisonnement complet est en tete de TAILLE_SECTION.
+ * CE CONTROLE EXISTE POUR QUE PERSONNE NE << CORRIGE >> 10,5 EN 7,5 en lisant la maquette sans
+ * cette conversation : le jour ou il changera, il devra passer par ici. */
+verifier(
+  'et ils restent lisibles a 10,5 points, contre les 7,5 de la maquette 1',
+  TAILLE_SECTION === 10.5 && /fontSize: TAILLE_SECTION/.test(MENU),
+  `${TAILLE_SECTION} pt : le menu tient deja en ${hauteurMenu(rangees, SECTIONS_MENU.length).toFixed(0)} pt pour ${budget.toFixed(0)}, les 7,5 n achetaient rien`,
 );
 verifier(
   'les badges << Mis a jour >> et << Nouveau >> sont conserves',

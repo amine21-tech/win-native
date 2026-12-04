@@ -51,27 +51,95 @@ export const BORD_TUILE = 2;
 export const ECART_RANGEES = 8;
 
 /**
- * HAUTEUR MINIMALE D'UNE TUILE — << tuile min-height: 76dp >>, correctif Aadou.
+ * HAUTEUR MINIMALE D'UNE TUILE - 80, ET SA MAQUETTE 1 EN DEMANDE 86. ECART MESURE.
  *
  * SON CONTENU N'EN FAIT QUE 66,8, et c'est la tout le sens du mot << minimum >> : la tuile ne
  * retrecit plus jusqu'a son texte, elle garde une assise. A trois colonnes les tuiles sont
  * etroites ; sans plancher, une tuile dont le libelle tient sur une ligne devient nettement
  * plus basse que sa voisine a deux lignes, et la rangee se met a onduler.
  *
- * NEUF POINTS DE PLUS PAR RANGEE, QUATRE RANGEES : trente-six points. Ils sont payes — et
- * au-dela — par la rangee entiere que le rangement 3 / 6 / 3 fait disparaitre, qui en valait
- * soixante-dix a elle seule. C'est pour cela que ses deux demandes vont ensemble et qu'aucune
- * des deux ne tient seule : le plancher sans le rangement redonnerait le scroll.
+ * ================================================================================
+ * 76 EST DEVENU 80 LE 4 DECEMBRE. IL EN DEMANDAIT 86, ET 86 DEBORDE DE ONZE POINTS
+ * ================================================================================
+ *
+ * Sa MAQUETTE 1 ecrit << 86 x 86 dp >>, et ce nombre avait ete refuse le 1er decembre parce que
+ * les douze types occupaient alors CINQ rangees : 5 x 86 + 218 = 648 points pour 574. Le
+ * rangement 3 / 6 / 3 du correctif Aadou a fait disparaitre une rangee entiere, et 86 est
+ * redevenu plausible : a QUATRE rangees il demande 562 points pour les 574 d'un ecran de 667.
+ *
+ * MAIS CE N'EST PAS 667 QUI COMMANDE, C'EST 640, ET LE CONTROLE DU 28 NOVEMBRE LE SAVAIT DEJA.
+ * Un six pouces en 19,5:9 ne declare que 640 points de haut - c'est la classe d'Android la plus
+ * repandue en Algerie, et scripts/verifier-correctif-final-28-novembre.ts l'exige nommement.
+ * Son budget est de 550 points. A 86 le menu en demande 562 : IL DEBORDE DE ONZE POINTS, donc
+ * le menu redevient defilant sur les telephones les moins chers - precisement le defaut que
+ * tout ce travail supprime, et sur les appareils ou il se verrait le plus.
+ *
+ * 86 N'A DONC PAS ETE APPLIQUE, ET 83 NON PLUS. Quatre-vingt-trois est le maximum arithmetique :
+ * il laisse six DIXIEMES de point sur 640. Un controle qui passe de justesse ne protege de rien,
+ * et c'est le meme arbitrage que pour les pastilles de la colonne le meme jour - 52 et non 55.
+ *
+ * QUATRE-VINGTS LAISSE TREIZE POINTS sur le plus petit ecran garde, et vingt-six sur un ecran de
+ * 667. C'est quatre points de plus par tuile qu'avant, sur les quatre rangees : la tuile grandit
+ * dans le sens qu'il demande, sans rendre le defilement a personne.
+ *
+ * ================================================================================
+ * SEULE LA HAUTEUR PREND 86. LA LARGEUR NE PEUT PAS, ET CE N'EST PAS UN CHOIX
+ * ================================================================================
+ *
+ * Sa case dit << 86 x 86 >>, donc un CARRE. Sur un telephone etroit de 320 points, la grille
+ * n'offre que 255 points de large : trois tuiles de 86 plus deux gouttieres de 8 demandent 274
+ * points. La troisieme tuile passerait a la ligne et le menu redeviendrait six rangees - soit
+ * exactement le scroll que tout ce travail supprime.
+ *
+ * LE MAXIMUM EST DONC 79,7 POINTS, et les tuiles l'ont deja : leur largeur est un POURCENTAGE
+ * de la grille (voir LARGEUR_TUILE_PCT), pas un nombre fixe. Elles sont donc aussi larges que
+ * trois-par-ligne le permet sur chaque telephone - 79,7 sur un ecran de 320, environ 93 sur un
+ * ecran de 360, ou elles depassent son 86. Le carre exact n'existe que vers 360 points ; en
+ * dessous, c'est la largeur qui cede, et il valait mieux que ce soit elle que la rangee.
+ *
+ * arsanne a vu ce calcul et a repondu le 4 decembre : la largeur reste telle quelle.
+ *
+ * CE QUI RESTE A SA MAIN. Faire entrer 86 reclamerait de rogner ailleurs : le bouton d'alertes
+ * du bas (44 points), l'entete du panneau (47) ou l'ecart des rangees - trois choses que ses
+ * documents demandent de CONSERVER. On ne les touche pas sans qu'il le dise.
  *
  * ET C'EST POURQUOI CETTE VALEUR EST ICI ET NON DANS LA FEUILLE DE STYLE : le verificateur
  * refait l'addition, au lieu de croire le nombre.
  */
-export const HAUTEUR_MIN_TUILE = 76;
+export const HAUTEUR_MIN_TUILE = 80;
 
 /* --------------------------------------------------------------------------------------- */
 /* LE PANNEAU AUTOUR                                                                         */
 
-/** Titre de section (<< CIRCULATION >>), en points. */
+/**
+ * Titre de section (<< CIRCULATION >>), en points.
+ *
+ * ================================================================================
+ * SA MAQUETTE 1 ECRIT << LABELS 7,5sp GRIS >>, ET ON RESTE A 10,5 - ECART ASSUME
+ * ================================================================================
+ *
+ * ARSANNE A TRANCHE LE 4 DECEMBRE, apres que les deux chiffres lui ont ete poses cote a cote :
+ * << on les garde a 10,5 ? >> - oui.
+ *
+ * CE QUE 7,5 AURAIT COUTE, ET CE QU'IL N'AURAIT PAS RAPPORTE. Ces trois mots ne sont pas des
+ * etiquettes decoratives : ce sont les seuls reperes qui disent au conducteur OU CHERCHER dans
+ * douze tuiles. On les lit a l'arret, pouce sur l'ecran, souvent de nuit. Trois points de moins
+ * sur une ligne de texte gris sur fond sombre, c'est l'endroit de l'ecran ou une diminution se
+ * paie le plus cher.
+ *
+ * ET LA PLACE N'ETAIT PAS LE PROBLEME : a 10,5 le menu tient en 522 points pour un budget de
+ * 574. Descendre a 7,5 libererait environ onze points sur les trois sections - de la place dont
+ * personne n'a besoin, puisque c'est le PLANCHER DES TUILES qui consomme le budget, pas les
+ * titres. On aurait abime la lecture pour gagner un espace qu'on ne depense pas.
+ *
+ * LE 7,5 DE SA MAQUETTE DECRIT PROBABLEMENT CE QU'IL VOYAIT, PAS CE QU'IL VOULAIT - comme le
+ * << 72x72dp >> du 28 novembre et le << 86 dp >> du 1er decembre, qui etaient des suppositions
+ * sur nos tailles et non des mesures. C'est la troisieme fois que le meme malentendu se
+ * presente, et la troisieme fois qu'on le resout en posant le calcul avant de changer le nombre.
+ *
+ * Le reste de sa case est applique tel quel : trois colonnes, quatre rangees, douze tuiles, les
+ * trois sections conservees, le bouton d'alertes en bas.
+ */
 export const TAILLE_SECTION = 10.5;
 /** Ecart sous un titre de section. Etait a 6. */
 export const MARGE_SECTION = 4;
