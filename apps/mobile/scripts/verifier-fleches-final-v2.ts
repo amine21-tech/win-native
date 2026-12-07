@@ -174,10 +174,50 @@ verifier(
   '<< NE CLIGNOTE PAS · NE BOUGE PAS >> — c\'etait l\'inverse jusqu\'ici',
 );
 
+/*
+ * CE CONTROLE EPELAIT `{clignoter ? <PetiteFlecheActive`, LES DEUX BALISES COLLEES.
+ *
+ * Le 7 decembre, la page 1 de son document << Fleches v2 >> a demande une petite fleche
+ * BLANCHE a cote de la doree : la branche porte maintenant une paire, donc un fragment, donc
+ * les deux balises ne se touchent plus. Le controle est passe au rouge sur une demande
+ * SATISFAITE — la doree n'apparait toujours QUE la.
+ *
+ * Il eprouve desormais la REGLE : la miniature active est DANS la branche de `clignoter`, et
+ * elle n'est nulle part ailleurs. Troisieme fois ce jour-la qu'un controle epelant le code
+ * d'un jour s'oppose au client le lendemain ; la regle, elle, tient depuis le 21 novembre.
+ */
+/**
+ * La fin de l'accolade JSX ouverte a `debut`, trouvee en comptant les accolades.
+ *
+ * UN COMPTAGE ET NON UNE EXPRESSION REGULIERE, parce que la branche contient desormais
+ * d'autres accolades — la blanche de gauche et celle de droite, chacune avec son `: null}`.
+ * Chercher le premier `: null}` apres l'ouverture tombait sur celui de la blanche et donnait
+ * un faux rouge : c'est la premiere version de ce controle, corrigee le jour meme.
+ */
+function finAccolade(source: string, debut: number): number {
+  let profondeur = 0;
+  for (let i = debut; i < source.length; i += 1) {
+    if (source[i] === '{') profondeur += 1;
+    else if (source[i] === '}') {
+      profondeur -= 1;
+      if (profondeur === 0) return i;
+    }
+  }
+  return -1;
+}
+
+const ouvertureClignoter = rangeeBas.indexOf('{clignoter ? ');
+const finClignoter = finAccolade(rangeeBas, ouvertureClignoter);
+const poseActive = rangeeBas.indexOf('<PetiteFlecheActive');
 verifier(
   "la fleche active n'apparait qu'en approchant du virage",
-  /\{clignoter \? <PetiteFlecheActive/.test(rangeeBas),
-  '<< elle APPARAIT quand on approche du virage >>',
+  ouvertureClignoter > 0 && poseActive > ouvertureClignoter && poseActive < finClignoter,
+  '<< elle APPARAIT quand on approche du virage >> — elle est DANS la branche de `clignoter`',
+);
+verifier(
+  "et elle n'est posee qu'une seule fois dans tout le bandeau",
+  PANNEAU.split('<PetiteFlecheActive').length - 1 === 1,
+  'une seconde pose, hors de la branche, la rendrait visible a deux kilometres du virage',
 );
 
 verifier(

@@ -56,6 +56,34 @@ export const LANE_GUIDANCE_VISIBLE_M = 500;
 export const LANE_GUIDANCE_MIN = 2;
 
 /**
+ * ================================================================================
+ * ELLE LAISSE LA PLACE A LA PAIRE DE FLECHES — document « Flèches v2 », page 1
+ * ================================================================================
+ *
+ * SA CAPTURE ENTOURE CETTE RANGEE EN JAUNE, avec la legende << cercle jaune = a supprimer >>,
+ * et son texte dit pourquoi : << SUPPRIMER : la petite fleche blanche qui doublait la
+ * direction de la grande (redondante). >>
+ *
+ * IL A RAISON, ET LE DOUBLON EST LITTERAL. Quand le marquage au sol manque — c'est-a-dire
+ * presque partout en Algerie, cent douze troncons portent `turn:lanes` dans toute la region
+ * d'Alger —, cette rangee se replie sur `optionsDeManoeuvre`, qui construit DEUX tuiles : la
+ * direction de la manoeuvre, et un repere tout droit du cote oppose. C'est exactement, tuile
+ * pour tuile, la paire << petite jaune + petite blanche >> que sa page 1 demande d'ajouter
+ * dans la rangee du bas. Les deux rangees disaient donc la meme chose, l'une sous l'autre, a
+ * l'instant precis ou le regard doit etre sur la route.
+ *
+ * ELLE LAISSE LA PLACE, ELLE N'EST PAS SUPPRIMEE, et c'est lui qui a tranche ainsi. Son code
+ * reste entier et continue de servir la ou il dit quelque chose que deux fleches ne peuvent
+ * pas dire : COMBIEN de files vont ou. A partir de trois options, la rangee porte une
+ * information que la paire ne porte pas ; a deux, elle la repete.
+ *
+ * TROIS ET NON DEUX, DONC. Le repli sur la manoeuvre en produit toujours exactement deux : il
+ * ne s'affichera plus jamais, ce qui est le but. Un marquage au sol qui ne donne que deux
+ * choix ne s'affiche plus non plus — il ne disait rien de plus que la paire.
+ */
+export const OPTIONS_MIN_RANGEE = 3;
+
+/**
  * LES NEUF FLECHES SONT DESSINEES, et la table de caracteres a disparu — correctif du
  * 8 novembre, point 4.
  *
@@ -252,7 +280,10 @@ export function LaneGuidance({
         ? null
         : optionsDeManoeuvre(typeManoeuvre);
 
-  if (!options || options.length === 0) return null;
+  /* ELLE LAISSE LA PLACE A LA PAIRE DE FLECHES DU BAS — page 1 de « Flèches v2 ». Voir
+   * l'en-tete d'OPTIONS_MIN_RANGEE : en dessous de trois options, cette rangee repete la
+   * paire << petite jaune + petite blanche >> au lieu de la completer. */
+  if (!options || options.length < OPTIONS_MIN_RANGEE) return null;
 
   return (
     <View style={styles.row} pointerEvents="none">

@@ -6,6 +6,7 @@ import { PetiteFlecheActive } from './PetiteFlecheActive';
 import { useHaloVerrou } from './useHaloVerrou';
 import { seuilClignotementM } from '../navigation/grandAxe';
 import { BLANC_FLECHE, OR_FLECHE } from '../navigation/haloFleche';
+import { flecheBlancheOpposee } from '../navigation/flecheOpposee';
 import { TAILLE_MINIATURE } from '../navigation/petitesFleches';
 import { localizedInstruction, roadRef } from '../navigation/instructions';
 import type { Maneuver } from '../navigation/routing';
@@ -234,6 +235,20 @@ export function PanneauDirection({
     suivante != null && ecartSuivanteM != null && ecartSuivanteM <= SUIVANTE_PROCHE_M;
 
   /**
+   * LA PETITE FLECHE BLANCHE DU COTE OPPOSE — document « Flèches v2 », page 1.
+   *
+   * ELLE SE CALCULE ICI ET SE DESSINE PLUS BAS, parce que son cote decide de l'ORDRE des deux
+   * miniatures dans la rangee. << Regle de position : la petite blanche se place TOUJOURS du
+   * cote oppose a la direction jaune. >>
+   *
+   * `null` QUAND IL N'Y A PAS D'INTERSECTION — un tout droit, un << continuer >>, l'arrivee.
+   * C'est sa phrase : << Absente si pas d'intersection (ex: tout droit seul). >> Dessiner une
+   * blanche qui monte a cote d'une doree qui monte serait precisement la fleche redondante que
+   * la meme page demande de supprimer.
+   */
+  const blanche = flecheBlancheOpposee(maneuver.type);
+
+  /**
    * LES DEUX FLECHES CLIGNOTENT ENSEMBLE — point 1 du 21 novembre.
    *
    * << Les petites fleches clignotent EN MEME TEMPS que la grande. >>
@@ -343,7 +358,39 @@ export function PanneauDirection({
           {/* SON ANNEAU EST DANS LE COMPOSANT, et non autour de lui : elle n'existe que dans
               la zone de declenchement, donc elle n'a aucune condition a porter. Les deux
               anneaux lisent la meme valeur de module — << animation synchronisee >>. */}
-          {clignoter ? <PetiteFlecheActive type={maneuver.type} /> : null}
+          {clignoter ? (
+            <>
+              {/* ================================================================================
+                  LA PETITE FLECHE BLANCHE DU COTE OPPOSE — document « Flèches v2 », page 1.
+                  ================================================================================
+
+                    << AJOUTER : Petite fleche BLANCHE (cote oppose, fixe, sans halo, sans
+                    clignotement). La blanche indique l'autre voie a l'intersection. >>
+
+                  SON COTE ET SON GESTE VIENNENT DE navigation/flecheOpposee.ts, qui porte les
+                  neuf lignes de son tableau et la raison pour laquelle le geste du volant ne
+                  suffit pas a les decider.
+
+                  FIXE, SANS ANNEAU, SANS CLIGNOTEMENT : elle est posee a cote de la doree sans
+                  rien lui emprunter. C'est tout l'interet de la paire — une fleche qui pulse et
+                  une qui ne pulse pas se distinguent sans etre lues, la ou deux fleches
+                  immobiles demanderaient de comparer leurs couleurs en plein soleil.
+
+                  ELLE N'APPARAIT QU'AVEC LA DOREE, dans `clignoter`. Son tableau donne la
+                  colonne << Petite JAUNE + Petite BLANCHE >> comme une PAIRE ; et la doree
+                  n'existe que dans la zone de declenchement. Hors de la zone, la rangee du bas
+                  ne porte que le << puis >>, comme avant ce document. */}
+              {blanche?.cote === 'gauche' ? (
+                <FlecheManoeuvre geste={blanche.geste} size={TAILLE_MINIATURE} couleur={BLANC_FLECHE} />
+              ) : null}
+
+              <PetiteFlecheActive type={maneuver.type} />
+
+              {blanche?.cote === 'droite' ? (
+                <FlecheManoeuvre geste={blanche.geste} size={TAILLE_MINIATURE} couleur={BLANC_FLECHE} />
+              ) : null}
+            </>
+          ) : null}
 
           {montrerSuivante ? (
             <>

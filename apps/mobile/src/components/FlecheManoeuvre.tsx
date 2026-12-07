@@ -51,19 +51,30 @@ const TRACES: Record<Geste, string> = {
   arrivee: 'M50 88 L50 30 M20 22 L80 22',
 };
 
-export function FlecheManoeuvre({
-  type,
-  size = 80,
-  couleur = '#FFFFFF',
-}: {
-  type: number;
-  size?: number;
-  couleur?: string;
-}) {
+/**
+ * ELLE ACCEPTE DESORMAIS UN GESTE AU LIEU D'UNE MANOEUVRE — document « Flèches v2 », page 1.
+ *
+ * La petite fleche BLANCHE du cote oppose n'est pas une manoeuvre du trajet : elle montre
+ * l'autre voie de l'intersection, celle qu'on ne prend pas. Elle n'a donc pas de type
+ * Valhalla a donner, seulement un geste, calcule par navigation/flecheOpposee.ts.
+ *
+ * L'UNION PLUTOT QU'UN `type` FACULTATIF, et ce n'est pas du zele. Rendre `type` facultatif
+ * ferait qu'un appel qui l'oublie dessine silencieusement un << tout droit >> — le defaut par
+ * defaut de `gesteDeManoeuvre`. Avec l'union, il faut donner l'un ou l'autre, et le
+ * compilateur refuse les deux comme aucun.
+ */
+type ProprietesFleche = { size?: number; couleur?: string } & (
+  | { type: number; geste?: undefined }
+  | { geste: Geste; type?: undefined }
+);
+
+export function FlecheManoeuvre(proprietes: ProprietesFleche) {
+  const { size = 80, couleur = '#FFFFFF' } = proprietes;
+  const geste = proprietes.geste !== undefined ? proprietes.geste : gesteDeManoeuvre(proprietes.type);
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
       <Path
-        d={TRACES[gesteDeManoeuvre(type)]}
+        d={TRACES[geste]}
         stroke={couleur}
         strokeWidth={14}
         strokeLinecap="round"
