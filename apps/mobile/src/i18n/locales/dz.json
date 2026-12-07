@@ -138,7 +138,14 @@
     "detourDone": "راك تحوّل.",
     "resumeOriginal": "ارجع للطريق الأصلي",
     "slowConnection": "شوف الاتصال تاعك…",
-    "noRoute": "ما كانش طريق — شوف الطريق."
+    "noRoute": "ما كانش طريق — شوف الطريق.",
+    "photoWin": "تصويرة WIN",
+    "photoAge_minute_one": "هاك دقيقة",
+    "photoAge_minute_other": "هاك {{count}} دقايق",
+    "photoAge_heure_one": "هاك ساعة",
+    "photoAge_heure_other": "هاك {{count}} سوايع",
+    "photoAge_jour_one": "هاك نهار",
+    "photoAge_jour_other": "هاك {{count}} أيام"
   },
   "consent": {
     "title": "قبل ما نبداو",

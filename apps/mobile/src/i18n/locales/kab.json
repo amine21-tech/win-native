@@ -138,7 +138,14 @@
     "detourDone": "Abeddel n ubrid yedda.",
     "resumeOriginal": "Uɣal ɣer ubrid amezwaru",
     "slowConnection": "Senqed tuqqna-k…",
-    "noRoute": "Ulac abrid — senqed tikli."
+    "noRoute": "Ulac abrid — senqed tikli.",
+    "photoWin": "Tawlaft WIN",
+    "photoAge_minute_one": "send {{count}} tesdat",
+    "photoAge_minute_other": "send {{count}} tesdatin",
+    "photoAge_heure_one": "send {{count}} usrag",
+    "photoAge_heure_other": "send {{count}} isragen",
+    "photoAge_jour_one": "send {{count}} wass",
+    "photoAge_jour_other": "send {{count}} wussan"
   },
   "consent": {
     "title": "Uqbel ad nebdu",

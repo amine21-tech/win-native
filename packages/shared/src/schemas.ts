@@ -85,6 +85,26 @@ export const placePhoto = z.object({
   thumbUrl: z.string().nullable(),
   credit: z.string().nullable(),
   position: z.number().int(),
+  /**
+   * ================================================================================
+   * LES DEUX CHAMPS DE LA PHOTO D'ARRIVEE — document « Flèches v2 », page 3
+   * ================================================================================
+   *
+   * NULLABLES ET FACULTATIFS, comme `videoUrl` et pour exactement la meme raison : un
+   * serveur qui n'a pas encore recu ce deploiement ne les renvoie pas du tout, et
+   * l'application doit continuer a afficher la fiche a l'identique. C'est ce qui fait de
+   * cette page un AJOUT et non un remplacement.
+   */
+  /** Date d'ajout, en ISO. Sert a choisir LA PLUS RECENTE et a ecrire << il y a 2 jours >>. */
+  createdAt: z.string().nullable().optional(),
+  /**
+   * Cette photo a-t-elle ete envoyee par un utilisateur WIN ?
+   *
+   * UN BOOLEEN ET NON L'IDENTIFIANT DE L'AUTEUR : sa page 3 demande << photos communaute WIN
+   * uniquement >>, ce que ce champ dit, sans apprendre a tout le monde QUI a photographie ce
+   * commerce. Voir le serveur, routes/places.ts.
+   */
+  communaute: z.boolean().nullable().optional(),
 });
 export type PlacePhoto = z.infer<typeof placePhoto>;
 

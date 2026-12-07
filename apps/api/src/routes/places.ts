@@ -77,6 +77,26 @@ const avisJoin = sql`
  * rien a afficher : la photo ajoutee par un contributeur etait bien enregistree, bien servie
  * par le serveur, mais jamais montree dans la fiche du lieu. C'est le meme calcul que dans
  * routes/photos.ts, au moment de l'envoi.
+ *
+ * ================================================================================
+ * DEUX CHAMPS DE PLUS POUR LA PHOTO D'ARRIVEE — document « Flèches v2 », page 3
+ * ================================================================================
+ *
+ * `createdAt` ET `communaute`, ET RIEN DE PLUS. Sa page 3 demande d'afficher a l'arrivee la
+ * photo du lieu << la plus recente >> avec la mention << Photo WIN · il y a 2 jours >>. Les
+ * deux exigent une date, que la table porte depuis toujours et que cette requete ne renvoyait
+ * pas : la fiche n'en avait pas besoin, elle ordonne ses photos par `position`.
+ *
+ * `communaute` EST UN BOOLEEN ET NON L'IDENTIFIANT, et c'est deliberé. Sa requete indicative
+ * ecrit << champ user_id = utilisateur WIN >> ; renvoyer `uploaded_by` dirait a tout le monde
+ * QUI a photographie ce commerce. Le booleen repond a la meme question — cette photo vient-elle
+ * d'un utilisateur ou a-t-elle ete posee par l'administration — sans nommer personne.
+ *
+ * `statut = 'validée'` DE SA REQUETE N'A PAS D'EQUIVALENT ICI, ET N'EN A PAS BESOIN. La
+ * moderation des photos se fait par SUPPRESSION — un signalement traite efface la ligne, voir
+ * routes/admin.ts — et non par une colonne d'etat. Une photo presente dans `place_photos` est
+ * donc deja une photo validee : la condition est tenue par construction. Ajouter la colonne
+ * changerait le modele de moderation entier pour n'obtenir rien de plus.
  */
 const photosJoin = sql`
   LEFT JOIN LATERAL (
@@ -89,7 +109,12 @@ const photosJoin = sql`
                              ELSE ${env.PUBLIC_BASE_URL} || '/uploads/' || f.thumb_key
                            END,
                'credit', f.credit,
-               'position', f.position
+               'position', f.position,
+               /* LES DEUX CHAMPS DE LA PHOTO D ARRIVEE, page 3 de Fleches v2. Le
+                * raisonnement est au-dessus de cette requete. Pas de guillemet oblique ici :
+                * un accent grave fermerait le gabarit de chaine, et le fichier ne compile plus. */
+               'createdAt', f.created_at,
+               'communaute', f.uploaded_by IS NOT NULL
              ) ORDER BY f.position
            ) AS photos
     FROM place_photos f

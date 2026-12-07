@@ -10,11 +10,12 @@
  *   PAGE 2  le halo dure jusqu'a l'engagement dans le virage, et non jusqu'au seuil
  *   PAGE 3  la photo du lieu a l'arrivee
  *
- * CE FICHIER COUVRE LES PAGES 1 ET 2. LA PAGE 3 N'EST PAS FAITE, et il le dit plutot que de
- * laisser croire que les trois le sont. Un controle vert sur un sujet qu'il ne touche pas est
- * le pire defaut qu'un verificateur puisse avoir : c'est la lecon du 1er decembre, ou
- * verifier-panneau-synthese comptait les sections par deux sur une grille a trois colonnes et
- * restait vert sur un defaut installe depuis dix jours.
+ * CE FICHIER COUVRE LES TROIS PAGES. Deux choses que le document demande n'existent PAS dans
+ * la base et sont nommees plutot que simulees — les votes sur les photos, et la colonne
+ * `statut`. Un controle vert sur un sujet qu'il ne touche pas est le pire defaut qu'un
+ * verificateur puisse avoir : c'est la lecon du 1er decembre, ou verifier-panneau-synthese
+ * comptait les sections par deux sur une grille a trois colonnes et restait vert sur un
+ * defaut installe depuis dix jours.
  *
  * ON LE LANCE DEPUIS LA RACINE DU DEPOT :  npx tsx apps/mobile/scripts/verifier-fleches-v2.ts
  */
@@ -27,6 +28,17 @@ import {
 } from '../src/navigation/haloFleche';
 import { flecheBlancheOpposee } from '../src/navigation/flecheOpposee';
 import { gesteDeManoeuvre } from '../src/navigation/gestes';
+import {
+  ARRIVEE_PHOTO_HAUTEUR,
+  ARRIVEE_PHOTO_M,
+  ARRIVEE_PHOTO_OUBLI_M,
+  PHOTO_ARRIVEE_FERMEE,
+  agePhoto,
+  photoDuLieuALArrivee,
+  prochainEtatPhotoArrivee,
+  type EtatPhotoArrivee,
+} from '../src/place/photoArrivee';
+import type { PlacePhoto } from '../src/shared';
 
 let echecs = 0;
 function verifier(nom: string, ok: boolean, detail = ''): void {
@@ -48,6 +60,15 @@ const VOIES = sansCommentaires(lire('src', 'components', 'LaneGuidance.tsx'));
 const SESSION = sansCommentaires(lire('src', 'navigation', 'useNavigationSession.ts'));
 const REGLE = lire('src', 'navigation', 'haloFleche.ts');
 const REGLE_BLANCHE = lire('src', 'navigation', 'flecheOpposee.ts');
+const REGLE_PHOTO = lire('src', 'place', 'photoArrivee.ts');
+const VERROU_PHOTO = sansCommentaires(lire('src', 'place', 'usePhotoArrivee.ts'));
+const PANNEAU_PHOTO = sansCommentaires(lire('src', 'components', 'PhotoArrivee.tsx'));
+const BANDEAU = sansCommentaires(lire('src', 'components', 'NavigationOverlay.tsx'));
+const ECRAN = sansCommentaires(lire('app', 'index.tsx'));
+const SERVEUR = readFileSync(
+  join(__dirname, '..', '..', 'api', 'src', 'routes', 'places.ts'),
+  'utf8',
+);
 
 /* ========================================================================================== */
 titre('PAGE 2 — LE HALO DURE JUSQU A L ENGAGEMENT DANS LE VIRAGE');
@@ -322,14 +343,353 @@ verifier(
 );
 
 /* ========================================================================================== */
-titre('PAGE 3 — PAS ENCORE APPLIQUEE, ET CE FICHIER NE PRETEND PAS LE CONTRAIRE');
+titre('PAGE 3 — LA PHOTO DU LIEU A L ARRIVEE');
+
+console.log('\n  La regle s eprouve sans telephone, elle aussi');
+verifier(
+  'photoArrivee.ts n importe rien de react-native',
+  !/from 'react-native'/.test(REGLE_PHOTO) && !/from "react-native"/.test(REGLE_PHOTO),
+  'deux seuils et une memoire : c est exactement ce qu on ne sait pas essayer a la main',
+);
+
+console.log('\n  Ses deux seuils, tels que sa fiche technique les ecrit');
+verifier(
+  '<< Seuil d affichage : <= 50 m de la destination finale >>',
+  ARRIVEE_PHOTO_M === 50,
+  `${ARRIVEE_PHOTO_M} m`,
+);
+verifier(
+  '<< Le panneau reste jusqu a ce que le conducteur [...] s eloigne > 100 m >>',
+  ARRIVEE_PHOTO_OUBLI_M === 100,
+  `${ARRIVEE_PHOTO_OUBLI_M} m`,
+);
+verifier(
+  '<< hauteur ~160dp >>',
+  ARRIVEE_PHOTO_HAUTEUR === 160,
+  `${ARRIVEE_PHOTO_HAUTEUR} points`,
+);
+
+/* ------------------------------------------------------------------------------------------ */
+console.log('\n  UN TRAJET REJOUE METRE PAR METRE — ce que son document decrit, dans l ordre');
+const ROULER = (etat: EtatPhotoArrivee, distanceM: number | null, aUnePhoto = true) =>
+  prochainEtatPhotoArrivee(etat, { navigation: true, aUnePhoto, distanceM });
+
+let trajet: EtatPhotoArrivee = PHOTO_ARRIVEE_FERMEE;
+trajet = ROULER(trajet, 4000);
+verifier('a quatre kilometres, aucun panneau', !trajet.affiche);
+trajet = ROULER(trajet, 200);
+verifier('a deux cents metres non plus', !trajet.affiche, 'sa maquette montre la carte seule');
+trajet = ROULER(trajet, 80);
+verifier(
+  'a quatre-vingts metres toujours rien : on arrive de loin',
+  !trajet.affiche,
+  'entre 50 et 100, l etat depend de ce qu il etait avant',
+);
+trajet = ROULER(trajet, 50);
+verifier('a cinquante metres PILE, il apparait', trajet.affiche, '<< <= 50 m >>, borne incluse');
+trajet = ROULER(trajet, 12);
+verifier('et il reste en approchant', trajet.affiche);
+trajet = ROULER(trajet, 0);
+verifier('il est la a l arrivee', trajet.affiche, 'c est le moment ou il sert');
+
+console.log('\n  LE GPS OSCILLE, ET LE PANNEAU NE DOIT PAS BATTRE');
+trajet = ROULER(trajet, 70);
+verifier(
+  'un ecart de vingt metres ne l eteint PAS',
+  trajet.affiche,
+  'l erreur GPS vaut couramment dix metres en ville : un seul seuil ferait clignoter le panneau',
+);
+trajet = ROULER(trajet, 99);
+verifier('ni un ecart de quatre-vingt-dix-neuf', trajet.affiche, 'la borne haute est 100, exclue');
+trajet = ROULER(trajet, 101);
+verifier(
+  'mais au-dela de cent metres il disparait',
+  !trajet.affiche,
+  '<< ou s eloigne > 100 m >> — on est reparti, ce n etait pas la',
+);
+trajet = ROULER(trajet, 99);
+verifier(
+  'et revenir a quatre-vingt-dix-neuf ne le rallume pas',
+  !trajet.affiche,
+  'il faut repasser sous cinquante : c est la meme hysteresis dans les deux sens',
+);
+
+console.log('\n  Les cas qui cassent les verrous ecrits trop vite');
+verifier(
+  'la fin du guidage le ferme, meme a trois metres du but',
+  !prochainEtatPhotoArrivee({ affiche: true }, { navigation: false, aUnePhoto: true, distanceM: 3 })
+    .affiche,
+  '<< jusqu a ce que le conducteur ferme la navigation >> — sinon il survit au trajet suivant',
+);
+verifier(
+  'un lieu sans photo n ouvre aucun panneau vide',
+  !ROULER(PHOTO_ARRIVEE_FERMEE, 10, false).affiche,
+  '<< Si aucune photo : comportement actuel inchange >>',
+);
+verifier(
+  'et une photo qui disparait en route ferme le panneau deja ouvert',
+  !ROULER({ affiche: true }, 10, false).affiche,
+  'une image retiree par la moderation ne doit pas rester a l ecran',
+);
+verifier(
+  'une position inconnue ne change rien : le panneau garde son etat',
+  ROULER({ affiche: true }, null).affiche && !ROULER(PHOTO_ARRIVEE_FERMEE, null).affiche,
+  'un trou de GPS de deux secondes ne doit ni l ouvrir ni le fermer',
+);
+verifier(
+  'elle est idempotente — React rend deux fois en mode strict',
+  (() => {
+    const une = ROULER(PHOTO_ARRIVEE_FERMEE, 40);
+    const deux = ROULER(ROULER(PHOTO_ARRIVEE_FERMEE, 40), 40);
+    const troisUne = ROULER(une, 70);
+    const troisDeux = ROULER(ROULER(une, 70), 70);
+    return une.affiche === deux.affiche && troisUne.affiche === troisDeux.affiche;
+  })(),
+  'le verrou est applique pendant le rendu : il ne peut pas en dependre',
+);
+
+/* ------------------------------------------------------------------------------------------ */
+console.log('\n  << Si plusieurs photos : afficher la plus recente >>');
+const PH = (p: Partial<PlacePhoto> & { id: string }): PlacePhoto => ({
+  url: `https://win.dz/${p.id}.jpg`,
+  thumbUrl: null,
+  credit: null,
+  position: 0,
+  ...p,
+});
+
+verifier(
+  'de trois photos datees, c est la plus recente qui sort',
+  photoDuLieuALArrivee([
+    PH({ id: 'vieille', createdAt: '2026-01-02T10:00:00Z', position: 0 }),
+    PH({ id: 'recente', createdAt: '2026-12-01T10:00:00Z', position: 2 }),
+    PH({ id: 'moyenne', createdAt: '2026-06-01T10:00:00Z', position: 1 }),
+  ])?.id === 'recente',
+  'et non la premiere du carousel : sa page 3 dit << la plus recente >>',
+);
+verifier(
+  'a egalite de date, c est `position` qui tranche',
+  photoDuLieuALArrivee([
+    PH({ id: 'deuxieme', createdAt: '2026-12-01T10:00:00Z', position: 1 }),
+    PH({ id: 'premiere', createdAt: '2026-12-01T10:00:00Z', position: 0 }),
+  ])?.id === 'premiere',
+  'sans second critere, le panneau changerait de photo d un lancement a l autre',
+);
+verifier(
+  'un serveur sans dates rend quand meme une photo : celle du carousel',
+  photoDuLieuALArrivee([PH({ id: 'b', position: 1 }), PH({ id: 'a', position: 0 })])?.id === 'a',
+  'mieux vaut la bonne photo sans sa date que pas de photo du tout',
+);
+verifier(
+  'une date illisible ne fait pas gagner la photo',
+  photoDuLieuALArrivee([
+    PH({ id: 'cassee', createdAt: 'pas une date', position: 0 }),
+    PH({ id: 'bonne', createdAt: '2026-12-01T10:00:00Z', position: 1 }),
+  ])?.id === 'bonne',
+);
+verifier(
+  'aucune photo du tout rend null, et non une photo inventee',
+  photoDuLieuALArrivee([]) === null &&
+    photoDuLieuALArrivee(null) === null &&
+    photoDuLieuALArrivee(undefined) === null,
+);
+
+console.log('\n  << Source : photos communaute WIN uniquement >>');
+verifier(
+  'une photo posee par l administration est ecartee',
+  photoDuLieuALArrivee([
+    PH({ id: 'admin', communaute: false, createdAt: '2026-12-05T10:00:00Z' }),
+    PH({ id: 'win', communaute: true, createdAt: '2026-01-01T10:00:00Z' }),
+  ])?.id === 'win',
+  'meme quand elle est la plus recente des deux',
+);
+verifier(
+  'un lieu dont TOUTES les photos viennent de l administration n a pas de panneau',
+  photoDuLieuALArrivee([PH({ id: 'admin', communaute: false })]) === null,
+);
+verifier(
+  'mais un serveur qui ne sait pas repondre ne fait pas disparaitre la photo',
+  photoDuLieuALArrivee([PH({ id: 'ancien' })])?.id === 'ancien',
+  '`communaute` absent est une ignorance, pas un refus : meme tolerance que `videoUrl`',
+);
+verifier(
+  'le serveur calcule ce booleen depuis `uploaded_by`, et ne renvoie PAS l identifiant',
+  /'communaute', f\.uploaded_by IS NOT NULL/.test(SERVEUR) &&
+    !/'uploadedBy'|'uploaded_by', f\.uploaded_by/.test(SERVEUR),
+  'dire QUI a photographie ce commerce ne sert a rien et se lirait par tout le monde',
+);
+verifier(
+  'et il renvoie la date, que la requete ne renvoyait pas',
+  /'createdAt', f\.created_at/.test(SERVEUR),
+  'la table la porte depuis toujours : la fiche ordonne par `position` et n en avait pas besoin',
+);
+
+console.log('\n  << Photo WIN · il y a 2 jours >>');
+const MIDI = Date.parse('2026-12-07T12:00:00Z');
+verifier(
+  'deux jours donnent bien 2 jours',
+  agePhoto('2026-12-05T12:00:00Z', MIDI)?.unite === 'jour' &&
+    agePhoto('2026-12-05T12:00:00Z', MIDI)?.valeur === 2,
+  'la phrase exacte de sa maquette',
+);
+verifier(
+  'trois heures donnent des heures, et non zero jour',
+  agePhoto('2026-12-07T09:00:00Z', MIDI)?.unite === 'heure',
+  '<< il y a 0 jour >> ne veut rien dire',
+);
+verifier(
+  'dix minutes donnent des minutes',
+  agePhoto('2026-12-07T11:50:00Z', MIDI)?.unite === 'minute' &&
+    agePhoto('2026-12-07T11:50:00Z', MIDI)?.valeur === 10,
+);
+verifier(
+  'vingt-trois heures restent des heures, vingt-cinq deviennent un jour',
+  agePhoto('2026-12-06T13:00:00Z', MIDI)?.unite === 'heure' &&
+    agePhoto('2026-12-06T11:00:00Z', MIDI)?.unite === 'jour',
+  'les deux bornes du basculement',
+);
+verifier(
+  "une horloge de telephone en avance ne donne pas << il y a -3 minutes >>",
+  agePhoto('2026-12-07T12:03:00Z', MIDI)?.valeur === 0,
+  'un nombre negatif au volant fait douter de tout le reste de l ecran',
+);
+verifier(
+  'et une date absente ou illisible ne rend aucun age',
+  agePhoto(null, MIDI) === null && agePhoto('hier', MIDI) === null,
+  'le panneau affiche alors << Photo WIN >> seul, sans date inventee',
+);
+
+console.log('\n  Les six phrases d age existent dans les CINQ langues');
+/* ELLES SONT APPELEES PAR UNE CLE CALCULEE — `nav.photoAge_${unite}` — donc
+ * verifier-traductions.py ne peut pas les voir : il les range parmi ses << cles calculees, non
+ * verifiables >>. Sans ce controle-ci, un oubli dans une langue ne se verrait qu a l arrivee,
+ * sur un telephone en kabyle. */
+const LANGUES = ['fr', 'en', 'ar', 'dz', 'kab'] as const;
+const CLES_AGE = ['minute', 'heure', 'jour'].flatMap((u) => [
+  `photoAge_${u}_one`,
+  `photoAge_${u}_other`,
+]);
+for (const langue of LANGUES) {
+  const nav = (
+    JSON.parse(lire('src', 'i18n', 'locales', `${langue}.json`)) as {
+      nav: Record<string, string>;
+    }
+  ).nav;
+  const manquantes = [...CLES_AGE, 'photoWin'].filter((c) => !nav[c]);
+  verifier(
+    `${langue} porte les sept phrases du panneau`,
+    manquantes.length === 0,
+    manquantes.length === 0 ? nav['photoWin'] : `manque ${manquantes.join(' · ')}`,
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+console.log('\n  << largeur pleine, hauteur ~160dp, en haut du bandeau navigation >>');
+verifier(
+  'le panneau est le PREMIER enfant du bandeau, avant la ligne d heure',
+  BANDEAU.indexOf('{photoArrivee}') > 0 &&
+    BANDEAU.indexOf('{photoArrivee}') < BANDEAU.indexOf('styles.clockRow'),
+  'sa hauteur entre donc dans `bannerHeight` : la colonne des dix boutons descend d elle-meme',
+);
+verifier(
+  'il est DANS le bandeau et non pose dessus',
+  !/position: 'absolute'[^}]*\}\s*,?\s*photo:/.test(PANNEAU_PHOTO) &&
+    /marginHorizontal: -spacing\.lg/.test(PANNEAU_PHOTO),
+  'un panneau flottant recreerait le second cadre vert retire le 1er novembre',
+);
+verifier(
+  'sa hauteur est celle du module, non un nombre recopie',
+  /height: ARRIVEE_PHOTO_HAUTEUR/.test(PANNEAU_PHOTO),
+);
+verifier(
+  'la photo est rognee et non deformee',
+  /resizeMode="cover"/.test(PANNEAU_PHOTO),
+  'un visage ecrase serait plus choquant qu un bord coupe',
+);
+verifier(
+  'elle affiche `url` et non `thumbUrl`',
+  /uri: photo\.url/.test(PANNEAU_PHOTO) && !/photo\.thumbUrl/.test(PANNEAU_PHOTO),
+  'la vignette du carousel, etiree sur un ecran entier, serait floue',
+);
+verifier(
+  "<< Vous etes arrive(e) ! >> n est pas ecrit deux fois dans le meme cadre",
+  !/nav\.arrived/.test(PANNEAU_PHOTO),
+  'PanneauDirection l affiche deja, juste dessous',
+);
+
+console.log('\n  << calcule avec distanceBetween >> : a vol d oiseau, vers la destination FINALE');
+verifier(
+  'l ecran mesure la distance a la destination avec `haversine`',
+  /haversine\(position\.lat, position\.lon, navDestination\.lat, navDestination\.lon\)/.test(
+    ECRAN,
+  ),
+  'et non la longueur restante du trace, qui annonce 80 m quand on est a 50 du but',
+);
+verifier(
+  'et c est bien cette distance qui arme le verrou',
+  /distanceM: distanceDestinationM/.test(ECRAN),
+  'la distance a la prochaine manoeuvre retombe a zero a chaque carrefour',
+);
+verifier(
+  'le verrou tient sa memoire dans un useRef, non dans un useState',
+  /useRef\(PHOTO_ARRIVEE_FERMEE\)/.test(VERROU_PHOTO) && !/useState/.test(VERROU_PHOTO),
+);
+
+console.log('\n  << Fonctionne pour TOUTES les adresses : normales et VIP >>');
+verifier(
+  'aucune condition de partenariat nulle part dans la regle',
+  !/isPartner/.test(REGLE_PHOTO) && !/isPartner/.test(PANNEAU_PHOTO),
+  '<< Toutes : adresses normales WIN + adresses VIP WIN — meme logique >>',
+);
+verifier(
+  'la destination est construite par UNE seule fonction, pour les trois departs',
+  (ECRAN.match(/destinationNavDepuis\(/g) ?? []).length >= 3,
+  'depart, detour par la recherche, et sa definition : un quatrieme endroit l oublierait',
+);
+verifier(
+  'le detour choisi en route porte sa photo lui aussi',
+  /setNavDestination\(destinationNavDepuis\(raw\)\)/.test(ECRAN),
+  'une station-service choisie en chemin est une destination comme une autre',
+);
+
+console.log('\n  NE RIEN CASSER : la fiche du lieu et le reste du guidage');
+verifier(
+  'les deux champs du serveur sont AJOUTES : les cinq anciens sont toujours la',
+  ["'id', f.id", "'credit', f.credit", "'position', f.position"].every((c) =>
+    SERVEUR.includes(c),
+  ) && /'url', \$\{env\.PUBLIC_BASE_URL\}/.test(SERVEUR),
+);
+verifier(
+  'ils sont nullables ET facultatifs dans le schema partage',
+  /createdAt: z\.string\(\)\.nullable\(\)\.optional\(\)/.test(
+    lire('src', 'shared', 'schemas.ts'),
+  ) &&
+    /communaute: z\.boolean\(\)\.nullable\(\)\.optional\(\)/.test(
+      lire('src', 'shared', 'schemas.ts'),
+    ),
+  'un serveur qui n a pas encore ce deploiement affiche la fiche a l identique',
+);
+verifier(
+  'les photos ne sont plus recopiees champ par champ',
+  !/photos: p\.photos\.map\(/.test(ECRAN) &&
+    !/photos: p\.photos\.map\(/.test(sansCommentaires(lire('src', 'search', 'usePlaceSearch.ts'))),
+  'les deux recopies oubliaient des champs, et pas les memes : l une perdait `id`',
+);
+
+/* ========================================================================================== */
+titre('CE QUE SA PAGE 3 DEMANDE ET QUI N EXISTE PAS DANS LA BASE');
 console.log(
   [
-    '  PAGE 3  la photo du lieu a l arrivee : <= 50 m, photos de la communaute, pleine',
-    '          largeur, et elle disparait a la fermeture de la navigation ou au-dela de 100 m.',
+    '  LES VOTES SUR LES PHOTOS — << ou la mieux notee (upvotes communaute) >>.',
+    '  `place_photos` ne porte ni note, ni vote, ni compteur : il n y a rien a trier. Sa',
+    '  phrase offre deux possibilites avec un << ou >>, et c est la premiere — la plus',
+    '  recente — qui est appliquee. Aucun controle ne pretend le contraire.',
     '',
-    '  Aucun controle vert ne porte sur cette page. Quand elle sera faite, ses regles',
-    '  viendront ici, et ce paragraphe disparaitra.',
+    "  LA COLONNE `statut = 'validee'` DE SA REQUETE. Elle n a pas d equivalent, et n en a",
+    '  pas besoin : la moderation des photos se fait par SUPPRESSION de la ligne, non par',
+    '  une colonne d etat. Une photo presente est donc deja une photo validee.',
+    '',
+    '  CES DEUX POINTS SONT A LUI, pas a nous : ils demandent une decision, pas du code.',
   ].join('\n'),
 );
 

@@ -125,6 +125,25 @@ type Props = {
    * autres elements remontent d'eux-memes (voir la note de la colonne).
    */
   pastilleAlerte?: React.ReactNode;
+  /**
+   * ================================================================================
+   * LE PANNEAU PHOTO DE L'ARRIVEE — document « Flèches v2 », page 3
+   * ================================================================================
+   *
+   * << Panneau photo en overlay : largeur pleine, hauteur ~160dp, EN HAUT DU BANDEAU
+   * navigation. >> Il est donc rendu comme PREMIER ENFANT du bandeau, au-dessus de la ligne
+   * d'heure, et sa hauteur entre dans `bannerHeight` : la colonne des dix boutons et le trace
+   * descendent d'eux-memes, sans qu'un seul nombre soit ecrit ici.
+   *
+   * C'EST UN RENDU QU'ON NOUS PASSE, comme `pastilleAlerte` et pour la meme raison : savoir
+   * QUAND l'afficher demande la position courante, la destination finale et ses photos, c'est-
+   * a-dire trois choses que l'ecran de carte tient et que ce composant n'a pas. Lui n'en
+   * decide que la place.
+   *
+   * `undefined` EST LE CAS NORMAL : il n'y a de panneau que dans les cinquante derniers
+   * metres, et seulement si une photo du lieu existe.
+   */
+  photoArrivee?: React.ReactNode;
   /** Hauteurs reelles du bandeau (bas du bandeau, depuis le haut de l'ecran) et du cadre du bas
    * (0 quand il est ferme). L'ecran de carte en a besoin pour caler la colonne des dix boutons
    * ENTRE les deux : le dernier bouton chevauchait « Fin » (point 20 du client). */
@@ -173,6 +192,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
   agglomeration,
   classeRoute,
   pastilleAlerte,
+  photoArrivee,
   onLayoutBounds,
   onSearch,
   following,
@@ -252,6 +272,14 @@ export const NavigationOverlay = memo(function NavigationOverlay({
             : { paddingTop: topInset + spacing.md },
         ]}
       >
+        {/* LE PANNEAU PHOTO DE L'ARRIVEE, EN TETE DU BANDEAU — « Flèches v2 », page 3.
+
+            Il est AU-DESSUS de la ligne d'heure, comme sa maquette le montre, et au-dessus
+            parce qu'il ne dure que cinquante metres : ce qui apparait et disparait ne doit pas
+            faire sauter ce qui est toujours la. L'heure et la consigne gardent donc leur ordre
+            du 1er novembre, et c'est le panneau qui pousse le bandeau vers le bas. */}
+        {photoArrivee}
+
         {/* L'HEURE ET L'ARRIVEE EN TETE, LA CONSIGNE DESSOUS — ordre demande le 1er novembre.
 
             La consigne etait en premier, ce qui parait logique : c'est elle qui compte au

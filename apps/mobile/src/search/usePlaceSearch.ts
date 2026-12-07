@@ -132,7 +132,10 @@ function mapPlace(p: Place, lang: Language): GeocodedResult {
     placeId: p.id,
     category: p.category,
     photoUrl: p.photos[0]?.url ?? null,
-    photos: p.photos.map((ph) => ({ id: ph.id, url: ph.url, thumbUrl: ph.thumbUrl, credit: ph.credit })),
+    /* PASSEES TELLES QUELLES : la recopie champ par champ oubliait `position`, et depuis la
+     * page 3 de « Flèches v2 » elle oublierait `createdAt` et `communaute`. Voir le type
+     * `photos` de GeocodedResult. */
+    photos: p.photos,
     isPartner: p.isPartner,
     houseNumber: p.houseNumber,
     street: p.street,

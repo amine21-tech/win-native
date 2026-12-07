@@ -138,7 +138,14 @@
     "detourDone": "التحويل جارٍ.",
     "resumeOriginal": "العودة إلى المسار الأصلي",
     "slowConnection": "تحقق من اتصالك…",
-    "noRoute": "لا يوجد مسار متاح — تحقق من الطريق."
+    "noRoute": "لا يوجد مسار متاح — تحقق من الطريق.",
+    "photoWin": "صورة WIN",
+    "photoAge_minute_one": "منذ دقيقة",
+    "photoAge_minute_other": "منذ {{count}} دقيقة",
+    "photoAge_heure_one": "منذ ساعة",
+    "photoAge_heure_other": "منذ {{count}} ساعة",
+    "photoAge_jour_one": "منذ يوم",
+    "photoAge_jour_other": "منذ {{count}} يوم"
   },
   "consent": {
     "title": "قبل أن نبدأ",

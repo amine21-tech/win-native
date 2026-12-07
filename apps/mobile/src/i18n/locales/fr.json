@@ -138,7 +138,14 @@
     "detourDone": "Déviation en cours.",
     "resumeOriginal": "Reprendre l'itinéraire initial",
     "slowConnection": "Vérifiez votre connexion…",
-    "noRoute": "Aucun itinéraire disponible — vérifiez la route."
+    "noRoute": "Aucun itinéraire disponible — vérifiez la route.",
+    "photoWin": "Photo WIN",
+    "photoAge_minute_one": "il y a {{count}} minute",
+    "photoAge_minute_other": "il y a {{count}} minutes",
+    "photoAge_heure_one": "il y a {{count}} heure",
+    "photoAge_heure_other": "il y a {{count}} heures",
+    "photoAge_jour_one": "il y a {{count}} jour",
+    "photoAge_jour_other": "il y a {{count}} jours"
   },
   "consent": {
     "title": "Avant de commencer",

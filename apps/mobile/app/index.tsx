@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, countryFromCoords, doitPoserLaQuestion, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, type Language, type Place, type Report, type ReportKind } from '../src/shared';
+import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, countryFromCoords, doitPoserLaQuestion, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, type Language, type Place, type PlacePhoto, type Report, type ReportKind } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -79,6 +79,9 @@ import { useTuilesHorsLigne } from '../src/map/useTuilesHorsLigne';
 import { usePoiLayer } from '../src/map/usePoiLayer';
 import { REPORT_EMOJI } from '../src/reports/kinds';
 import { emojiForPlace } from '../src/map/placeIcons';
+import { photoDuLieuALArrivee } from '../src/place/photoArrivee';
+import { usePhotoArrivee } from '../src/place/usePhotoArrivee';
+import { PhotoArrivee } from '../src/components/PhotoArrivee';
 import { useAssistant } from '../src/assistant/useAssistant';
 import { durationInWords } from '../src/assistant/commands';
 import { formatClock24, useAutoScheme } from '../src/utils/clock';
@@ -572,6 +575,37 @@ function toBookmark(place: SelectedPlace): Bookmark {
   return { name: place.name, addr: place.displayName, lat: place.lat, lon: place.lon };
 }
 
+/**
+ * ================================================================================
+ * LA DESTINATION DU GUIDAGE, CONSTRUITE DEPUIS UN LIEU — « Flèches v2 », page 3
+ * ================================================================================
+ *
+ * TROIS ENDROITS LA CONSTRUISAIENT, CHACUN A SA MAIN : le depart, le detour choisi dans la
+ * recherche, et l'appui long sur la carte. Les trois ecrivaient les trois memes champs. Le
+ * quatrieme — la photo de l'arrivee — aurait ete oublie dans l'un des trois, et le panneau
+ * aurait fonctionne depuis la fiche mais pas depuis un detour, sans que rien ne le signale.
+ * C'est exactement le defaut que la fusion de la fiche raconte deja pour `viber` et pour la
+ * video. Une seule fonction, donc, et les trois appels y passent.
+ *
+ * L'APPUI LONG SUR LA CARTE N'Y PASSE PAS, et c'est juste : un point pose au doigt sur la
+ * carte n'est pas un lieu, il n'a ni nom ni photo. Il garde son epingle neutre.
+ */
+function destinationNavDepuis(lieu: GeocodedResult): Position & {
+  emoji: string;
+  photo: PlacePhoto | null;
+  nom: string;
+  sousTitre: string | null;
+} {
+  return {
+    lat: lieu.lat,
+    lon: lieu.lon,
+    emoji: emojiForPlace(lieu),
+    photo: photoDuLieuALArrivee(lieu.photos),
+    nom: lieu.name,
+    sousTitre: lieu.city ?? null,
+  };
+}
+
 export default function MapScreen() {
   // L'ecran ne doit jamais s'eteindre pendant l'usage de la carte/navigation —
   // demande client repetee (chantier #13), jamais portee depuis le web ou le
@@ -831,7 +865,31 @@ export default function MapScreen() {
 
   const [routeMode, setRouteMode] = useState<RouteMode>('auto');
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
-  const [navDestination, setNavDestination] = useState<(Position & { emoji: string }) | null>(null);
+  /**
+   * ================================================================================
+   * LA DESTINATION PORTE SA PHOTO — document « Flèches v2 », page 3
+   * ================================================================================
+   *
+   * ELLE NE PORTAIT QUE LA POSITION ET UN PICTOGRAMME, et c'est ce qui manquait pour cette
+   * page. La fiche du lieu est REFERMEE des le depart (`closeSheet` dans startNavigation) :
+   * `selectedPlace` ne survit donc pas au trajet, et avec lui disparaissaient les photos. Au
+   * moment d'arriver, l'application ne savait plus de quel commerce il s'agissait.
+   *
+   * LA PHOTO EST CHOISIE AU DEPART, UNE FOIS, et non a l'arrivee : a cinquante metres du but
+   * le reseau algerien n'est pas garanti, et une requete a cet instant donnerait un panneau
+   * qui apparait parfois. Choisir au depart la rend certaine — et `Image` de React Native met
+   * en cache le fichier des le premier affichage.
+   */
+  type DestinationNav = Position & {
+    emoji: string;
+    /** La photo a montrer a l'arrivee, ou `null` : voir place/photoArrivee.ts. */
+    photo?: PlacePhoto | null;
+    /** Le nom du lieu, pour la legende du panneau. */
+    nom?: string | null;
+    /** La ville — << Cafereria · Draa El Mizan >> sur sa maquette. */
+    sousTitre?: string | null;
+  };
+  const [navDestination, setNavDestination] = useState<DestinationNav | null>(null);
   /** Point vise par un appui long PENDANT le guidage, en attente de confirmation. */
   const [detourPoint, setDetourPoint] = useState<Position | null>(null);
   /* L'enregistrement de lieux est reserve aux contributeurs : pour les autres, l'appui long
@@ -868,6 +926,30 @@ export default function MapScreen() {
   useEffect(() => {
     if (navigating) setFollowMode(true);
   }, [navigating]);
+
+  /**
+   * ================================================================================
+   * LA PHOTO DU LIEU A L'ARRIVEE — document « Flèches v2 », page 3
+   * ================================================================================
+   *
+   * A VOL D'OISEAU, ET NON LE LONG DE L'ITINERAIRE, parce que sa fiche technique l'ecrit :
+   * << <= 50 m de la destination finale (calcule avec distanceBetween) >>. Les deux nombres
+   * divergent dans le dernier virage — le trace peut annoncer quatre-vingts metres quand on
+   * est a cinquante du but — et le second est aussi le plus robuste : il ne depend ni d'un
+   * recalcul en cours, ni de la projection sur le trace.
+   *
+   * LA DISTANCE A LA DESTINATION FINALE, ET NON A LA PROCHAINE MANOEUVRE. La seconde retombe
+   * a zero a chaque virage : le panneau apparaitrait a chaque carrefour du trajet.
+   */
+  const distanceDestinationM =
+    navigating && navDestination && position
+      ? haversine(position.lat, position.lon, navDestination.lat, navDestination.lon)
+      : null;
+  const montrerPhotoArrivee = usePhotoArrivee({
+    navigation: navigating,
+    aUnePhoto: navDestination?.photo != null,
+    distanceM: distanceDestinationM,
+  });
 
   const previewDestination = !navigating && selectedPlace ? { lat: selectedPlace.lat, lon: selectedPlace.lon } : null;
   const preview = useRoutePreview(position, previewDestination, routeMode, lang);
@@ -1822,7 +1904,11 @@ ${t(`report.badge_${report.kind}`)}`,
                 name: p.name || cur.name,
                 category: p.category,
                 photoUrl: p.photos[0]?.url ?? null,
-                photos: p.photos.map((ph) => ({ url: ph.url, thumbUrl: ph.thumbUrl, credit: ph.credit })),
+                /* PASSEES TELLES QUELLES. Cette recopie perdait `id` — donc le signalement
+                 * d'une photo incorrecte ne savait plus laquelle — et `position`. C'est le
+                 * meme defaut que `viber` et la video juste dessous, en plus discret parce
+                 * qu'il ne supprimait pas un champ : il en oubliait un. */
+                photos: p.photos,
                 isPartner: p.isPartner,
                 phoneFixe: p.phoneFixe,
                 phoneMobile: p.phoneMobile,
@@ -2007,7 +2093,7 @@ ${t(`report.badge_${report.kind}`)}`,
       return;
     }
     const chosen = previewRoutes[selectedRouteIndex] ?? null;
-    setNavDestination({ lat: selectedPlace.lat, lon: selectedPlace.lon, emoji: emojiForPlace(selectedPlace) });
+    setNavDestination(destinationNavDepuis(selectedPlace));
     setNavInitialRoute(chosen);
     // La duree ANNONCEE au depart est retenue ici, pas relue a l'arrivee : un recalcul en
     // cours de route la modifie, et comparer l'arrivee a une estimation revisee en chemin
@@ -2249,7 +2335,10 @@ ${t(`report.badge_${report.kind}`)}`,
    * relancer a la main, etait le geste le plus penible de l'application. */
   const takeDetour = useCallback(
     (raw: GeocodedResult) => {
-      setNavDestination({ lat: raw.lat, lon: raw.lon, emoji: emojiForPlace(raw) });
+      /* LE DETOUR PORTE SA PHOTO LUI AUSSI : une station-service choisie en route est une
+       * destination comme une autre, et sa page 3 ecrit << Fonctionne pour TOUTES les
+       * adresses >>. */
+      setNavDestination(destinationNavDepuis(raw));
       // Pas d'itineraire pre-calcule : la session en demande un nouveau depuis l'endroit
       // exact ou l'on se trouve.
       setNavInitialRoute(null);
@@ -3040,6 +3129,21 @@ ${t(`report.badge_${report.kind}`)}`,
                 setToast(t(on ? 'approach.alertsOn' : 'approach.alertsOff'));
               }}
             />
+          }
+          /* LA PHOTO DU LIEU A L'ARRIVEE — « Flèches v2 », page 3.
+           *
+           * << Si aucune photo : comportement actuel inchange — marqueur drapeau standard. >>
+           * C'est ce que dit `undefined` ici : le bandeau ne rend rien de plus, et l'arrivee
+           * est exactement celle d'avant ce document. */
+          photoArrivee={
+            montrerPhotoArrivee && navDestination?.photo ? (
+              <PhotoArrivee
+                photo={navDestination.photo}
+                nom={navDestination.nom ?? ''}
+                sousTitre={navDestination.sousTitre ?? null}
+                maintenant={Date.now()}
+              />
+            ) : undefined
           }
           onSearch={() => setNavSearchMenuOpen(true)}
           following={followMode}

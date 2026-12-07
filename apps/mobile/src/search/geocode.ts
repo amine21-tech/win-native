@@ -1,5 +1,5 @@
 import { api } from '../api/client';
-import type { Horaire, Language, PlaceCategory } from '../shared';
+import type { Horaire, Language, PlaceCategory, PlacePhoto } from '../shared';
 import { countryLabel, normalizeCity, WILAYA_POSTCODE, type RankableResult } from '../shared';
 
 export type Coords = { lat: number; lon: number };
@@ -14,8 +14,20 @@ export type GeocodedResult = RankableResult & {
   placeId?: string;
   category?: PlaceCategory;
   photoUrl?: string | null;
-  /** `id` sert a signaler une photo incorrecte : sans lui, le serveur ne sait pas laquelle. */
-  photos?: { id?: string; url: string; thumbUrl: string | null; credit: string | null }[];
+  /**
+   * Les photos de la fiche, TELLES QUE LE SERVEUR LES RENVOIE.
+   *
+   * ELLES ETAIENT RECOPIEES CHAMP PAR CHAMP, ET DEUX FOIS — une fois dans la recherche, une
+   * fois dans la fusion de la fiche ouverte depuis la carte. Chacune oubliait des champs, et
+   * pas les memes : celle de la carte perdait `id`, donc le signalement d'une photo
+   * incorrecte ne savait plus laquelle. C'est le defaut que les commentaires de cette fusion
+   * racontent deja deux fois, pour `viber` et pour la video.
+   *
+   * LE TYPE PARTAGE SUPPRIME LA RECOPIE : `PlacePhoto` porte `id`, `position`, et depuis la
+   * page 3 de << Flèches v2 >> `createdAt` et `communaute`. Un champ ajoute au serveur arrive
+   * desormais jusqu'ici sans que personne ait a y penser.
+   */
+  photos?: PlacePhoto[];
   isPartner?: boolean;
   /* Adresse decomposee, telle qu'elle a ete SAISIE. `displayName` la recompose pour
    * l'affichage, mais la corriger demande les champs separes. */

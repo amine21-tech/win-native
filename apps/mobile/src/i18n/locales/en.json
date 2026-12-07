@@ -138,7 +138,14 @@
     "detourDone": "Detour under way.",
     "resumeOriginal": "Resume the original route",
     "slowConnection": "Check your connection…",
-    "noRoute": "No route available — check the road."
+    "noRoute": "No route available — check the road.",
+    "photoWin": "WIN photo",
+    "photoAge_minute_one": "{{count}} minute ago",
+    "photoAge_minute_other": "{{count}} minutes ago",
+    "photoAge_heure_one": "{{count}} hour ago",
+    "photoAge_heure_other": "{{count}} hours ago",
+    "photoAge_jour_one": "{{count}} day ago",
+    "photoAge_jour_other": "{{count}} days ago"
   },
   "consent": {
     "title": "Before you start",
