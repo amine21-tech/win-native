@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   anniversaire,
   dansLesZones,
@@ -12,6 +12,7 @@ import {
   type Alerte,
   type Language,
 } from '../shared';
+import { photoEvenement, RAPPORT_PHOTO } from '../alertes/photosEvenements';
 import { radius, spacing } from '../theme';
 
 /**
@@ -109,6 +110,11 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
   }, [index, alertes.length, fermee]);
 
   const alerte = fermee ? null : alertes[index];
+  /* LA PHOTO D'ARCHIVE DE LA JOURNEE, QUAND IL Y EN A UNE. Trois fetes sur douze en ont
+   * (voir alertes/photosEvenements.ts) ; les neuf autres rendent `null` et la carte ne change
+   * pas d'un pixel. Le type est verifie AUSSI, et pas seulement l'identifiant : une alerte
+   * meteo ne doit pas pouvoir afficher les six chefs du FLN parce qu'elle porterait `nov1`. */
+  const photo = alerte?.type === 'event' ? photoEvenement(alerte.id) : null;
   const habillage = alerte ? HABILLAGES[alerte.type] : null;
 
   /* Halo pulsant, comme `@keyframes fireHalo` sur le site : le bandeau « respire » au lieu de
@@ -154,6 +160,33 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
           },
         ]}
       />
+      {/* ================================================================================
+          LA PHOTO D'ARCHIVE, AU-DESSUS DU TEXTE - demande d'arsanne du 7 decembre
+          ================================================================================
+
+          << Chaque evenement sera affiche avec cette image. >>
+
+          ELLE EST AU-DESSUS ET NON A COTE. A cote, dans la rangee existante, elle aurait eu la
+          largeur d'une vignette de quarante points : six visages dans quarante points ne sont
+          plus six visages. Au-dessus, elle prend la largeur de la carte, et c'est la seule
+          place ou une photo d'archive vaut d'etre montree.
+
+          LA CARTE EST DONC UNE COLONNE, ET LA RANGEE D'ORIGINE EST INTACTE DEDANS. Les alertes
+          feu et meteo n'ont pas de photo : leur carte est une colonne a un seul enfant, ce qui
+          se dessine exactement comme la rangee d'hier. Rien de ce qui marchait ne change.
+
+          `accessible={false}` : la photo n'ajoute aucun arret de lecteur d'ecran. Le titre et
+          le corps du texte, juste dessous, disent deja ce que la journee commemore ; une image
+          d'archive sans description ne ferait qu'un arret muet de plus avant eux. */}
+      {photo ? (
+        <Image
+          source={photo}
+          style={styles.photo}
+          resizeMode="cover"
+          accessible={false}
+        />
+      ) : null}
+      <View style={styles.rangee}>
       {/* Format COMPLET du site (`.season-fire`) : pictogramme dans sa case, titre, texte entier
           et pastille d'appel dessous. La version precedente tronquait le texte a deux lignes et
           serrait l'appel sur la meme ligne — le client l'a trouvee reduite. */}
@@ -183,6 +216,7 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
             <Text style={styles.callText}>📞 {t('seasonalAlert.fireCall')}</Text>
           </Pressable>
         ) : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -239,13 +273,16 @@ const styles = StyleSheet.create({
   // Halo derriere le bandeau : deborde de 12 points de chaque cote et pulse doucement.
   halo: { position: 'absolute', left: -12, right: -12, top: -12, bottom: -12, borderRadius: 26 },
   // `.season-banner` : rayon 18, marge interieure 16, ombre diffuse.
+  /* ELLE EST PASSEE EN COLONNE POUR PORTER LA PHOTO, et la rangee d'origine est descendue
+   * dans `rangee` sans changer d'un caractere. Une colonne a un seul enfant se dessine comme
+   * la rangee d'hier : les cartes feu et meteo sont identiques au point pres. */
   banner: {
     position: 'absolute',
     left: spacing.lg,
     borderRadius: 18,
     padding: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     gap: 12,
     elevation: 8,
     shadowColor: '#000',
@@ -253,6 +290,18 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 10 },
     zIndex: 50,
+  },
+  /** La rangee d'origine : pictogramme a gauche, textes a droite. Inchangee. */
+  rangee: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  /* LA PHOTO D'ARCHIVE. `aspectRatio` plutot qu'une hauteur en dur : la hauteur suit la largeur
+   * de la carte, qui depend de l'ecran et de la place laissee par la colonne de droite. Les
+   * trois fichiers sont produits a ce meme rapport, et le verificateur le recalcule sur les
+   * fichiers - une image remplacee par une autre forme s'y arretera. */
+  photo: {
+    width: '100%',
+    aspectRatio: RAPPORT_PHOTO,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.25)',
   },
   // `.sb-ic` : case de 41 points, coins de 12, fond blanc a 20 %.
   iconBox: {

@@ -260,9 +260,30 @@ verifier(
     ANTICIPATION_RASE_M === 500,
   `${seuilClignotementM({ limiteTagueeKmh: 70 })} m`,
 );
+/*
+ * << SEULE LA COUCHE VISUELLE EST MODIFIEE >> — ET CE CONTROLE A FAILLI ME FAIRE MENTIR.
+ *
+ * Il exigeait la ligne `const clignoter = distanceM != null && distanceM <= seuilM;`, mot pour
+ * mot. Le 7 decembre, son document << Fleches v2 >> page 2 a demande que le halo dure jusqu'a
+ * l'engagement dans le virage et non jusqu'au seuil : la ligne est devenue un passage de cette
+ * meme condition a un verrou. Le controle est donc passe au rouge sur une demande SATISFAITE.
+ *
+ * C'EST LA MEME LECON QUE verifier-relance-v3 : un controle qui epelle le code d'un jour
+ * s'oppose au client des le lendemain. Celui-ci eprouve maintenant la REGLE qu'il defendait
+ * vraiment — l'ALLUMAGE n'a pas bouge d'un metre — et laisse l'EXTINCTION libre, puisque c'est
+ * precisement ce que son document a change. verifier-fleches-v2.ts garde l'extinction.
+ */
 verifier(
-  'la condition d affichage n a pas bouge : << seule la couche visuelle est modifiee >>',
-  /const clignoter = distanceM != null && distanceM <= seuilM;/.test(PANNEAU),
+  "l allumage n a pas bouge : c est toujours `distanceM <= seuilM`",
+  /distanceM != null && distanceM <= seuilM/.test(PANNEAU),
+  'la condition du 28 novembre, au caractere pres',
+);
+verifier(
+  'et c est bien elle, et rien d autre, qui commande le halo',
+  /const clignoter = (distanceM != null && distanceM <= seuilM|useHaloVerrou\([^;]*distanceM != null && distanceM <= seuilM)/.test(
+    PANNEAU,
+  ),
+  'ni une horloge, ni une vitesse, ni un etat d ecran ne peuvent l allumer a sa place',
 );
 
 console.log("\n  NE RIEN CASSER : la rangee de voies n'est pas dans son document");

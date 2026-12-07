@@ -138,3 +138,88 @@ export const HALO_TRAIT_MINI = 2;
  * alors que le cadre epouse la miniature et son badge.
  */
 export const HALO_RAYON_MINI = 8;
+
+/* --------------------------------------------------------------------------------------- */
+/* LA DUREE : LE HALO S'ETEINT AU VIRAGE, PLUS AU SEUIL - FLECHES v2, PAGE 2                 */
+
+/**
+ * ================================================================================
+ * << LE HALO NE DURE QUE 2 A 3 SECONDES EN VILLE. TROP COURT POUR LE CONDUCTEUR. >>
+ * ================================================================================
+ *
+ *   << Le halo DEMARRE quand distance <= seuil (50m ou 500m) - inchange.
+ *     Le halo S'ARRETE quand le point GPS du virage est DERRIERE nous
+ *     (begin_shape_index depasse). >>
+ *
+ * CE QU'IL DECRIT N'EST PAS UNE DUREE TROP COURTE, C'EST UN SEUIL QUI BOUGE SOUS LE HALO, et sa
+ * deuxieme phrase le dit : << meme probleme a 500m sur route/autoroute SI LA VOITURE RALENTIT >>.
+ *
+ * Le seuil depend de la route : cinquante metres en agglomeration, cinq cents ailleurs. Il n'est
+ * donc pas constant pendant une approche. Le halo s'allume a quatre cents metres sur une
+ * nationale, la voiture ralentit en entrant dans le village, `aggloVitesse` bascule, le seuil
+ * tombe a cinquante - et la condition << distance <= seuil >> redevient FAUSSE a trois cents
+ * metres du virage. LE HALO S'ETEINT EN PLEINE APPROCHE, puis se rallume cinquante metres avant.
+ * C'est un clignotement qu'aucune des deux regles ne demandait, et il arrive exactement la ou il
+ * nuit le plus : a l'entree d'une agglomeration, quand le virage se prepare.
+ *
+ * SA SOLUTION EST UN VERROU, et elle est juste : une fois le halo allume pour une manoeuvre, il
+ * le reste jusqu'a ce que cette manoeuvre soit DERRIERE le vehicule. La condition d'allumage ne
+ * change pas d'un metre ; c'est la condition d'EXTINCTION qui passe d'une distance a un
+ * franchissement.
+ *
+ * ================================================================================
+ * SON `begin_shape_index` EST DEJA LA, SOUS UN AUTRE NOM
+ * ================================================================================
+ *
+ * Son code Kotlin compare `indexShapeActuel > prochainManeuver.begin_shape_index`, et calcule le
+ * premier avec une boucle sur tous les points du trace. Nous faisons DEJA les deux, dans
+ * useNavigationSession : `located.segmentIndex >= next.shapeIndex` fait avancer `maneuverIndex`.
+ *
+ * DONC LA MANOEUVRE AFFICHEE CHANGE A L'INSTANT PRECIS OU SON INDEX EST DEPASSE. Il n'y a rien a
+ * recalculer et aucune boucle a ecrire : il suffit de retenir POUR QUELLE MANOEUVRE le halo a ete
+ * allume. Tant que c'est la meme, il brule ; des qu'elle change, il s'eteint.
+ *
+ * ET `shapeIndex` EST LA BONNE CLE, PAS LA POSITION DANS LA LISTE. Un recalcul d'itineraire
+ * renumerote les manoeuvres : la premiere du nouveau trace porterait l'indice zero comme celle de
+ * l'ancien, et un halo allume avant le detour resterait allume apres. L'index de forme, lui,
+ * change avec le trace.
+ */
+export type EtatHalo = {
+  /** La manoeuvre pour laquelle le halo a ete allume, par son index de forme. */
+  readonly cle: number | null;
+  readonly actif: boolean;
+};
+
+/** Halo eteint, aucune manoeuvre armee. L'etat de depart, et celui de l'arrivee. */
+export const HALO_ETEINT: EtatHalo = { cle: null, actif: false };
+
+/**
+ * L'etat suivant du halo. Fonction PURE : meme entrees, meme sortie, aucun effet.
+ *
+ * ELLE EST IDEMPOTENTE, et ce n'est pas un detail de style : le verrou est applique pendant le
+ * rendu, et React rend deux fois en mode strict. L'appliquer deux fois de suite avec les memes
+ * entrees doit donner le meme resultat - c'est le cas, parce que `actif || seuilAtteint` ne
+ * peut pas redescendre.
+ *
+ * @param cle         l'index de forme de la manoeuvre affichee, ou null (arrivee, pas de trace)
+ * @param seuilAtteint `distance <= seuil` : SA condition d'allumage, inchangee
+ */
+export function prochainEtatHalo(
+  precedent: EtatHalo,
+  cle: number | null,
+  seuilAtteint: boolean,
+): EtatHalo {
+  /* PLUS DE MANOEUVRE : plus de halo. L'arrivee et la perte du trace passent par ici, et le
+   * verrou est remis a zero plutot que garde - sans quoi le halo d'un trajet se rallumerait
+   * au premier rendu du suivant. */
+  if (cle == null) return HALO_ETEINT;
+
+  /* LA MANOEUVRE A CHANGE : la precedente est derriere nous, son halo s'eteint. La nouvelle
+   * n'herite de rien - elle s'allume seulement si elle est DEJA dans sa propre zone, ce qui
+   * arrive quand deux virages se suivent de pres. */
+  if (precedent.cle !== cle) return { cle, actif: seuilAtteint };
+
+  /* LA MEME MANOEUVRE : le verrou. Une fois vrai, `actif` ne redescend plus - c'est toute la
+   * correction de sa page 2. */
+  return { cle, actif: precedent.actif || seuilAtteint };
+}

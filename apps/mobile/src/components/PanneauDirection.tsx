@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FlecheManoeuvre } from './FlecheManoeuvre';
 import { HaloFleche } from './HaloFleche';
 import { PetiteFlecheActive } from './PetiteFlecheActive';
+import { useHaloVerrou } from './useHaloVerrou';
 import { seuilClignotementM } from '../navigation/grandAxe';
 import { BLANC_FLECHE, OR_FLECHE } from '../navigation/haloFleche';
 import { TAILLE_MINIATURE } from '../navigation/petitesFleches';
@@ -183,6 +184,43 @@ export function PanneauDirection({
    * n'en declare plus aucun de ce cote : il n'y a plus de hook a declarer avant le retour de
    * l'arrivee, donc plus de compte a tenir. */
 
+  /* LE SEUIL SE CALCULE, IL N'EST PLUS ECRIT : 50 m en agglomeration, 500 m ailleurs. La
+   * condition de GRAND AXE est inchangee - en ville hors nationale, la fleche ne clignote
+   * toujours pas du tout.
+   *
+   * LE MEME APPEL, MOT POUR MOT, QUE DANS LA RANGEE DE VOIES - exigence du document :
+   * << Grande fleche + Petite fleche = meme fonction. >> Le verificateur compare les deux
+   * lignes caractere par caractere, pour qu'elles ne puissent plus diverger.
+   *
+   * `surAutoroute` n'est PAS passe ici, alors que la fonction l'accepte : le drapeau de
+   * Valhalla porte sur la manoeuvre a venir, pas sur le troncon sous les roues, et c'est le
+   * second qui dit a quelle distance prevenir. La classe de route lue sur la carte dit la
+   * meme chose et la dit mieux. La rangee de voies, elle, ne le passe pas non plus.
+   *
+   * IL REMONTE AVANT LE RETOUR DE L'ARRIVEE, et c'est le verrou qui l'y oblige : `useHaloVerrou`
+   * est un CROCHET, et la regle ecrite le 20 novembre vaut pour lui comme pour les autres -
+   * tout crochet se declare avant ce retour, sans quoi React en compte un nombre different
+   * d'un rendu au suivant et demonte l'arbre. Le calcul lui-meme n'a pas change d'un caractere. */
+  const seuilM = seuilClignotementM({ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute });
+
+  /* ================================================================================
+   * LE HALO S'ETEINT AU VIRAGE, PLUS AU SEUIL - DOCUMENT << FLECHES v2 >>, PAGE 2
+   * ================================================================================
+   *
+   *   << Le halo DEMARRE quand distance <= seuil (50m ou 500m) - inchange. Le halo S'ARRETE
+   *   quand le point GPS du virage est DERRIERE nous (begin_shape_index depasse). >>
+   *
+   * L'ALLUMAGE N'A PAS BOUGE : c'est toujours `distanceM <= seuilM`, passe tel quel au verrou.
+   * Seule l'EXTINCTION change, et elle ne regarde plus la distance : `maneuver.shapeIndex` est
+   * exactement son `begin_shape_index`, et la manoeuvre affichee change a l'instant ou cet index
+   * est depasse (useNavigationSession compare deja `located.segmentIndex >= next.shapeIndex`).
+   * Le raisonnement complet est dans navigation/haloFleche.ts, avec le defaut qu'il repare : un
+   * seuil qui tombe de 500 a 50 en entrant dans un village eteignait le halo EN PLEINE APPROCHE.
+   *
+   * `arrived` COUPE LE VERROU, et pas seulement l'affichage : a l'arrivee la manoeuvre peut
+   * encore exister, et un halo arme survivrait jusqu'au trajet suivant. */
+  const clignoter = useHaloVerrou(arrived ? null : (maneuver?.shapeIndex ?? null), distanceM != null && distanceM <= seuilM);
+
   /* L'ARRIVEE : le retour anticipe, pose APRES les hooks, jamais avant. */
   if (arrived || !maneuver) {
     return (
@@ -216,8 +254,6 @@ export function PanneauDirection({
    * Valhalla porte sur la manoeuvre a venir, pas sur le troncon sous les roues, et c'est le
    * second qui dit a quelle distance prevenir. La classe de route lue sur la carte dit la
    * meme chose et la dit mieux. La rangee de voies, elle, ne le passe pas non plus. */
-  const seuilM = seuilClignotementM({ limiteKmh, limiteTagueeKmh, agglomeration, aggloVitesse, classeRoute });
-  const clignoter = distanceM != null && distanceM <= seuilM;
 
   return (
     <View style={styles.bloc} pointerEvents="none">
