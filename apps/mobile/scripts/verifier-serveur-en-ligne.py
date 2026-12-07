@@ -180,6 +180,60 @@ else:
              'amelioration 5 : le seuil de trois avis se calcule dessus')
 
 print('')
+print('PHOTO A L ARRIVEE - LES DEUX CHAMPS DE LA PAGE 3 SONT-ILS SUR LA MACHINE ?')
+# CE BLOC EXISTE PARCE QUE CE SCRIPT EST RESTE VERT SUR UN DEPLOIEMENT INCOMPLET, LE 7 DECEMBRE.
+#
+# La page 3 du document << Fleches v2 >> ajoute deux champs aux photos d'un lieu : `createdAt`,
+# qui sert a choisir la plus recente et a ecrire << il y a 2 jours >>, et `communaute`, qui dit
+# si la photo vient d'un utilisateur WIN. Les deux etaient dans le depot, tous les autres
+# controles etaient verts, ce script annoncait << le serveur en ligne est a jour >> — et le
+# serveur renvoyait toujours ses cinq anciens champs. C'est la meme mecanique que les deux
+# fichiers jamais deployes du 20 novembre, et c'est exactement ce que ce script doit voir.
+#
+# IL FAUT OUVRIR LA FICHE COMPLETE, ET NON LIRE LA RECHERCHE. `/places/search` ne porte pas les
+# photos ; seul `/places/{id}` les renvoie. Le premier bloc cherche donc un lieu QUI A des
+# photos, et c'est la condition du test : un serveur dont la base n'a aucune photo ne prouve
+# rien, et le dire est plus utile qu'un vert.
+BOITES_PHOTOS = ('bbox=2.8,36.5,3.3,37.0', 'bbox=3.9,36.5,4.4,36.9')
+photos_vues = None
+lieu_vu = None
+for _boite in BOITES_PHOTOS:
+    _, _lot = demander('/places/in-bounds?' + _boite)
+    for _ligne in (_lot or {}).get('items', []):
+        if not _ligne.get('id'):
+            continue
+        _, _fiche = demander('/places/%s' % _ligne['id'])
+        _photos = (_fiche or {}).get('photos') or []
+        if _photos:
+            photos_vues = _photos
+            lieu_vu = (_fiche or {}).get('name')
+            break
+    if photos_vues:
+        break
+
+if not photos_vues:
+    print('  --    aucun lieu avec photo dans la base : les deux champs ne peuvent pas etre vus')
+else:
+    champs = set(photos_vues[0].keys())
+    verifier(
+        'le champ createdAt est renvoye avec les photos',
+        'createdAt' in champs,
+        'sans lui, le panneau d arrivee ne peut ni choisir la plus recente ni dater la photo',
+    )
+    verifier(
+        'le champ communaute est renvoye avec les photos',
+        'communaute' in champs,
+        '<< Source : photos communaute WIN uniquement >> ne peut pas etre applique sans lui',
+    )
+    verifier(
+        'et les cinq anciens champs sont toujours la',
+        {'id', 'url', 'thumbUrl', 'credit', 'position'} <= champs,
+        'la page 3 AJOUTE deux champs : elle ne remplace rien',
+    )
+    print('        %s : %d photo(s), champs = %s'
+          % (lieu_vu, len(photos_vues), ' '.join(sorted(champs))))
+
+print('')
 print("LES SYMBOLES DE LA CARTE - LE CODE HTTP D'ABORD, LE CORPS ENSUITE")
 # LA LECON DU 25 NOVEMBRE, ET ELLE EST A MOI. GET /reports/nearby repondait 500 (code Postgres
 # 42883 : un parametre non transtype multiplie par un interval, voir routes/reports.ts). Le
