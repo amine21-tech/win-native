@@ -16,3 +16,7 @@ apps/mobile/.git-lot0-sauvegarde/
 
 # Documents commerciaux : le depot est PUBLIC, les prix ne doivent pas y figurer.
 docs/devis/
+
+# Caches de bytecode Python, produits par les scripts de verification et de conversion.
+__pycache__/
+*.pyc

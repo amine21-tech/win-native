@@ -1,5 +1,3 @@
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-
 /**
  * LA VOIX TAMAZIGHT — des enregistrements, pas de la synthese.
  *
@@ -143,52 +141,23 @@ export type { CleVoix } from './voixKabRegles';
 export { clipDistance, clipManoeuvre } from './voixKabRegles';
 
 import type { CleVoix } from './voixKabRegles';
+import { jouerSources } from './lecteurClips';
 
 /* ------------------------------------------------------------------ */
 /* La lecture                                                          */
 /* ------------------------------------------------------------------ */
 
 /**
- * Lecteur unique, cree a la premiere annonce et jamais detruit.
+ * LE LECTEUR EST PARTI DANS lecteurClips.ts — il sert maintenant DEUX langues.
  *
- * SEPARE DE CELUI DU CORAN, volontairement. Les deux peuvent jouer dans la meme session — on
- * ecoute une sourate en conduisant — et partager un lecteur ferait que chaque consigne de
- * conduite couperait la recitation sans la reprendre.
+ * Le derija a recu ses quatre-vingts enregistrements le 7 decembre. Garder le lecteur ici
+ * aurait donne deux instances d'`AudioPlayer`, chacune avec sa file : deux consignes de
+ * conduite superposees, dont on ne comprend aucune. Ce fichier ne garde que ce que Metro seul
+ * sait faire — les `require` — et la traduction des cles en sources.
  */
-let lecteur: AudioPlayer | null = null;
-/** Clips restant a jouer dans l'annonce en cours. */
-let file: number[] = [];
+export { arreterClips } from './lecteurClips';
 
-function obtenirLecteur(): AudioPlayer {
-  if (lecteur) return lecteur;
-  lecteur = createAudioPlayer();
-  lecteur.addListener('playbackStatusUpdate', (status) => {
-    if (!status.didJustFinish) return;
-    const suivant = file.shift();
-    if (suivant === undefined) return;
-    lecteur!.replace(suivant);
-    lecteur!.play();
-  });
-  return lecteur;
-}
-
-/**
- * Joue une suite de clips, en coupant ce qui parlait.
- *
- * ON COUPE, ET C'EST VOULU. Deux consignes qui se chevauchent ne s'entendent ni l'une ni
- * l'autre ; la plus recente est toujours la bonne, puisque le vehicule a avance.
- */
+/** Joue une suite de clips TAMAZIGHT, en coupant ce qui parlait. */
 export function jouerClips(cles: readonly CleVoix[]): void {
-  if (cles.length === 0) return;
-  const sources = cles.map((c) => CLIPS[c] as number);
-  const l = obtenirLecteur();
-  file = sources.slice(1);
-  l.replace(sources[0]!);
-  l.play();
-}
-
-/** Arrete l'annonce en cours et vide la file. */
-export function arreterClips(): void {
-  file = [];
-  lecteur?.pause();
+  jouerSources(cles.map((c) => CLIPS[c] as number));
 }

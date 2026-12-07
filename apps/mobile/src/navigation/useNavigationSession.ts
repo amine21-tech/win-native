@@ -400,7 +400,12 @@ export function useNavigationSession(params: {
          * recalcul, en revanche, rien ne parlait — le conducteur voyait le trace changer sans
          * savoir si le calcul avait abouti. */
         if (!premier && voiceRef.current) {
-          speakGuidance(phraseItineraireRecalcule(spokenLangRef.current), spokenLangRef.current, ['itineraireRecalcule']);
+          speakGuidance(
+            phraseItineraireRecalcule(spokenLangRef.current),
+            spokenLangRef.current,
+            ['itineraireRecalcule'],
+            langueAppRef.current,
+          );
         }
       } catch {
         setError(true);
@@ -461,6 +466,10 @@ export function useNavigationSession(params: {
    * guidage vocal relancerait les effets qui en dependent — en pleine navigation. */
   const spokenLangRef = useRef(spokenLang);
   spokenLangRef.current = spokenLang;
+  /* ET LA LANGUE CHOISIE, SANS REPLI — les enregistrements derija n'ont pas besoin d'une voix
+   * installee pour etre joues, et c'est elle que speakGuidance interroge pour eux. */
+  const langueAppRef = useRef(lang);
+  langueAppRef.current = lang;
   /* Le reglage de voix est lu plus bas dans ce fichier : la ref est declaree ici, remplie
    * la-bas, et lue plus tard encore — au retour d'un appel reseau, donc apres le rendu. */
   const voiceRef = useRef(false);
@@ -723,6 +732,7 @@ export function useNavigationSession(params: {
       sortie ? phraseSortieRatee(spokenLang) : phraseVirageManque(spokenLang),
       spokenLang,
       sortie ? ['sortieManquee', 'recalculEnCours'] : ['recalculEnCours'],
+      lang,
     );
   };
 
@@ -736,8 +746,12 @@ export function useNavigationSession(params: {
       departureSaidRef.current = true;
       const first = route.maneuvers[0];
       if (first && voiceGuidanceEnabled) {
-        speakGuidance(localizedInstruction(first, spokenLang), spokenLang,
-          ((c) => (c ? [c] : undefined))(clipManoeuvre(first.type, first.sortieRondPoint)));
+        speakGuidance(
+          localizedInstruction(first, spokenLang),
+          spokenLang,
+          ((c) => (c ? [c] : undefined))(clipManoeuvre(first.type, first.sortieRondPoint)),
+          lang,
+        );
         return;
       }
     }
@@ -776,8 +790,8 @@ export function useNavigationSession(params: {
     }
 
     if (!phrase || !voiceGuidanceEnabled) return;
-    speakGuidance(phrase, spokenLang, clips);
-  }, [active, route, nextManeuver, distanceToNextManeuverM, maneuverIndex, spokenLang, voiceGuidanceEnabled]);
+    speakGuidance(phrase, spokenLang, clips, lang);
+  }, [active, route, nextManeuver, distanceToNextManeuverM, maneuverIndex, spokenLang, lang, voiceGuidanceEnabled]);
 
   /**
    * Distance et duree restantes, calculees a partir de la progression reelle sur le trace.

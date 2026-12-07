@@ -1,5 +1,6 @@
 import * as Speech from 'expo-speech';
 import { arreterClips, jouerClips, type CleVoix } from './voixKab';
+import { clipsComplets, jouerClipsDz } from './voixDz';
 import type { Language } from '../shared';
 import { storage, StorageKeys } from '../store/storage';
 
@@ -199,8 +200,22 @@ async function resolveVoice(lang: Language): Promise<string | undefined> {
  * Le premier appel interroge le telephone puis garde le resultat : les annonces de
  * navigation s'enchainent a quelques secondes d'intervalle, et refaire ce tri a chaque
  * virage serait du gaspillage.
+ *
+ * @param lang   la langue dans laquelle `text` est REDIGE, et dans laquelle la synthese doit
+ *               parler : deja repliee sur le francais par resolveSpokenLanguage quand le
+ *               telephone n'a pas la voix.
+ * @param langueApp la langue CHOISIE par l'utilisateur, avant tout repli. Les deux ne se
+ *               confondent que pour la synthese ; un enregistrement, lui, ne depend d'aucune
+ *               voix installee — voir la branche derija plus bas, qui est la seule raison
+ *               d'avoir deux parametres. Par defaut la meme : aucun appelant d'hier ne change
+ *               de comportement.
  */
-export function speakGuidance(text: string, lang: Language, clips?: readonly CleVoix[]): void {
+export function speakGuidance(
+  text: string,
+  lang: Language,
+  clips?: readonly CleVoix[],
+  langueApp: Language = lang,
+): void {
   /* EN TAMAZIGHT, LES ENREGISTREMENTS OU RIEN — decision du client, 7 novembre.
    *
    * Android ne sait pas lire le kabyle : la demande retombe sans un mot sur la langue du
@@ -223,8 +238,40 @@ export function speakGuidance(text: string, lang: Language, clips?: readonly Cle
     if (clips && clips.length > 0) jouerClips(clips);
     return;
   }
+  /* EN DERIJA, LES ENREGISTREMENTS QUAND ILS SONT COMPLETS, SINON L'ARABE — et c'est
+   * exactement L'INVERSE du tamazight juste au-dessus. La raison n'est pas un changement
+   * d'avis : c'est qu'Android LIT l'arabe. Se taire couterait une alerte au conducteur,
+   * alors que la synthese arabe ne lui coute qu'une phrase moins familiere, qu'il comprend
+   * quand meme. Le kabyle n'avait pas ce filet — aucune voix kabyle n'existe sur un
+   * telephone.
+   *
+   * TOUT OU RIEN, PHRASE PAR PHRASE. << Dans 700 metres, tournez a droite >> est jouee par
+   * deux clips enchaines. Si l'un des deux manque, l'annonce ENTIERE passe a la synthese
+   * plutot que de coller une voix de robot a une voix humaine au milieu d'une phrase : la
+   * jointure s'entend, et ce qu'on entend d'abord c'est le defaut, pas la consigne.
+   *
+   * QUATRE-VINGTS PHRASES SUR QUATRE-VINGT-DOUZE sont enregistrees. Les douze autres — deux
+   * paliers de distance et dix signalements — sont listees dans
+   * docs/voix-derija-phrases-manquantes.pdf, et c'est par la synthese arabe qu'elles sont
+   * dites en attendant.
+   *
+   * ON EPROUVE `langueApp` ET NON `lang`, et c'est la toute la finesse. `lang` est deja
+   * repliee sur le francais quand le telephone n'a pas de voix arabe — or un enregistrement
+   * n'a besoin d'AUCUNE voix installee. Lire `lang` ici aurait fait taire les quatre-vingts
+   * clips precisement sur les telephones qui en ont le plus besoin. Les douze phrases
+   * manquantes, elles, suivent ce repli : leur texte francais est lu par une voix francaise,
+   * ce qui vaut mieux qu'un texte arabe confie a une voix qui ne sait pas le lire. */
+  if (langueApp === 'dz' && clips && clipsComplets(clips)) {
+    Speech.stop();
+    arreterClips();
+    jouerClipsDz(clips);
+    return;
+  }
   if (!text) return;
   const language = ttsLanguage(lang);
+  /* Un clip derija peut etre en train de parler : la synthese ne l'arrete pas toute seule,
+   * et les deux se superposeraient. */
+  arreterClips();
   void resolveVoice(lang).then((voice) => {
     Speech.stop();
     Speech.speak(text, {

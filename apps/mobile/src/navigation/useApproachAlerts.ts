@@ -96,6 +96,9 @@ export function useApproachAlerts(params: {
   // Alerte parlee dans la langue que le telephone sait prononcer (voir useSpokenLanguage).
   const spokenLang = useSpokenLanguage(lang);
   const t = i18n.getFixedT(spokenLang);
+  /* La langue choisie, sans repli : les clips derija se jouent sans voix installee. */
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const voiceGuidanceEnabled = useSession((s) => s.voiceGuidanceEnabled);
 
   /**
@@ -202,7 +205,12 @@ export function useApproachAlerts(params: {
           const cleDistance = clipDistance(decision.palierM!);
           const clips: CleVoix[] | undefined =
             cleType && cleDistance ? ['attention', cleDistance, cleType] : undefined;
-          speakGuidance(phraseAnnonce(tRef.current, report, decision.palierM!), spokenLang, clips);
+          speakGuidance(
+            phraseAnnonce(tRef.current, report, decision.palierM!),
+            spokenLang,
+            clips,
+            langRef.current,
+          );
         }
 
         /* La carte « Toujours la ? » se rouvre au second palier. Le signalement est le MEME

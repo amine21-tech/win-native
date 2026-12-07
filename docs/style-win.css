@@ -1,0 +1,136 @@
+/*
+ * ================================================================================
+ * LA FEUILLE DE STYLE DES DOCUMENTS WIN
+ * ================================================================================
+ *
+ * ELLE EST ICI PARCE QUE docs/devis/ N'EST PAS DANS LE DEPOT. Ce dossier est exclu par
+ * .gitignore pour une raison qui ne se discute pas : le depot est PUBLIC et les prix ne doivent
+ * pas y figurer. Or c'est la que vivait cette feuille de style, dans le document d'evaluation du
+ * 19 octobre — si bien qu'un script qui la lisait la-bas marchait sur cette machine et nulle
+ * part ailleurs. Elle est donc COPIEE ici, ou elle ne coute rien a personne : une feuille de
+ * style ne porte aucun montant.
+ *
+ * POURQUOI UNE SEULE POUR TOUS LES DOCUMENTS. Deux documents du meme fournisseur qui ne se
+ * ressemblent pas donnent l'impression de deux fournisseurs. Le devis, l'avenant et les
+ * documents envoyes au locuteur de la voix partagent donc la meme mise en page, les memes deux
+ * couleurs, la meme typographie.
+ */
+
+@page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+
+  :root {
+    --green: #0D6E4F;
+    --green-dark: #063B2A;
+    --gold: #B8903F;
+    --ink: #1B2420;
+    --grey: #5E6B64;
+    --rule: #DFE4E1;
+    --soft: #F5F8F6;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Calibri", Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+
+  /* ---------------------------------------------------------- header */
+  .banner {
+    border-bottom: 3px solid var(--green);
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+  .brand { font-size: 25pt; font-weight: 800; letter-spacing: 1.5px; color: var(--green); }
+  .brand span { font-size: 12pt; color: var(--gold); vertical-align: super; letter-spacing: 0.5px; }
+  .subject { font-size: 13pt; font-weight: 700; margin-top: 2px; }
+  .meta { font-size: 9pt; color: var(--grey); margin-top: 6px; }
+
+  h2 {
+    font-size: 12pt;
+    color: var(--green-dark);
+    margin: 20px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  h2 .num {
+    display: inline-block;
+    width: 20px; height: 20px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #fff;
+    font-size: 9.5pt;
+    text-align: center;
+    line-height: 20px;
+    font-weight: 700;
+  }
+
+  p { margin: 7px 0; }
+  .lead { color: var(--grey); }
+
+  /* ---------------------------------------------------------- tables */
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 10pt; }
+  th {
+    background: var(--green);
+    color: #fff;
+    text-align: left;
+    padding: 6px 9px;
+    font-weight: 600;
+    font-size: 9.5pt;
+  }
+  td { padding: 5px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  tr:nth-child(even) td { background: var(--soft); }
+  .r { text-align: right; white-space: nowrap; }
+  .total td {
+    background: var(--green-dark) !important;
+    color: #fff;
+    font-weight: 700;
+    border-bottom: none;
+  }
+  .group td {
+    background: #EAF1EE !important;
+    color: var(--green-dark);
+    font-weight: 700;
+  }
+  .pick td { background: #FFF7E6 !important; font-weight: 700; }
+
+  /* ---------------------------------------------------------- boxes */
+  .callout {
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--gold);
+    background: var(--soft);
+    padding: 9px 13px;
+    margin: 12px 0;
+    font-size: 10pt;
+  }
+  .callout .t { font-weight: 700; color: var(--green-dark); display: block; margin-bottom: 3px; }
+
+  .headline {
+    text-align: center;
+    border: 2px solid var(--green);
+    border-radius: 6px;
+    padding: 12px;
+    margin: 14px 0;
+  }
+  .headline .big { font-size: 23pt; font-weight: 800; color: var(--green); letter-spacing: 0.5px; }
+  .headline .sub { font-size: 9.5pt; color: var(--grey); margin-top: 3px; }
+
+  ul { margin: 6px 0; padding-left: 18px; }
+  li { margin: 3px 0; }
+
+  .note { font-size: 8.5pt; color: var(--grey); font-style: italic; }
+
+  .foot {
+    margin-top: 22px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule);
+    font-size: 8pt;
+    color: var(--grey);
+  }
+
+  .break { page-break-before: always; }
+  h2, table { page-break-inside: avoid; }

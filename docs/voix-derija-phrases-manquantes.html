@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>WIN — Voix derija, phrases manquantes</title>
+<style>/*
+ * ================================================================================
+ * LA FEUILLE DE STYLE DES DOCUMENTS WIN
+ * ================================================================================
+ *
+ * ELLE EST ICI PARCE QUE docs/devis/ N'EST PAS DANS LE DEPOT. Ce dossier est exclu par
+ * .gitignore pour une raison qui ne se discute pas : le depot est PUBLIC et les prix ne doivent
+ * pas y figurer. Or c'est la que vivait cette feuille de style, dans le document d'evaluation du
+ * 19 octobre — si bien qu'un script qui la lisait la-bas marchait sur cette machine et nulle
+ * part ailleurs. Elle est donc COPIEE ici, ou elle ne coute rien a personne : une feuille de
+ * style ne porte aucun montant.
+ *
+ * POURQUOI UNE SEULE POUR TOUS LES DOCUMENTS. Deux documents du meme fournisseur qui ne se
+ * ressemblent pas donnent l'impression de deux fournisseurs. Le devis, l'avenant et les
+ * documents envoyes au locuteur de la voix partagent donc la meme mise en page, les memes deux
+ * couleurs, la meme typographie.
+ */
+
+@page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+
+  :root {
+    --green: #0D6E4F;
+    --green-dark: #063B2A;
+    --gold: #B8903F;
+    --ink: #1B2420;
+    --grey: #5E6B64;
+    --rule: #DFE4E1;
+    --soft: #F5F8F6;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Calibri", Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+
+  /* ---------------------------------------------------------- header */
+  .banner {
+    border-bottom: 3px solid var(--green);
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+  .brand { font-size: 25pt; font-weight: 800; letter-spacing: 1.5px; color: var(--green); }
+  .brand span { font-size: 12pt; color: var(--gold); vertical-align: super; letter-spacing: 0.5px; }
+  .subject { font-size: 13pt; font-weight: 700; margin-top: 2px; }
+  .meta { font-size: 9pt; color: var(--grey); margin-top: 6px; }
+
+  h2 {
+    font-size: 12pt;
+    color: var(--green-dark);
+    margin: 20px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  h2 .num {
+    display: inline-block;
+    width: 20px; height: 20px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #fff;
+    font-size: 9.5pt;
+    text-align: center;
+    line-height: 20px;
+    font-weight: 700;
+  }
+
+  p { margin: 7px 0; }
+  .lead { color: var(--grey); }
+
+  /* ---------------------------------------------------------- tables */
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 10pt; }
+  th {
+    background: var(--green);
+    color: #fff;
+    text-align: left;
+    padding: 6px 9px;
+    font-weight: 600;
+    font-size: 9.5pt;
+  }
+  td { padding: 5px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  tr:nth-child(even) td { background: var(--soft); }
+  .r { text-align: right; white-space: nowrap; }
+  .total td {
+    background: var(--green-dark) !important;
+    color: #fff;
+    font-weight: 700;
+    border-bottom: none;
+  }
+  .group td {
+    background: #EAF1EE !important;
+    color: var(--green-dark);
+    font-weight: 700;
+  }
+  .pick td { background: #FFF7E6 !important; font-weight: 700; }
+
+  /* ---------------------------------------------------------- boxes */
+  .callout {
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--gold);
+    background: var(--soft);
+    padding: 9px 13px;
+    margin: 12px 0;
+    font-size: 10pt;
+  }
+  .callout .t { font-weight: 700; color: var(--green-dark); display: block; margin-bottom: 3px; }
+
+  .headline {
+    text-align: center;
+    border: 2px solid var(--green);
+    border-radius: 6px;
+    padding: 12px;
+    margin: 14px 0;
+  }
+  .headline .big { font-size: 23pt; font-weight: 800; color: var(--green); letter-spacing: 0.5px; }
+  .headline .sub { font-size: 9.5pt; color: var(--grey); margin-top: 3px; }
+
+  ul { margin: 6px 0; padding-left: 18px; }
+  li { margin: 3px 0; }
+
+  .note { font-size: 8.5pt; color: var(--grey); font-style: italic; }
+
+  .foot {
+    margin-top: 22px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule);
+    font-size: 8pt;
+    color: var(--grey);
+  }
+
+  .break { page-break-before: always; }
+  h2, table { page-break-inside: avoid; }
+</style>
+  <style>
+    .regles { margin: 8px 0 10px; padding-left: 18px; }
+    .regles li { margin-bottom: 7px; }
+    .note { color: #5E6B64; font-size: 9.5pt; }
+    .ar { font-family: "Segoe UI", Tahoma, "Arial Unicode MS", Arial, sans-serif;
+          font-size: 12pt; direction: rtl; text-align: right; }
+    code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt;
+           background: #F5F8F6; padding: 1px 3px; border-radius: 2px; }
+    tr { page-break-inside: avoid; }
+  </style>
+
+</head>
+<body>
+
+<div class="banner">
+  <div class="brand">WIN <span>وين</span></div>
+  <div class="subject">Voix derija &mdash; les douze phrases qui restent à enregistrer</div>
+  <div class="meta">80 phrases sur 92 sont enregistrées et déjà intégrées à l'application.
+  Ce document ne demande que les 12 dernières. &mdash; 7 décembre</div>
+</div>
+
+<p class="lead">Les quatre-vingts prises livrées le 7 décembre sont en place : le guidage parle
+derija à chaque virage, à chaque rond-point, à chaque sortie d'autoroute, et pour dix des douze
+paliers de distance. Les douze phrases ci-dessous sont les seules que l'application confie encore
+à la voix de synthèse du téléphone, qui lit l'arabe du journal télévisé plutôt que la langue
+parlée.</p>
+
+<h2><span class="num">1</span>Quatre règles, avant le tableau</h2>
+<ol class="regles"><li><strong>Le nom du fichier avant tout.</strong> C'est la colonne « Fichier » du tableau, à la lettre près, et rien d'autre : <code>d700m.wav</code>, pas <code>Track 81.wav</code> ni <code>700 metres.wav</code>. Les quatre-vingts prises du 7 décembre sont arrivées sans nom : il a fallu deviner l'ordre, et deux pistes restent incertaines. Un fichier mal nommé fait dire « tournez à gauche » à un virage à droite, et aucune vérification ne peut le voir.</li><li><strong>Aucun blanc au début ni à la fin.</strong> Les clips sont joués à la suite, sans montage. Un quart de seconde de silence avant « tournez à droite » devient un trou au milieu de la phrase, juste avant la consigne.</li><li><strong>Pas d'intonation descendante.</strong> Sept de ces douze phrases s'enchaînent avec une autre. Une voix qui tombe, comme en fin de phrase, s'entend comme un point : le conducteur croit l'annonce terminée et n'écoute plus la suite, qui est précisément la consigne.</li><li><strong>La même voix, la même distance, le même volume.</strong> Ces douze prises viennent se ranger au milieu de quatre-vingts autres, déjà intégrées. Une voix plus proche du micro ou plus forte s'entend comme un défaut de l'application, pas comme une autre prise.</li></ol>
+<p class="note">Le format n'a pas d'importance : WAV ou MP3, la fréquence et le nombre de canaux
+de votre matériel. La conversion est faite ici, comme pour les quatre-vingts précédentes. Une
+seule contrainte de durée : entre une demi-seconde et quatre secondes par phrase.</p>
+
+<h2><span class="num">2</span>Les douze phrases</h2>
+<p>La colonne « Ce que l'application dit aujourd'hui » n'est pas une traduction à vérifier :
+c'est le texte que le conducteur entend <em>déjà</em>, lu par la synthèse. L'enregistrement
+vient le remplacer, et il doit dire la même chose.</p>
+<table>
+  <thead><tr>
+    <th style="width:21%">Fichier</th>
+    <th style="width:21%">Sens</th>
+    <th style="width:22%">Ce que l'application dit aujourd'hui</th>
+    <th>Quand le conducteur l'entend</th>
+  </tr></thead>
+  <tbody><tr><td><code>d700m.wav</code></td><td><strong>Dans 700 mètres</strong></td><td class="ar" dir="rtl" lang="ar">بعد 700 متر</td><td class="note">S'enchaîne avec la manœuvre : « dans 700 mètres, tournez à droite ». Le ton doit rester SUSPENDU, la phrase n'est pas finie.</td></tr><tr><td><code>d800m.wav</code></td><td><strong>Dans 800 mètres</strong></td><td class="ar" dir="rtl" lang="ar">بعد 800 متر</td><td class="note">Même enchaînement. C'est le palier le plus lointain annoncé sur autoroute.</td></tr><tr><td><code>dosDane.wav</code></td><td><strong>Dos d'âne</strong></td><td class="ar" dir="rtl" lang="ar">كاسور</td><td class="note">Arrive après « attention » et la distance : « attention, dans 300 mètres, dos d'âne ». Trois clips à la suite.</td></tr><tr><td><code>trou.wav</code></td><td><strong>Trou sur la route</strong></td><td class="ar" dir="rtl" lang="ar">حفرة</td><td class="note">Même enchaînement en trois temps que le dos d'âne.</td></tr><tr><td><code>barrage.wav</code></td><td><strong>Barrage</strong></td><td class="ar" dir="rtl" lang="ar">حاجز</td><td class="note">Un seul enregistrement pour les trois : police, gendarmerie, armée. « Un barrage, ça reste un barrage. »</td></tr><tr><td><code>objet.wav</code></td><td><strong>Objet sur la route</strong></td><td class="ar" dir="rtl" lang="ar">حاجة في الطريق</td><td class="note">Obstacle dangereux sur la chaussée.</td></tr><tr><td><code>incendie.wav</code></td><td><strong>Incendie</strong></td><td class="ar" dir="rtl" lang="ar">حريقة</td><td class="note">Feu visible depuis la route.</td></tr><tr><td><code>inondation.wav</code></td><td><strong>Inondation</strong></td><td class="ar" dir="rtl" lang="ar">الما غطّى الطريق</td><td class="note">Route submergée.</td></tr><tr><td><code>routeBloquee.wav</code></td><td><strong>Route barrée</strong></td><td class="ar" dir="rtl" lang="ar">الطريق مسدود</td><td class="note">Route coupée, signalée par un autre conducteur.</td></tr><tr><td><code>routeBloqueeRecalcul.wav</code></td><td><strong>Route barrée, nouvel itinéraire en cours</strong></td><td class="ar" dir="rtl" lang="ar">الطريق مسدود، راني نحسب طريق جديد</td><td class="note">PROPOSITION À REFORMULER : cette phrase n'existe pas encore dans l'application. Deux phrases existantes ont été mises bout à bout.</td></tr><tr><td><code>sortieManquee.wav</code></td><td><strong>Sortie manquée</strong></td><td class="ar" dir="rtl" lang="ar">فاتك المخرج</td><td class="note">Suivi du clip « recalcul en cours », déjà enregistré. Ton suspendu, là aussi.</td></tr><tr><td><code>aucunItineraire.wav</code></td><td><strong>Aucun itinéraire</strong></td><td class="ar" dir="rtl" lang="ar">ما كانش طريق</td><td class="note">Aucune route n'a pu être calculée. Le ton est une CONSTATATION, pas une consigne.</td></tr></tbody>
+</table>
+
+<h2><span class="num">3</span>Ce qui se passe en attendant</h2>
+<p>Rien n'est muet. Une phrase sans enregistrement est dite par la synthèse arabe du téléphone
+&mdash; moins familière, mais comprise. C'est une différence voulue avec le tamazight, où une
+phrase non enregistrée n'est plus annoncée du tout : aucun téléphone ne sait lire le kabyle,
+alors que tous lisent l'arabe.</p>
+<p>En revanche, <strong>une phrase n'est jamais à moitié enregistrée</strong>. « Dans 700 mètres,
+tournez à droite » est faite de deux morceaux ; <code>d700m</code> manquant, c'est l'annonce
+<em>entière</em> qui passe à la synthèse, y compris « tournez à droite » qui est pourtant
+enregistré. Coller une voix de robot à une voix humaine au milieu d'une phrase s'entend plus que
+la consigne elle-même. C'est aussi pourquoi <code>d700m</code> et <code>d800m</code> sont les
+deux lignes les plus utiles du tableau : elles débloquent, à elles seules, toutes les annonces
+lointaines sur autoroute.</p>
+
+</body>
+</html>
