@@ -21,22 +21,27 @@ import type { CleVoix } from './voixKabRegles';
  * QUATRE-VINGTS SUR QUATRE-VINGT-DOUZE. Douze phrases n'ont pas ete enregistrees : deux
  * paliers de distance et dix signalements. Voir docs/voix-derija-phrases-manquantes.pdf.
  *
- * EN TAMAZIGHT, UNE PHRASE SANS ENREGISTREMENT N'EST PLUS DITE DU TOUT — decision du client du
- * 7 novembre, prise apres essai au volant : une phrase francaise au milieu d'un guidage kabyle
- * casse plus qu'elle n'aide. EN DERIJA, C'EST L'INVERSE, et pour une raison que le tamazight
- * n'avait pas : la synthese de secours parle ARABE, que le conducteur comprend. Se taire lui
- * couterait une alerte ; parler arabe lui coute seulement une phrase moins familiere.
+ * ET ELLES NE SONT PAS DITES — meme regle qu'en tamazight, et il faut savoir qu'elle a tenu un
+ * jour dans l'autre sens. Le 7 decembre, une phrase manquante passait a la synthese arabe : le
+ * raisonnement etait qu'Android sait lire l'arabe, donc que le conducteur comprendrait, et
+ * qu'une alerte muette coute plus cher qu'une alerte en arabe litteraire. Le client l'a essaye
+ * au volant le 8 et tranche l'inverse, pour une raison qui ne se calcule pas depuis un bureau :
+ * << le melange des deux voix nuit a l'originalite de WIN DZ >>. Une voix humaine qui devient
+ * robot au milieu d'un trajet s'entend comme un defaut, pas comme une langue de secours.
+ *
+ * SEPT SIGNALEMENTS SUR ONZE SE TAISENT DONC : barrage, dos d'ane, trou, objet, incendie,
+ * inondation, route barree. Ils restent AFFICHES, avec leur pictogramme et leur distance.
  *
  * LA REGLE ELLE-MEME EST DANS voixDzRegles.ts, qui n'importe rien : c'est la que vivent la
  * liste des quatre-vingts cles, celle des douze manquantes, et `clipsComplets` qui tranche.
  * Ce fichier-ci n'a plus qu'un role, celui que personne d'autre ne peut tenir : nommer les
  * quatre-vingts fichiers a Metro, un par un.
  *
- * MAIS ON NE MELANGE PAS LES DEUX DANS UNE MEME PHRASE. << Dans 700 metres, tournez a
- * droite >> est dit par deux clips enchaines ; si le premier manque, l'annonce entiere passe a
- * la synthese plutot que de coller une voix de robot a une voix humaine. Une jointure pareille
- * s'entend, et ce qu'on entend d'abord c'est le defaut, pas la consigne. C'est `clipsComplets`
- * de voixDzRegles.ts qui tranche, et voice.ts qui applique.
+ * ET ON NE DIT PAS LA MOITIE D'UNE PHRASE. << Dans 700 metres, tournez a droite >> est faite
+ * de deux clips enchaines ; `d700m` manquant, l'annonce ENTIERE se tait, y compris << tournez a
+ * droite >> qui est pourtant enregistre. Une demi-phrase est pire qu'un silence : elle laisse
+ * le conducteur attendre une consigne qui ne viendra pas. C'est `clipsComplets` de
+ * voixDzRegles.ts qui tranche, et voice.ts qui applique.
  *
  * ================================================================================
  * L'ORDRE DES PISTES EST UNE HYPOTHESE, ET ELLE EST ECRITE AILLEURS

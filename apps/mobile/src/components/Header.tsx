@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { changeLanguage } from '../i18n';
 import type { Language } from '../shared';
+import { jouerClipsDz } from '../speech/voixDz';
 import { jouerClips } from '../speech/voixKab';
 import { fonts, radius, spacing, type Palette } from '../theme';
 import { formatClock24, useClock } from '../utils/clock';
@@ -86,16 +87,24 @@ export function Header({ colors, top }: Props) {
   const pickLanguage = (lang: Language) => {
     if (lang === i18n.language) return;
     changeLanguage(lang);
-    /* L'AUDIO DE BIENVENUE AU CHOIX DU TAMAZIGHT — demande du 18 novembre.
+    /* L'AUDIO DE BIENVENUE AU CHOIX DE LA LANGUE — demande du 18 novembre pour le tamazight,
+     * etendue au darija le 8 decembre (section A4 : << Brancher le message de bienvenue Darja
+     * sur le bouton, comme Kabyle >>).
      *
-     * POURQUOI SEULEMENT CELUI-LA. Le client demande aussi un audio darija, mais il n'a pas
-     * ete enregistre : les deux envois du locuteur ne contiennent que du kabyle. Jouer autre
-     * chose — une synthese, un clip voisin — irait contre la regle qui tient depuis le
-     * 9 novembre : en tamazight, les enregistrements ou rien.
+     * CE PARAGRAPHE DISAIT LE CONTRAIRE JUSQU'AU 7 DECEMBRE, et il faut savoir pourquoi : le
+     * clip darija n'EXISTAIT pas. Les deux premiers envois du locuteur ne contenaient que du
+     * kabyle, et plutot que de lui preter une synthese on avait choisi de ne rien jouer. Les
+     * quatre-vingts prises derija sont arrivees le 7 decembre, `bienvenue` comprise : la
+     * demande du client devient tenable telle qu'il l'avait ecrite.
      *
-     * ET C'EST LE PREMIER MOT QU'ON ENTEND dans sa langue : la liste des 92 clips contient
-     * `bienvenue` depuis le premier envoi, sans qu'aucun ecran ne l'ait jamais joue. */
+     * ET C'EST LE PREMIER MOT QU'ON ENTEND dans sa langue. Deux tables differentes, deux
+     * fonctions differentes : les clips ne se partagent pas entre les langues.
+     *
+     * LA REGLE N'A PAS BOUGE POUR AUTANT : si l'un des deux clips venait a manquer, on ne
+     * jouerait rien — ni synthese, ni clip voisin. jouerClips et jouerClipsDz s'en chargent
+     * seules, chacune sur sa propre table. */
     if (lang === 'kab') jouerClips(['bienvenue']);
+    if (lang === 'dz') jouerClipsDz(['bienvenue']);
 
     /**
      * ET LE MESSAGE DE BIENVENUE S'AFFICHE — point 4 du 24 novembre, pour les CINQ langues.
@@ -103,10 +112,10 @@ export function Header({ colors, top }: Props) {
      *   << Affiche un MESSAGE DE BIENVENUE dans la langue choisie. >>
      *
      * << Affiche >>, et non << dit >> : c'est un message a LIRE. La difference compte, parce
-     * qu'elle est la seule facon de tenir la demande pour le darija — aucun clip n'a ete
-     * enregistre dans cette langue, et la regle du 9 novembre interdit d'y substituer une
-     * synthese vocale. Le tamazight, lui, garde les deux : son clip juste au-dessus, et le
-     * meme bandeau que les autres.
+     * qu'elle vaut pour les CINQ langues, y compris celles qui n'ont pas de voix. Depuis le
+     * 8 decembre le darija a la sienne, comme le tamazight : tous deux gardent les deux, le
+     * clip juste au-dessus et le meme bandeau que les autres. L'arabe, le francais et
+     * l'anglais n'ont que le bandeau, et c'est tres bien ainsi.
      *
      * POURQUOI UN TOAST ET NON UN Alert. Un dialogue demande un appui pour disparaitre : on
      * ferait fermer une fenetre a quelqu'un qui vient juste d'appuyer sur un bouton. Le toast

@@ -45,12 +45,39 @@ export const PHOTOS_EVENEMENTS: Partial<Record<string, ImageSourcePropType>> = {
 };
 
 /**
- * Le rapport largeur / hauteur des trois photos.
+ * ================================================================================
+ * LA HAUTEUR DE LA PHOTO DANS LA CARTE — correction du client, 8 decembre, section B
+ * ================================================================================
  *
- * IL EST ECRIT PLUTOT QUE MESURE, parce que `Image.getSize` est asynchrone : la banniere
- * s'afficherait d'abord sans hauteur, puis sauterait. Les trois fichiers sont produits au meme
- * rapport, et le verificateur le recalcule a partir des fichiers eux-memes — si quelqu'un
- * remplace une image par une autre forme, c'est la que cela s'arretera.
+ *   << La photo historique prend tout l'ecran et cache le cadre d'information. CORRIGER :
+ *   photo encadree DANS la carte verte, pas en plein ecran. Hauteur fixe 180. >>
+ *
+ * CE QUI S'EST REELLEMENT PASSE, MESURE SUR SA CAPTURE. La banniere demandait
+ * `width: '100%'` et `aspectRatio: 1.5`, ce qui aurait du donner une photo large de la carte
+ * et haute du tiers. A l'ecran, elle descendait sous le bas de l'ecran. La carte est posee en
+ * `position: 'absolute'` avec un `left` et un `right` : sa largeur n'est pas ECRITE, elle est
+ * deduite. Une largeur en POURCENTAGE ne s'y accroche pas, et faute de largeur resolue le
+ * rapport n'avait rien a quoi s'appliquer — l'image est alors tombee sur sa hauteur
+ * intrinseque, les six cents points de pixels du fichier. Mesure sur la capture : la carte
+ * fait bien 72 % de l'ecran, comme prevu, mais la photo depasse les cinq cents points de haut
+ * au lieu de cent soixante-dix.
+ *
+ * UNE HAUTEUR ECRITE NE PEUT PAS SE DEDUIRE DE TRAVERS, et c'est tout l'interet du chiffre en
+ * dur ici : il ne depend ni de la largeur de la carte, ni de la place laissee par la colonne
+ * de boutons, ni du fichier. Cent quatre-vingts points, le chiffre du document.
+ */
+export const HAUTEUR_PHOTO = 180;
+
+/**
+ * Le rapport largeur / hauteur des trois fichiers.
+ *
+ * IL NE SERT PLUS A DESSINER — la hauteur est ecrite juste au-dessus — MAIS IL EST GARDE, et
+ * ce n'est pas un vestige : le verificateur le recalcule sur les octets des trois JPEG. La
+ * carte fait dans les deux cent cinquante points de large pour cent quatre-vingts de haut,
+ * soit un rapport de 1,4 ; les fichiers sont a 1,5, donc `cover` rogne environ sept pour cent
+ * de la largeur, a droite et a gauche, et aucun visage n'y passe. Une image remplacee par une
+ * forme eloignee — un portrait, un panoramique — rognerait au contraire l'essentiel, et c'est
+ * la que le controle s'arretera.
  */
 export const RAPPORT_PHOTO = 1.5;
 

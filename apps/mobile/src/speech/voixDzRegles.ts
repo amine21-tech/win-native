@@ -50,8 +50,11 @@ export const CLES_DERIJA = [
  * Les douze phrases QU'ON SAIT ne pas avoir, listees pour le locuteur dans
  * docs/voix-derija-phrases-manquantes.pdf.
  *
- * ELLES NE RENDENT PAS LE GUIDAGE MUET, contrairement au tamazight : la synthese arabe les dit,
- * parce qu'Android sait lire l'arabe. Voir la branche derija de voice.ts, qui l'explique.
+ * ELLES NE SONT PLUS DITES DU TOUT depuis le 8 decembre. La veille, la synthese arabe prenait
+ * le relais — Android sait lire l'arabe, et se taire semblait couter plus cher que parler une
+ * langue moins familiere. Le client a entendu le melange au volant et tranche l'inverse, comme
+ * il l'avait fait pour le tamazight le 7 novembre : une voix humaine qui devient robot en cours
+ * de route s'entend comme un defaut de l'application. Voir la branche derija de voice.ts.
  */
 export const CLES_DERIJA_MANQUANTES = [
   'aucunItineraire', 'barrage', 'd700m', 'd800m',

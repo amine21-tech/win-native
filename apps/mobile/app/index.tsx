@@ -51,6 +51,8 @@ import { ReportMenu } from '../src/components/ReportMenu';
 import { ReportVoteCard } from '../src/components/ReportVoteCard';
 import { SearchBar } from '../src/components/SearchBar';
 import { SearchResults } from '../src/components/SearchResults';
+import { OverlayCommemoratif } from '../src/alertes/OverlayCommemoratif';
+import { alerteAvecFenetre, alertesHorsFenetre } from '../src/alertes/overlayCommemoratifRegles';
 import { SeasonalBanner } from '../src/components/SeasonalBanner';
 import { useAlertesOfficielles } from '../src/alertes/useAlertesOfficielles';
 import { SosPanel } from '../src/components/SosPanel';
@@ -851,6 +853,34 @@ export default function MapScreen() {
    * banniere par-dessus un texte qu'on est en train de lire ne serait lue ni l'une ni
    * l'autre. Elles ne reviennent jamais en cours d'utilisation. */
   const alertesOfficielles = useAlertesOfficielles(consentAccepted);
+
+  /* ================================================================================
+   * LA FENETRE DES JOURNEES DE MEMOIRE - synthese du client du 8 decembre, section B
+   * ================================================================================
+   *
+   *   << Affichage 10 secondes a l'ouverture le jour J + bouton Continuer. >>
+   *
+   * UNE SEULE FOIS PAR LANCEMENT. `fenetreFermee` n'est jamais remise a false : une fois la
+   * fenetre refermee - par le bouton, par le voile, ou par les dix secondes - elle ne revient
+   * qu'au prochain demarrage de l'application, exactement comme le demande << a l'ouverture >>.
+   * Sans cet etat, l'ecran se redessinant a chaque point GPS, elle se rouvrirait en roulant.
+   *
+   * LA JOURNEE SORT DE LA BANNIERE PENDANT CE TEMPS-LA, et elle seule. Un 1er novembre ou un
+   * incendie serait declare, la carte de l'incendie continue de tourner sous la barre de
+   * recherche : montrer la meme journee a deux endroits a dix centimetres d'ecart serait pire
+   * que de ne la montrer qu'une fois. Les neuf fetes sans photo d'archive, elles, ne passent
+   * jamais par la fenetre et gardent la banniere d'hier, au pixel pres. */
+  const alerteFenetre = alerteAvecFenetre(alertesOfficielles);
+  const [fenetreFermee, setFenetreFermee] = useState(false);
+  /* `fermerFenetre` EST MEMORISEE, et ce n'est pas du confort. Le composant l'a en dependance
+   * de l'effet qui tient les dix secondes ; une fonction recreee a chaque rendu relancerait
+   * l'effet - donc le minuteur ET la barre d'or - a chaque point GPS, c'est-a-dire une fois
+   * par seconde. La fenetre ne se fermerait jamais. */
+  const fermerFenetre = useCallback(() => setFenetreFermee(true), []);
+  const alerteCommemorative = fenetreFermee ? null : alerteFenetre;
+  const alertesBanniere = alerteCommemorative
+    ? alertesHorsFenetre(alertesOfficielles)
+    : alertesOfficielles;
   const places = usePlaces();
   const search = usePlaceSearch(position, lang);
 
@@ -3006,8 +3036,17 @@ ${t(`report.badge_${report.kind}`)}`,
         // La position ne CACHE plus rien : elle sert uniquement a ajouter la ligne
         // « Vous etes dans une zone concernee ». Ce qui s'affiche vient du serveur.
         position={position}
-        alertes={alertesOfficielles}
+        alertes={alertesBanniere}
         lang={lang}
+      />
+
+      {/* Elle est posee APRES la banniere et non dedans : c'est un Modal, donc une fenetre
+          native au-dessus de tout l'ecran, et sa place dans l'arbre ne change rien a ce
+          qu'on voit. La mettre ici la met a cote de ce qu'elle remplace, pour qui relira. */}
+      <OverlayCommemoratif
+        alerte={alerteCommemorative}
+        lang={lang}
+        onFermer={fermerFenetre}
       />
 
       {/* Boussole : n'apparait QUE lorsque la carte est tournee, et la remet au nord. Cote

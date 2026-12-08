@@ -238,33 +238,39 @@ export function speakGuidance(
     if (clips && clips.length > 0) jouerClips(clips);
     return;
   }
-  /* EN DERIJA, LES ENREGISTREMENTS QUAND ILS SONT COMPLETS, SINON L'ARABE — et c'est
-   * exactement L'INVERSE du tamazight juste au-dessus. La raison n'est pas un changement
-   * d'avis : c'est qu'Android LIT l'arabe. Se taire couterait une alerte au conducteur,
-   * alors que la synthese arabe ne lui coute qu'une phrase moins familiere, qu'il comprend
-   * quand meme. Le kabyle n'avait pas ce filet — aucune voix kabyle n'existe sur un
-   * telephone.
+  /* EN DERIJA AUSSI, LES ENREGISTREMENTS OU RIEN — synthese du client du 8 decembre,
+   * section A : << Supprimer DEFINITIVEMENT la voix TTS (synthetique) pour la langue Darja.
+   * N'utiliser QUE la voix reelle enregistree. Si un fichier est absent : silence, jamais de
+   * repli TTS. >>
    *
-   * TOUT OU RIEN, PHRASE PAR PHRASE. << Dans 700 metres, tournez a droite >> est jouee par
-   * deux clips enchaines. Si l'un des deux manque, l'annonce ENTIERE passe a la synthese
-   * plutot que de coller une voix de robot a une voix humaine au milieu d'une phrase : la
-   * jointure s'entend, et ce qu'on entend d'abord c'est le defaut, pas la consigne.
+   * CE QUI A CHANGE LE 8 DECEMBRE, ET POURQUOI C'EST ECRIT ICI. La veille, une phrase sans
+   * enregistrement passait a la synthese ARABE : le raisonnement etait qu'Android sait lire
+   * l'arabe, donc que le conducteur comprendrait, et que se taire lui couterait une alerte.
+   * Le client a entendu le resultat au volant et tranche l'inverse — pour une raison qui ne
+   * se calcule pas depuis un bureau : << le melange des deux voix nuit a l'originalite de
+   * WIN DZ >>. Une voix humaine qui devient robot en cours de route s'entend comme un defaut
+   * de l'application, pas comme une langue de secours. C'est le MEME verdict qu'en tamazight
+   * le 7 novembre, rendu pour la meme raison, et par la meme personne apres le meme essai.
    *
-   * QUATRE-VINGTS PHRASES SUR QUATRE-VINGT-DOUZE sont enregistrees. Les douze autres — deux
-   * paliers de distance et dix signalements — sont listees dans
-   * docs/voix-derija-phrases-manquantes.pdf, et c'est par la synthese arabe qu'elles sont
-   * dites en attendant.
+   * IL FAUT LE DIRE CLAIREMENT : sept signalements sur onze ne sont plus annonces DU TOUT en
+   * derija — barrage, dos d'ane, trou, objet, incendie, inondation, route barree — ainsi que
+   * le palier des huit cents metres. Ils restent affiches a l'ecran, avec leur pictogramme et
+   * leur distance ; la voix se tait. C'est le choix du client, fait apres essai, et les douze
+   * phrases manquantes lui sont listees dans docs/voix-derija-phrases-manquantes.pdf.
    *
-   * ON EPROUVE `langueApp` ET NON `lang`, et c'est la toute la finesse. `lang` est deja
-   * repliee sur le francais quand le telephone n'a pas de voix arabe — or un enregistrement
-   * n'a besoin d'AUCUNE voix installee. Lire `lang` ici aurait fait taire les quatre-vingts
-   * clips precisement sur les telephones qui en ont le plus besoin. Les douze phrases
-   * manquantes, elles, suivent ce repli : leur texte francais est lu par une voix francaise,
-   * ce qui vaut mieux qu'un texte arabe confie a une voix qui ne sait pas le lire. */
-  if (langueApp === 'dz' && clips && clipsComplets(clips)) {
+   * `clipsComplets` GARDE TOUT SON ROLE, et il est meme plus important qu'hier. Une annonce
+   * en deux morceaux dont un seul existe n'est pas jouee a moitie : elle n'est pas jouee. La
+   * moitie d'une phrase est pire que son absence — << dans 300 metres >> sans la suite laisse
+   * le conducteur attendre une consigne qui ne viendra pas.
+   *
+   * ON EPROUVE `langueApp` ET NON `lang`, et cela compte encore. `lang` est repliee sur le
+   * francais quand le telephone n'a pas de voix arabe ; avec elle, un tel telephone serait
+   * passe a cote de cette branche et aurait parle FRANCAIS — exactement la voix que cette
+   * section du document supprime. */
+  if (langueApp === 'dz') {
     Speech.stop();
     arreterClips();
-    jouerClipsDz(clips);
+    if (clips && clipsComplets(clips)) jouerClipsDz(clips);
     return;
   }
   if (!text) return;

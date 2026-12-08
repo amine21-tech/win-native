@@ -12,7 +12,7 @@ import {
   type Alerte,
   type Language,
 } from '../shared';
-import { photoEvenement, RAPPORT_PHOTO } from '../alertes/photosEvenements';
+import { HAUTEUR_PHOTO, photoEvenement } from '../alertes/photosEvenements';
 import { radius, spacing } from '../theme';
 
 /**
@@ -293,14 +293,26 @@ const styles = StyleSheet.create({
   },
   /** La rangee d'origine : pictogramme a gauche, textes a droite. Inchangee. */
   rangee: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  /* LA PHOTO D'ARCHIVE. `aspectRatio` plutot qu'une hauteur en dur : la hauteur suit la largeur
-   * de la carte, qui depend de l'ecran et de la place laissee par la colonne de droite. Les
-   * trois fichiers sont produits a ce meme rapport, et le verificateur le recalcule sur les
-   * fichiers - une image remplacee par une autre forme s'y arretera. */
+  /* LA PHOTO D'ARCHIVE, A HAUTEUR ECRITE — correction du client du 8 decembre.
+   *
+   * C'ETAIT `width: '100%'` ET `aspectRatio`, ET CELA NE TENAIT PAS. La carte est posee en
+   * absolu entre un `left` et un `right` : sa largeur est deduite, jamais ecrite, et un
+   * pourcentage n'a alors rien a quoi s'accrocher. Le rapport n'avait plus de largeur a
+   * multiplier et l'image est tombee sur sa hauteur de fichier — six cents points, soit la
+   * carte qui descend sous le bas de l'ecran et cache tout ce qu'elle etait censee presenter.
+   * Le raisonnement sur le POURQUOI de la hauteur est dans alertes/photosEvenements.ts.
+   *
+   * `alignSelf: 'stretch'` A LA PLACE DU POURCENTAGE : la carte est deja `alignItems:
+   * 'stretch'`, donc la photo prend sa largeur sans avoir a la nommer. Un chiffre qui n'a pas
+   * besoin d'etre calcule ne peut pas etre mal calcule.
+   *
+   * `overflow: 'hidden'` AVEC LE RAYON : sans lui, `cover` deborde des coins arrondis sur
+   * Android et la photo ressort carree aux angles. */
   photo: {
-    width: '100%',
-    aspectRatio: RAPPORT_PHOTO,
+    alignSelf: 'stretch',
+    height: HAUTEUR_PHOTO,
     borderRadius: 12,
+    overflow: 'hidden',
     backgroundColor: 'rgba(0,0,0,0.25)',
   },
   // `.sb-ic` : case de 41 points, coins de 12, fond blanc a 20 %.

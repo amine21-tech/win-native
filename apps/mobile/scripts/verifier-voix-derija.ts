@@ -49,9 +49,11 @@ const LECTEUR = sansCommentaires(lire('src', 'speech', 'lecteurClips.ts'));
 const KAB = sansCommentaires(lire('src', 'speech', 'voixKab.ts'));
 const SESSION = sansCommentaires(lire('src', 'navigation', 'useNavigationSession.ts'));
 const ALERTES = sansCommentaires(lire('src', 'navigation', 'useApproachAlerts.ts'));
+const ACCUEIL = sansCommentaires(lire('src', 'components', 'Header.tsx'));
+const BOUTON = sansCommentaires(lire('src', 'components', 'BoutonLangueNav.tsx'));
 
 console.log(`\n${'='.repeat(78)}`);
-console.log('QUATRE-VINGTS PHRASES ENREGISTREES, DOUZE A LA SYNTHESE');
+console.log('QUATRE-VINGTS PHRASES ENREGISTREES, DOUZE AU SILENCE');
 console.log('='.repeat(78));
 
 /* --------------------------------------------------------------------------------
@@ -70,9 +72,9 @@ verifier(
   '<< dans 300 metres, tournez a droite >> tient en deux prises',
 );
 verifier(
-  'MAIS << dans 700 metres, tournez a droite >> passe ENTIEREMENT a la synthese',
+  'MAIS << dans 700 metres, tournez a droite >> n est PAS dit du tout',
   !clipsComplets(['d700m', 'tournerDroite']),
-  'd700m manque : coller une voix de robot a une voix humaine s entend plus que la consigne',
+  'd700m manque : une demi-phrase laisse attendre une consigne qui ne viendra pas',
 );
 verifier(
   'et une annonce de signalement dont le type manque aussi',
@@ -82,7 +84,7 @@ verifier(
 verifier(
   'une liste vide n est PAS complete',
   !clipsComplets([]),
-  'sans cela, rien a jouer ferait jouer le silence a la place de l annonce',
+  'une annonce sans aucune cle n est pas une annonce enregistree : elle n a rien a jouer',
 );
 verifier(
   'une cle inconnue ne passe pas pour enregistree',
@@ -151,7 +153,7 @@ verifier(
 );
 verifier(
   'AUCUNE MANOEUVRE NE MANQUE — c est ce qui compte le plus',
-  CLES_DERIJA_MANQUANTES.every((c) => c !== 'arrivee' && clipManoeuvreNeDonneJamais(c)),
+  CLES_DERIJA_MANQUANTES.every((c) => clipManoeuvreNeDonneJamais(c)),
   'tourner, sortir, rond-point, demi-tour : tout est dit par la voix humaine',
 );
 
@@ -166,14 +168,91 @@ function clipManoeuvreNeDonneJamais(cle: string): boolean {
 }
 
 /* --------------------------------------------------------------------------------
+ * 2 bis. LES VINGT-HUIT FICHIERS QUE LE CLIENT NOMME — ET LESQUELS SE TAISENT
+ * ----------------------------------------------------------------------------- */
+console.log('\n  Les 28 fichiers de sa table (section A5) : ce qui parle et ce qui se tait');
+
+/**
+ * Sa table page 3, traduite dans NOS cles.
+ *
+ * POURQUOI LA RECOPIER ICI PLUTOT QUE DE LA RESUMER. Il a ecrit vingt-huit noms de fichiers
+ * attendus ; nous en avons quatre-vingts, dont vingt des siens. Les HUIT autres n'ont pas ete
+ * enregistres — et depuis le 8 decembre, ne rien avoir signifie ne rien dire. Sans cette
+ * table, la seule facon de s'en apercevoir serait de rouler et de ne rien entendre.
+ *
+ * `null` MARQUE CE QUI N'A PAS D'EQUIVALENT CHEZ NOUS : son `sortez_rond_point` unique
+ * correspond a nos quatre sorties numerotees, qui sont toutes enregistrees.
+ */
+const SA_TABLE: readonly (readonly [string, CleVoix | null])[] = [
+  ['tournez_droite', 'tournerDroite'],
+  ['tournez_gauche', 'tournerGauche'],
+  ['continuez_tout_droit', 'toutDroit'],
+  ['faites_demi_tour', 'demiTour'],
+  ['serrez_a_droite', 'resterDroite'],
+  ['serrez_a_gauche', 'resterGauche'],
+  ['rond_point', 'rondPoint'],
+  ['sortez_rond_point', null],
+  ['vous_etes_arrive', 'arrivee'],
+  ['dans_50_metres', 'd50m'],
+  ['dans_100_metres', 'd100m'],
+  ['dans_200_metres', 'd200m'],
+  ['dans_300_metres', 'd300m'],
+  ['dans_500_metres', 'd500m'],
+  ['dans_800_metres', 'd800m'],
+  ['dans_1_kilometre', 'd1km'],
+  ['bouchon_signale', 'bouchon'],
+  ['accident_signale', 'accident'],
+  ['barrage_signale', 'barrage'],
+  ['radar_signale', 'radar'],
+  ['travaux_signales', 'travaux'],
+  ['route_barree', 'routeBloquee'],
+  ['objet_route', 'objet'],
+  ['dos_ane', 'dosDane'],
+  ['trou_route', 'trou'],
+  ['incendie_signale', 'incendie'],
+  ['inondation_signalee', 'inondation'],
+  ['bienvenue_darja', 'bienvenue'],
+];
+
+verifier(
+  'sa table compte bien vingt-huit lignes',
+  SA_TABLE.length === 28,
+  `${SA_TABLE.length} — page 3 de sa synthese du 8 decembre`,
+);
+const muettes = SA_TABLE.filter(([, cle]) => cle != null && !clipsComplets([cle])).map(([n]) => n);
+verifier(
+  'HUIT de ses vingt-huit sont muettes, et ce sont exactement celles-la',
+  muettes.length === 8,
+  muettes.join(' · '),
+);
+verifier(
+  'ses quatre sorties de rond-point sont toutes enregistrees',
+  clipsComplets(['sortie1']) &&
+    clipsComplets(['sortie2']) &&
+    clipsComplets(['sortie3']) &&
+    clipsComplets(['sortie4']),
+  'sa table n en nomme qu une ; nous en disons le numero, et les quatre sont la',
+);
+verifier(
+  "son message de bienvenue derija existe, et c est ce qui rend la section A4 tenable",
+  clipsComplets(['bienvenue']),
+  'jusqu au 7 decembre il manquait, et aucun ecran ne pouvait le jouer',
+);
+verifier(
+  'aucune MANOEUVRE de sa table n est muette',
+  SA_TABLE.slice(0, 9).every(([, cle]) => cle == null || clipsComplets([cle])),
+  'tourner, tout droit, demi-tour, rond-point, arrivee : le guidage lui-meme parle en entier',
+);
+
+/* --------------------------------------------------------------------------------
  * 3. LA TRAJECTOIRE, PALIER PAR PALIER
  * ----------------------------------------------------------------------------- */
-console.log('\n  Une approche de virage, metre par metre : qui parle a chaque palier');
+console.log('\n  Une approche de virage, metre par metre : qui parle, et qui se tait');
 
 const PALIERS: readonly [number, boolean, string][] = [
   [1000, true, 'mille metres : enregistre'],
-  [800, false, 'huit cents : SYNTHESE, le palier manque'],
-  [700, false, 'sept cents : SYNTHESE, le palier manque'],
+  [800, false, 'huit cents : MUET, le palier manque'],
+  [700, false, 'sept cents : MUET, le palier manque'],
   [600, true, 'six cents : enregistre, livre dans ce lot'],
   [500, true, 'cinq cents : enregistre'],
   [400, true, 'quatre cents : enregistre, livre dans ce lot'],
@@ -200,8 +279,42 @@ verifier(
 );
 verifier(
   'et c est `langueApp` qui ouvre la branche derija',
-  /if \(langueApp === 'dz' && clips && clipsComplets\(clips\)\)/.test(VOICE),
-  'avec `lang`, les quatre-vingts clips se tairaient sur un telephone sans voix arabe',
+  /if \(langueApp === 'dz'\) \{/.test(VOICE),
+  'avec `lang`, un telephone sans voix arabe aurait parle FRANCAIS, la voix meme qu on supprime',
+);
+
+/* ================================================================================
+ * LE TTS EST SUPPRIME POUR LE DERIJA — synthese du client du 8 decembre, section A
+ * ================================================================================
+ *
+ *   << Supprimer DEFINITIVEMENT la voix TTS (synthetique) pour la langue Darja. Si un fichier
+ *   est absent : silence, jamais de repli TTS. >>
+ *
+ * CE CONTROLE REMPLACE CELUI DU 7 DECEMBRE, QUI EXIGEAIT L'INVERSE. La veille, une phrase sans
+ * enregistrement passait a la synthese arabe ; le client a entendu le melange au volant et
+ * tranche comme il l'avait fait pour le tamazight. Un verificateur qui garderait l'ancienne
+ * regle serait vert sur un code qui desobeit. */
+console.log('\n  Et pour le derija, le TTS est supprime : silence plutot que voix robot');
+const BRANCHE_DZ = VOICE.slice(VOICE.indexOf("if (langueApp === 'dz')"));
+const CORPS_DZ = BRANCHE_DZ.slice(0, BRANCHE_DZ.indexOf('}') + 1);
+verifier(
+  'la branche derija ne rend la main qu apres avoir tout coupe',
+  /Speech\.stop\(\);/.test(CORPS_DZ) && /arreterClips\(\);/.test(CORPS_DZ),
+  'une synthese ou un clip deja lances continueraient sinon',
+);
+verifier(
+  'elle ne joue QUE des clips, et seulement s ils sont tous la',
+  /if \(clips && clipsComplets\(clips\)\) jouerClipsDz\(clips\);/.test(CORPS_DZ),
+);
+verifier(
+  'et elle sort SANS JAMAIS appeler Speech.speak',
+  !/Speech\.speak/.test(CORPS_DZ) && /return;/.test(CORPS_DZ),
+  'c est tout l objet de la section A : le silence plutot que le melange des deux voix',
+);
+verifier(
+  'aucune phrase derija ne peut donc atteindre la synthese',
+  VOICE.indexOf("if (langueApp === 'dz')") < VOICE.indexOf('Speech.speak'),
+  'la branche est posee AVANT le seul appel a Speech.speak du fichier',
 );
 verifier(
   'le tamazight, lui, garde `lang` au caractere pres',
@@ -222,7 +335,28 @@ verifier(
   'resolveSpokenLanguage n a PAS ete touchee',
   /if \(lang === 'fr'\) return 'fr';/.test(VOICE) &&
     /if \(\(await hasVoiceFor\(lang\)\) !== false\) return lang;/.test(VOICE),
-  'le repli vers le francais reste exactement celui d hier, pour les douze manquantes',
+  'elle sert encore aux quatre autres langues : on ne touche pas a ce qui marche',
+);
+
+console.log('\n  Le message de bienvenue derija, section A4 : sur les DEUX boutons');
+verifier(
+  "l accueil joue le clip derija au choix de la langue",
+  /if \(lang === 'dz'\) jouerClipsDz\(\['bienvenue'\]\);/.test(ACCUEIL),
+  '<< Brancher le message de bienvenue Darja sur le bouton, comme Kabyle >>',
+);
+verifier(
+  'et le tamazight garde le sien, au caractere pres',
+  /if \(lang === 'kab'\) jouerClips\(\['bienvenue'\]\);/.test(ACCUEIL),
+  'on ajoute une langue, on n en deplace pas une autre',
+);
+verifier(
+  'le bouton de navigation joue le derija aussi',
+  /if \(langue === 'dz' && voixActive\) jouerClipsDz\(\['bienvenue'\]\);/.test(BOUTON),
+);
+verifier(
+  'et il respecte la coupure du son, comme le kabyle',
+  /langue === 'kab' && voixActive/.test(BOUTON) && /langue === 'dz' && voixActive/.test(BOUTON),
+  "l appui LONG sur ce meme bouton vient de couper le son : la bienvenue ne doit pas le rallumer",
 );
 
 console.log('\n  Les appelants transmettent la langue choisie');
@@ -337,5 +471,5 @@ if (echecs > 0) {
   process.exit(1);
 }
 console.log(
-  'La voix derija parle pour quatre-vingts phrases, et les douze autres passent par la synthese.',
+  'La voix derija parle pour quatre-vingts phrases, et se tait pour les douze autres.',
 );

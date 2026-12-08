@@ -133,7 +133,50 @@ const rapportEcrit = /RAPPORT_PHOTO = ([0-9.]+)/.exec(TABLE)?.[1];
 verifier(
   'RAPPORT_PHOTO ne se contredit pas avec les images',
   rapportEcrit !== undefined && Math.abs(Number(rapportEcrit) - 1.5) < 0.01,
-  `${rapportEcrit} — la banniere calcule sa hauteur avec ce nombre, pas en mesurant l image`,
+  `${rapportEcrit} — il ne dessine plus rien, mais il dit la forme attendue des fichiers`,
+);
+
+/* ================================================================================
+ * LA HAUTEUR EST ECRITE, ET LE POURCENTAGE A DISPARU — correction du 8 decembre
+ * ================================================================================
+ *
+ *   << La photo historique prend tout l'ecran et cache le cadre d'information. >>
+ *
+ * CE CONTROLE EXISTE PARCE QUE LE DEFAUT ETAIT INVISIBLE AU TYPECHECK. `width: '100%'` et
+ * `aspectRatio` sont deux proprietes parfaitement valides ; elles ne produisaient rien parce
+ * que la carte est posee en absolu entre un `left` et un `right`, donc sans largeur ECRITE a
+ * quoi accrocher un pourcentage. Rien dans le code ne le disait, et il a fallu mesurer une
+ * capture d'ecran pour le voir. On interdit donc la forme, pas seulement on exige la bonne. */
+console.log('\n  La photo a une hauteur ECRITE, et plus un rapport a deduire');
+const hauteurEcrite = /HAUTEUR_PHOTO = (\d+)/.exec(TABLE)?.[1];
+verifier(
+  'HAUTEUR_PHOTO vaut les 180 points du document',
+  hauteurEcrite === '180',
+  `${hauteurEcrite} — un chiffre ecrit ne peut pas etre mal deduit`,
+);
+verifier(
+  'la banniere s en sert pour la photo',
+  /height: HAUTEUR_PHOTO/.test(BANNIERE),
+);
+verifier(
+  "et le pourcentage de largeur a DISPARU de la photo",
+  !/width: '100%'/.test(BANNIERE),
+  "c'est lui qui ne s accrochait a rien : la carte n a pas de largeur ecrite",
+);
+verifier(
+  'le rapport ne sert plus a dessiner',
+  !/aspectRatio/.test(BANNIERE),
+  'sans largeur resolue, il tombait sur la hauteur du fichier — six cents points',
+);
+verifier(
+  'la largeur vient de la carte, sans etre nommee',
+  /alignSelf: 'stretch'/.test(BANNIERE),
+  "la carte est deja alignItems: 'stretch' — la photo prend sa largeur sans la calculer",
+);
+verifier(
+  'et les coins arrondis rognent bien l image',
+  /overflow: 'hidden'/.test(BANNIERE),
+  'sans cela cover deborde des angles sur Android',
 );
 
 console.log('\n  NE RIEN CASSER : les neuf autres fetes gardent la banniere d hier');
@@ -168,10 +211,15 @@ verifier(
   'la carte est passee en colonne pour la porter',
   /flexDirection: 'column'/.test(BANNIERE),
 );
+/* CETTE LIGNE EXIGEAIT EXACTEMENT LE DEFAUT, et c'est la lecon du 8 decembre. Elle demandait
+ * `width: '100%'` et `aspectRatio`, en expliquant qu'une hauteur en dur ecraserait l'image —
+ * un raisonnement juste en general, faux dans cette carte-ci, qui n'a pas de largeur ecrite. Le
+ * controle etait donc VERT sur une photo qui descendait sous le bas de l'ecran. Un verificateur
+ * qui copie une intention au lieu d'eprouver un resultat ne protege de rien. */
 verifier(
-  'la photo prend la largeur de la carte, et sa hauteur suit',
-  /width: '100%'/.test(BANNIERE) && /aspectRatio: RAPPORT_PHOTO/.test(BANNIERE),
-  'une hauteur en dur donnerait une image ecrasee ou rognee selon l ecran',
+  'la photo prend la largeur de la carte sans la nommer, et sa hauteur est ecrite',
+  /alignSelf: 'stretch'/.test(BANNIERE) && /height: HAUTEUR_PHOTO/.test(BANNIERE),
+  'la section ci-dessus interdit en plus les deux proprietes qui ne tenaient pas',
 );
 
 console.log('');

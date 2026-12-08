@@ -5,9 +5,16 @@
   (arsanne, 7 decembre, a la livraison des quatre-vingts prises)
 
 A QUI CE DOCUMENT PARLE : au locuteur, pas au developpeur. Il tient sur deux pages, il nomme
-chaque fichier a produire, il donne le sens en francais et le texte derija que l'application dit
-AUJOURD'HUI par synthese — c'est-a-dire les mots que le conducteur entend deja, et que
-l'enregistrement doit remplacer sans changer la phrase.
+chaque fichier a produire, il donne le sens en francais et la phrase derija ECRITE dans
+l'application — celle qui s'affiche a l'ecran quand l'alerte apparait, et que l'enregistrement
+doit dire sans la changer.
+
+CE QUI A CHANGE LE 8 DECEMBRE, ET QUI REND CE DOCUMENT PLUS URGENT QU'HIER. Jusqu'au 7, ces
+douze phrases etaient dites par la synthese arabe du telephone : moins familier, mais audible.
+Le client a entendu le melange au volant et supprime le TTS pour le derija (sa synthese du
+8 decembre, section A). Depuis, une phrase sans enregistrement n'est PLUS DITE DU TOUT. Sept
+signalements sur onze sont donc muets, et le document le dit en toutes lettres plutot que de le
+laisser decouvrir au volant.
 
 CE QUI A COUTE CHER DANS LA LIVRAISON DU 7 DECEMBRE, ET QUE CE PDF EXISTE POUR EVITER : les
 quatre-vingts fichiers sont arrives nommes << untitled - Track 1.wav >> a << Track 80.wav >>.
@@ -225,9 +232,9 @@ def main():
 
 <p class="lead">Les quatre-vingts prises livrées le 7 décembre sont en place : le guidage parle
 derija à chaque virage, à chaque rond-point, à chaque sortie d'autoroute, et pour dix des douze
-paliers de distance. Les douze phrases ci-dessous sont les seules que l'application confie encore
-à la voix de synthèse du téléphone, qui lit l'arabe du journal télévisé plutôt que la langue
-parlée.</p>
+paliers de distance. La voix de synthèse a été <strong>entièrement supprimée</strong> pour le
+derija, à la demande du 8 décembre : l'application ne dit plus que la voix réelle. Les douze
+phrases ci-dessous sont donc, aujourd'hui, <strong>silencieuses</strong>.</p>
 
 <h2><span class="num">1</span>Quatre règles, avant le tableau</h2>
 <ol class="regles">%(regles)s</ol>
@@ -236,31 +243,43 @@ de votre matériel. La conversion est faite ici, comme pour les quatre-vingts pr
 seule contrainte de durée : entre une demi-seconde et quatre secondes par phrase.</p>
 
 <h2><span class="num">2</span>Les douze phrases</h2>
-<p>La colonne « Ce que l'application dit aujourd'hui » n'est pas une traduction à vérifier :
-c'est le texte que le conducteur entend <em>déjà</em>, lu par la synthèse. L'enregistrement
-vient le remplacer, et il doit dire la même chose.</p>
+<p>La colonne « Phrase à dire » n'est pas une traduction à vérifier : c'est le texte derija
+déjà écrit dans l'application, celui qui s'affiche à l'écran quand l'alerte apparaît.
+L'enregistrement doit dire exactement cela, pour que l'oreille et l'œil disent la même chose.</p>
 <table>
   <thead><tr>
     <th style="width:21%%">Fichier</th>
     <th style="width:21%%">Sens</th>
-    <th style="width:22%%">Ce que l'application dit aujourd'hui</th>
+    <th style="width:22%%">Phrase à dire</th>
     <th>Quand le conducteur l'entend</th>
   </tr></thead>
   <tbody>%(lignes)s</tbody>
 </table>
 
-<h2><span class="num">3</span>Ce qui se passe en attendant</h2>
-<p>Rien n'est muet. Une phrase sans enregistrement est dite par la synthèse arabe du téléphone
-&mdash; moins familière, mais comprise. C'est une différence voulue avec le tamazight, où une
-phrase non enregistrée n'est plus annoncée du tout : aucun téléphone ne sait lire le kabyle,
-alors que tous lisent l'arabe.</p>
-<p>En revanche, <strong>une phrase n'est jamais à moitié enregistrée</strong>. « Dans 700 mètres,
-tournez à droite » est faite de deux morceaux ; <code>d700m</code> manquant, c'est l'annonce
-<em>entière</em> qui passe à la synthèse, y compris « tournez à droite » qui est pourtant
-enregistré. Coller une voix de robot à une voix humaine au milieu d'une phrase s'entend plus que
-la consigne elle-même. C'est aussi pourquoi <code>d700m</code> et <code>d800m</code> sont les
-deux lignes les plus utiles du tableau : elles débloquent, à elles seules, toutes les annonces
-lointaines sur autoroute.</p>
+<h2><span class="num">3</span>Ce que coûte chaque phrase manquante</h2>
+<p>Depuis le 8 décembre, une phrase sans enregistrement n'est pas dite par une autre voix :
+elle n'est <strong>pas dite</strong>. C'est une demande explicite &mdash; « ne jamais activer le
+TTS en secours ; l'absence de son est préférable à une voix robot qui casse l'identité sonore de
+WIN&nbsp;DZ ». Le tamazight suit la même règle depuis le 7 novembre.</p>
+
+<div class="callout">
+  <span class="t">Sept alertes sur onze sont muettes aujourd'hui</span>
+  Barrage, dos d'âne, trou, objet sur la route, incendie, inondation, route barrée. Elles restent
+  <em>affichées</em> à l'écran, avec leur pictogramme et leur distance &mdash; mais la voix se
+  tait. Bouchon, accident, radar et travaux, eux, sont enregistrés et parlent.
+</div>
+
+<p><strong>Une phrase n'est jamais dite à moitié.</strong> « Dans 700 mètres, tournez à droite »
+est faite de deux morceaux ; <code>d700m</code> manquant, l'annonce <em>entière</em> se tait, y
+compris « tournez à droite » qui est pourtant enregistré. Une demi-phrase est pire qu'un
+silence : elle laisse le conducteur attendre une consigne qui ne viendra pas. C'est aussi
+pourquoi <code>d700m</code> et <code>d800m</code> sont les deux lignes les plus utiles du
+tableau &mdash; elles débloquent, à elles seules, toutes les annonces lointaines sur autoroute.</p>
+
+<p class="note">Les quatre-vingts phrases déjà livrées couvrent l'intégralité du guidage :
+chaque manœuvre, chaque rond-point, chaque sortie, l'arrivée, et le message de bienvenue. Aucun
+virage n'est silencieux. Ce qui manque est, sans exception, de l'information sur la route &mdash;
+jamais une consigne de conduite.</p>
 """ % {
         'faites': faites,
         'reste': len(LES_DOUZE),

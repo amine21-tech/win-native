@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react
 import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '../i18n';
 import { appuiDirect, AU_REPOS, type EtatCycle } from '../i18n/cycleLangue';
+import { jouerClipsDz } from '../speech/voixDz';
 import { arreterClips, jouerClips } from '../speech/voixKab';
 import { useSession } from '../store/session';
 import type { Language } from '../shared';
@@ -279,9 +280,15 @@ export const BoutonLangueNav = memo(function BoutonLangueNav(_: Props) {
     const { etat, langue } = appuiDirect(cycle.current, actuelle, cible);
     cycle.current = etat;
     changeLanguage(langue);
-    /* LA BIENVENUE KABYLE, comme sur l'accueil : c'est le premier mot qu'on entend dans sa
-     * langue. On la saute quand la voix est coupee — l'appui long vient d'etre fait pour cela. */
+    /* LA BIENVENUE KABYLE ET DERIJA, comme sur l'accueil : c'est le premier mot qu'on entend
+     * dans sa langue. Le darija s'ajoute le 8 decembre (section A4 du client), le jour ou son
+     * clip existe — jusqu'au 7, les envois du locuteur ne contenaient que du kabyle.
+     *
+     * ON LA SAUTE QUAND LA VOIX EST COUPEE, et c'est le detail qui compte ici plus qu'ailleurs :
+     * l'appui LONG sur ce meme bouton vient d'etre fait pour couper le son. Jouer la bienvenue
+     * juste apres rendrait le geste inoperant sous les doigts de celui qui l'a fait. */
     if (langue === 'kab' && voixActive) jouerClips(['bienvenue']);
+    if (langue === 'dz' && voixActive) jouerClipsDz(['bienvenue']);
     /* LE MESSAGE DE BIENVENUE ECRIT, DANS LA LANGUE CHOISIE. C'est ce que le document appelle
      * << texte >>, et c'est la seule part du << voix + texte >> que le darija puisse tenir. */
     if (Platform.OS === 'android') {
