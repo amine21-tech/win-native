@@ -865,12 +865,17 @@ export default function MapScreen() {
    * qu'au prochain demarrage de l'application, exactement comme le demande << a l'ouverture >>.
    * Sans cet etat, l'ecran se redessinant a chaque point GPS, elle se rouvrirait en roulant.
    *
-   * LA JOURNEE SORT DE LA BANNIERE POUR DE BON, ET PAS SEULEMENT PENDANT LES DIX SECONDES.
-   * C'est le defaut que le telephone a montre le 8 decembre au soir : la fenetre se fermait,
-   * et la meme journee, la meme photo, reapparaissaient aussitot dans la carte verte. La
-   * fenetre REMPLACE la carte ce jour-la, elle ne la precede pas. On eprouve donc
-   * `alerteFenetre`, qui dit s'il existe une journee a fenetre, et non `alerteCommemorative`,
-   * qui dit seulement si la fenetre est encore ouverte.
+   * LA JOURNEE SORT DE LA BANNIERE PENDANT LES DIX SECONDES, ET Y REVIENT APRES — arsanne,
+   * 8 decembre au soir, apres essai sur le telephone : << la premiere image elle est bien,
+   * mais la deuxieme on doit la recadrer >>. Les DEUX presentations sont voulues. La fenetre
+   * annonce la journee a l'ouverture ; la carte verte la garde a portee de regard ensuite,
+   * comme les neuf autres fetes. Ce qu'il fallait corriger etait le CADRAGE de la seconde,
+   * pas son existence.
+   *
+   * On eprouve donc `alerteCommemorative` — << la fenetre est-elle encore ouverte >> — et non
+   * `alerteFenetre`. Les deux ne different que par leur duree de vie, et le typecheck ne peut
+   * rien en dire : les deux sont des `Alerte | null`. Les montrer ENSEMBLE, a dix centimetres
+   * d'ecart, serait la seule faute ici.
    *
    * Et elle seule sort de la banniere. Un 1er novembre ou un
    * incendie serait declare, la carte de l'incendie continue de tourner sous la barre de
@@ -885,7 +890,7 @@ export default function MapScreen() {
    * par seconde. La fenetre ne se fermerait jamais. */
   const fermerFenetre = useCallback(() => setFenetreFermee(true), []);
   const alerteCommemorative = fenetreFermee ? null : alerteFenetre;
-  const alertesBanniere = alerteFenetre
+  const alertesBanniere = alerteCommemorative
     ? alertesHorsFenetre(alertesOfficielles)
     : alertesOfficielles;
   const places = usePlaces();
