@@ -32,6 +32,25 @@ import type { CleVoix } from './voixKabRegles';
  * SEPT SIGNALEMENTS SUR ONZE SE TAISENT DONC : barrage, dos d'ane, trou, objet, incendie,
  * inondation, route barree. Ils restent AFFICHES, avec leur pictogramme et leur distance.
  *
+ * ================================================================================
+ * LE MESSAGE DE BIENVENUE A ETE REENREGISTRE — livre le 8 decembre
+ * ================================================================================
+ *
+ * UN SEUL FICHIER A CHANGE, ET AUCUNE LIGNE DE CODE AVEC LUI. `bienvenue.wav` portait jusqu'ici
+ * la piste numero 56 de la livraison du 7 decembre, reconnue a sa PLACE dans la liste et non a
+ * son nom — les quatre-vingts prises sont arrivees numerotees, de << Track 1 >> a
+ * << Track 80 >>. Le locuteur a renvoye celle-ci sous son vrai nom et en entier : trois
+ * secondes au lieu de deux. Les octets d'hier restent dans l'historique du depot.
+ *
+ * CE QUI A ETE FAIT AU FICHIER, ET RIEN D'AUTRE. Il est arrive en AAC a 48 kHz ; il ressort au
+ * format des soixante-dix-neuf autres — 16 kHz, mono, 16 bits — par le convertisseur du depot,
+ * le meme pour tout le monde. Son niveau a ete baisse de 2,1 decibels : sa crete depassait le
+ * plein d'echelle de un et demi pour cent, et son volume passait de vingt-huit pour cent
+ * au-dessus de la famille. C'est la quatrieme regle donnee au locuteur — << la meme voix, la
+ * meme distance, le meme volume >> ; une prise plus forte que les autres s'entend comme un
+ * defaut de l'application. Apres cette baisse, sa valeur efficace tombe sur la moyenne exacte
+ * des soixante-dix-neuf autres et plus aucun echantillon ne sature.
+ *
  * LA REGLE ELLE-MEME EST DANS voixDzRegles.ts, qui n'importe rien : c'est la que vivent la
  * liste des quatre-vingts cles, celle des douze manquantes, et `clipsComplets` qui tranche.
  * Ce fichier-ci n'a plus qu'un role, celui que personne d'autre ne peut tenir : nommer les
