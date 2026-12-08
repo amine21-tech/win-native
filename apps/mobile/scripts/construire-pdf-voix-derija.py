@@ -227,7 +227,7 @@ def main():
   <div class="brand">WIN <span>وين</span></div>
   <div class="subject">Voix derija &mdash; les douze phrases qui restent à enregistrer</div>
   <div class="meta">%(faites)d phrases sur 92 sont enregistrées et déjà intégrées à l'application.
-  Ce document ne demande que les %(reste)d dernières. &mdash; 7 décembre</div>
+  Ce document ne demande que les %(reste)d dernières. &mdash; 8 décembre</div>
 </div>
 
 <p class="lead">Les quatre-vingts prises livrées le 7 décembre sont en place : le guidage parle
