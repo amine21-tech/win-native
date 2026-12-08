@@ -323,6 +323,21 @@ verifier(
   'la banniere recoit ce qui RESTE, et non la liste entiere',
   /alertes=\{alertesBanniere\}/.test(ACCUEIL) && !/alertes=\{alertesOfficielles\}/.test(ACCUEIL),
 );
+/* LA FENETRE REMPLACE LA CARTE, ELLE NE LA PRECEDE PAS — defaut vu sur le telephone le
+ * 8 decembre au soir, et que ce verificateur-ci a laisse passer tout vert.
+ *
+ * La liste de la banniere se calculait sur `alerteCommemorative`, qui vaut `null` des que la
+ * fenetre est refermee. Dix secondes plus tard, la meme journee et la meme photo revenaient
+ * donc dans la carte verte. Il faut eprouver `alerteFenetre` — << existe-t-il aujourd hui une
+ * journee a fenetre >> — et non << la fenetre est-elle encore ouverte >>. Les deux noms se
+ * ressemblent, ne different que par leur duree de vie, et le typecheck ne voit rien : les
+ * deux sont des `Alerte | null`. */
+verifier(
+  'et la journee ne REVIENT pas dans la banniere une fois la fenetre fermee',
+  /const alertesBanniere = alerteFenetre$/m.test(ACCUEIL)
+    && !/const alertesBanniere = alerteCommemorative/.test(ACCUEIL),
+  'la fenetre remplace la carte ce jour-la ; la montrer deux fois de suite est le defaut d hier',
+);
 verifier(
   'une fois fermee, elle ne revient qu au prochain demarrage',
   /fenetreFermee \? null : alerteFenetre/.test(ACCUEIL),

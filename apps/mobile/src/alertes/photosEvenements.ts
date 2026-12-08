@@ -52,19 +52,24 @@ export const PHOTOS_EVENEMENTS: Partial<Record<string, ImageSourcePropType>> = {
  *   << La photo historique prend tout l'ecran et cache le cadre d'information. CORRIGER :
  *   photo encadree DANS la carte verte, pas en plein ecran. Hauteur fixe 180. >>
  *
- * CE QUI S'EST REELLEMENT PASSE, MESURE SUR SA CAPTURE. La banniere demandait
+ * CE QUI S'EST REELLEMENT PASSE, MESURE SUR SES DEUX CAPTURES. La banniere demandait
  * `width: '100%'` et `aspectRatio: 1.5`, ce qui aurait du donner une photo large de la carte
- * et haute du tiers. A l'ecran, elle descendait sous le bas de l'ecran. La carte est posee en
- * `position: 'absolute'` avec un `left` et un `right` : sa largeur n'est pas ECRITE, elle est
- * deduite. Une largeur en POURCENTAGE ne s'y accroche pas, et faute de largeur resolue le
- * rapport n'avait rien a quoi s'appliquer — l'image est alors tombee sur sa hauteur
- * intrinseque, les six cents points de pixels du fichier. Mesure sur la capture : la carte
- * fait bien 72 % de l'ecran, comme prevu, mais la photo depasse les cinq cents points de haut
- * au lieu de cent soixante-dix.
+ * et haute du tiers. A l'ecran, elle descendait sous le bas de l'ecran. Mesure sur la capture
+ * du 8 decembre au matin : la carte fait bien 72 % de l'ecran, comme prevu, mais la photo
+ * depasse les cinq cents points de haut au lieu de cent soixante-dix — exactement les six
+ * cents pixels de hauteur du fichier.
  *
- * UNE HAUTEUR ECRITE NE PEUT PAS SE DEDUIRE DE TRAVERS, et c'est tout l'interet du chiffre en
- * dur ici : il ne depend ni de la largeur de la carte, ni de la place laissee par la colonne
- * de boutons, ni du fichier. Cent quatre-vingts points, le chiffre du document.
+ * LA CAUSE N'ETAIT PAS LE POURCENTAGE, et il a fallu une deuxieme capture pour le savoir. Une
+ * `Image` porte la taille de son FICHIER comme sa propre mesure, et cette mesure gagne contre
+ * la mise en page — contre `width: '100%'`, et aussi contre `alignSelf: 'stretch'`, essaye
+ * ensuite. Au deuxieme essai la hauteur tenait, mesuree a cent quatre-vingts points juste, et
+ * ce sont les neuf cents points de LARGE du fichier qui sont sortis par la droite de l'ecran.
+ *
+ * LE CHIFFRE N'A JAMAIS ETE EN CAUSE : il est ecrit, il ne se deduit pas, il ne depend ni de
+ * la largeur de la carte, ni de la place laissee par la colonne de boutons, ni du fichier.
+ * Cent quatre-vingts points, le chiffre du document. Ce qui a change est l'ENDROIT ou on le
+ * pose : sur un `View` qui encadre l'image, et non sur l'image, qui a son mot a dire. Les
+ * deux presentations — la banniere et la fenetre centree — portent la meme construction.
  */
 export const HAUTEUR_PHOTO = 180;
 

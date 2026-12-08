@@ -179,12 +179,22 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
           le corps du texte, juste dessous, disent deja ce que la journee commemore ; une image
           d'archive sans description ne ferait qu'un arret muet de plus avant eux. */}
       {photo ? (
-        <Image
-          source={photo}
-          style={styles.photo}
-          resizeMode="cover"
-          accessible={false}
-        />
+        /* LA PHOTO EST DANS UN CADRE, ET LE CADRE EST CE QUI DONNE LA TAILLE - 8 decembre, soir.
+         *
+         * MESURE SUR LA CAPTURE : la photo debordait de la carte verte jusqu'au bord DROIT de
+         * l'ecran, et ce qu'on voyait etait un quart de l'image agrandi trois fois. La hauteur,
+         * elle, etait juste : cent quatre-vingts points exactement. Donc le chiffre de la
+         * section B tenait, et c'est la LARGEUR qui ne se posait pas.
+         *
+         * `alignSelf: 'stretch'` NE SUFFIT PAS SUR UNE `Image` : l'image porte la taille de son
+         * fichier - neuf cents points de large - et cette mesure l'emporte ici sur l'etirement.
+         * Un `View` ordinaire, lui, n'a aucune taille propre a defendre : il prend la largeur
+         * de la carte, sans discuter, et l'image qui le remplit a cent pour cent n'a plus rien
+         * a decider. C'est exactement la construction de la fenetre centree, qui, elle, s'est
+         * dessinee juste du premier coup sur le telephone. */
+        <View style={styles.cadrePhoto}>
+          <Image source={photo} style={styles.photo} resizeMode="cover" accessible={false} />
+        </View>
       ) : null}
       <View style={styles.rangee}>
       {/* Format COMPLET du site (`.season-fire`) : pictogramme dans sa case, titre, texte entier
@@ -293,28 +303,36 @@ const styles = StyleSheet.create({
   },
   /** La rangee d'origine : pictogramme a gauche, textes a droite. Inchangee. */
   rangee: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  /* LA PHOTO D'ARCHIVE, A HAUTEUR ECRITE — correction du client du 8 decembre.
+  /* LE CADRE DE LA PHOTO D'ARCHIVE — deux captures, deux corrections, meme cause.
    *
-   * C'ETAIT `width: '100%'` ET `aspectRatio`, ET CELA NE TENAIT PAS. La carte est posee en
-   * absolu entre un `left` et un `right` : sa largeur est deduite, jamais ecrite, et un
-   * pourcentage n'a alors rien a quoi s'accrocher. Le rapport n'avait plus de largeur a
-   * multiplier et l'image est tombee sur sa hauteur de fichier — six cents points, soit la
-   * carte qui descend sous le bas de l'ecran et cache tout ce qu'elle etait censee presenter.
-   * Le raisonnement sur le POURQUOI de la hauteur est dans alertes/photosEvenements.ts.
+   * CE QU'IL FAUT RETENIR, ET QUI A COUTE DEUX LIVRAISONS : une `Image` porte la taille de son
+   * FICHIER comme sa propre mesure, et cette mesure gagne contre la mise en page. Le 7
+   * decembre elle a gagne contre `width: '100%'` et `aspectRatio` : la photo est tombee sur
+   * les six cents points de haut du JPEG et est sortie par le BAS de l'ecran. Le 8 au soir
+   * elle a gagne contre `alignSelf: 'stretch'` : la hauteur de cent quatre-vingts points
+   * tenait — mesuree exactement sur la capture — mais les neuf cents points de large du
+   * fichier sont sortis par la DROITE, et l'on voyait un quart de l'image agrandi trois fois.
    *
-   * `alignSelf: 'stretch'` A LA PLACE DU POURCENTAGE : la carte est deja `alignItems:
-   * 'stretch'`, donc la photo prend sa largeur sans avoir a la nommer. Un chiffre qui n'a pas
-   * besoin d'etre calcule ne peut pas etre mal calcule.
+   * UN `View` N'A AUCUNE TAILLE A DEFENDRE. Il prend la largeur de la carte sans discuter et
+   * la hauteur qu'on lui ecrit ; l'image qui le remplit a cent pour cent n'a plus rien a
+   * decider. C'est la construction de la fenetre centree, qui s'est dessinee juste du premier
+   * coup sur le telephone — on copie ce qui a marche, pas ce qui semblait devoir marcher.
    *
-   * `overflow: 'hidden'` AVEC LE RAYON : sans lui, `cover` deborde des coins arrondis sur
-   * Android et la photo ressort carree aux angles. */
-  photo: {
+   * Le raisonnement sur le POURQUOI du chiffre 180 est dans alertes/photosEvenements.ts.
+   *
+   * `overflow: 'hidden'` AVEC LE RAYON : c'est le cadre, et non l'image, qui rogne les coins
+   * arrondis ; sans lui la photo ressort carree aux angles sur Android. */
+  cadrePhoto: {
     alignSelf: 'stretch',
     height: HAUTEUR_PHOTO,
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: 'rgba(0,0,0,0.25)',
   },
+  /* L'IMAGE NE DECIDE PLUS DE RIEN : elle remplit son cadre, qui a deja une largeur et une
+   * hauteur resolues. Un pourcentage pose sur un parent resolu se calcule toujours ; c'est
+   * un pourcentage pose sur une largeur DEDUITE qui ne se calculait pas, en v173. */
+  photo: { width: '100%', height: '100%' },
   // `.sb-ic` : case de 41 points, coins de 12, fond blanc a 20 %.
   iconBox: {
     width: 41,

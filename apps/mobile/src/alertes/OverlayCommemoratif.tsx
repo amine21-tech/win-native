@@ -179,14 +179,23 @@ export function OverlayCommemoratif({ alerte, lang, onFermer }: Props) {
 const styles = StyleSheet.create({
   // « Voile noir semi-transparent (alpha 60 %) » — #99000000 de sa page 7.
   voile: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
-  centre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  /* LES VINGT-QUATRE POINTS DE MARGE SONT PORTES PAR LE FOND, PAS PAR LA CARTE - 8 decembre,
+   * soir. La carte demandait `width: '100%'` ET `marginHorizontal: 24` : cent pour cent de
+   * l'ecran PLUS quarante-huit points de marge font quarante-huit points de trop, et la carte
+   * sortait par la droite. Mesure sur la capture : elle touchait les deux bords. Une marge
+   * posee sur le fond ne peut pas s'ajouter a elle-meme. */
+  centre: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
   /* « Rectangle blanc centre, bords arrondis radius 20, ombre », marge 24. `overflow: 'hidden'`
    * est ce qui fait que l'en-tete degrade et la photo epousent les coins : sans lui, les deux
    * ressortent carres aux angles sur Android. */
   carte: {
-    width: '100%',
+    alignSelf: 'stretch',
     maxWidth: 420,
-    marginHorizontal: 24,
     borderRadius: 20,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
@@ -203,7 +212,7 @@ const styles = StyleSheet.create({
   nom: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', marginTop: 1 },
   /* LA PHOTO EST DANS LA CARTE, et sa hauteur est ECRITE — c'est tout l'objet de la section B.
    * Le meme chiffre que la banniere, pour que les deux presentations ne se contredisent pas. */
-  cadrePhoto: { height: 180, backgroundColor: 'rgba(0,0,0,0.25)' },
+  cadrePhoto: { height: 180, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.25)' },
   photo: { width: '100%', height: '100%' },
   sepia: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(112,66,20,0.18)' },
   corps: { padding: 12, color: '#333333', fontSize: 13, lineHeight: 18 },

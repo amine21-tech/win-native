@@ -33,6 +33,7 @@ const sansCommentaires = (source: string) =>
 
 const TABLE = lire('src', 'alertes', 'photosEvenements.ts');
 const BANNIERE = sansCommentaires(lire('src', 'components', 'SeasonalBanner.tsx'));
+const FENETRE = sansCommentaires(lire('src', 'alertes', 'OverlayCommemoratif.tsx'));
 
 /**
  * Les dimensions d'un JPEG, lues dans ses octets.
@@ -137,46 +138,87 @@ verifier(
 );
 
 /* ================================================================================
- * LA HAUTEUR EST ECRITE, ET LE POURCENTAGE A DISPARU — correction du 8 decembre
+ * LA TAILLE DE LA PHOTO EST PORTEE PAR UN CADRE, JAMAIS PAR L'IMAGE
  * ================================================================================
  *
  *   << La photo historique prend tout l'ecran et cache le cadre d'information. >>
  *
- * CE CONTROLE EXISTE PARCE QUE LE DEFAUT ETAIT INVISIBLE AU TYPECHECK. `width: '100%'` et
- * `aspectRatio` sont deux proprietes parfaitement valides ; elles ne produisaient rien parce
- * que la carte est posee en absolu entre un `left` et un `right`, donc sans largeur ECRITE a
- * quoi accrocher un pourcentage. Rien dans le code ne le disait, et il a fallu mesurer une
- * capture d'ecran pour le voir. On interdit donc la forme, pas seulement on exige la bonne. */
-console.log('\n  La photo a une hauteur ECRITE, et plus un rapport a deduire');
+ * CE CONTROLE A DEJA ETE FAUX UNE FOIS, ET C'EST POUR CELA QU'IL EST ECRIT AINSI. Sa premiere
+ * version EXIGEAIT `width: '100%'` et `aspectRatio` : elle etait donc verte sur une photo qui
+ * sortait du bas de l'ecran. Sa deuxieme version exigeait `alignSelf: 'stretch'` sur l'image :
+ * elle etait verte sur une photo qui sortait par la droite. Les deux copiaient une INTENTION
+ * de mise en page au lieu d'eprouver la regle.
+ *
+ * LA REGLE, MESUREE SUR DEUX CAPTURES : une `Image` porte la taille de son FICHIER comme sa
+ * propre mesure, et cette mesure gagne contre la mise en page. Neuf cents sur six cents
+ * points. Donc l'image ne doit JAMAIS avoir a decider de sa taille : un `View` ordinaire la
+ * decide pour elle, et l'image le remplit. On eprouve cette construction, et non le detail
+ * des proprietes qui la realisent.
+ *
+ * LES DEUX PRESENTATIONS SONT TENUES ENSEMBLE — la banniere et la fenetre centree — parce que
+ * c'est la meme photo et la meme cause ; en corriger une et oublier l'autre est exactement ce
+ * qui vient d'arriver. */
+console.log('\n  La taille de la photo est portee par un cadre, jamais par l image');
 const hauteurEcrite = /HAUTEUR_PHOTO = (\d+)/.exec(TABLE)?.[1];
 verifier(
   'HAUTEUR_PHOTO vaut les 180 points du document',
   hauteurEcrite === '180',
   `${hauteurEcrite} — un chiffre ecrit ne peut pas etre mal deduit`,
 );
+
+/** Le bloc JSX `{photo ? ( ... ) : null}` d'un fichier, sans ses commentaires. */
+function blocPhoto(source: string, fichier: string): string {
+  const debut = source.indexOf('{photo ? (');
+  if (debut < 0) throw new Error(`${fichier} : aucun bloc {photo ? (`);
+  const fin = source.indexOf(') : null}', debut);
+  if (fin < 0) throw new Error(`${fichier} : bloc {photo ? ( non ferme`);
+  return source.slice(debut, fin);
+}
+
+for (const [nom, source] of [
+  ['la banniere', BANNIERE],
+  ['la fenetre centree', FENETRE],
+] as const) {
+  const bloc = blocPhoto(source, nom);
+  verifier(
+    `${nom} enferme la photo dans un View`,
+    /<View style={styles.cadrePhoto}>/.test(bloc) && /<Image/.test(bloc),
+    'le View decide de la taille ; une Image a toujours un avis, et il gagne',
+  );
+  verifier(
+    `${nom} donne au cadre une hauteur de 180`,
+    /cadrePhoto: {[^}]*height: (HAUTEUR_PHOTO|180)/.test(source),
+    'le meme chiffre des deux cotes : les deux presentations ne peuvent pas se contredire',
+  );
+  verifier(
+    `${nom} laisse l image remplir son cadre, sans taille a elle`,
+    /photo: { width: '100%', height: '100%' }/.test(source),
+    "cent pour cent d'un parent resolu se calcule toujours",
+  );
+  verifier(
+    `${nom} ne demande aucun rapport de forme`,
+    !/aspectRatio/.test(source),
+    'un rapport a multiplier a besoin d une largeur resolue, et il n en avait pas',
+  );
+  verifier(
+    `${nom} rogne au cadre, donc aux coins arrondis`,
+    /cadrePhoto: {[^}]*overflow: 'hidden'/.test(source),
+    'sans cela cover deborde des angles sur Android',
+  );
+}
+
+/* LA CARTE DE LA FENETRE NE DOIT PAS ADDITIONNER SA LARGEUR ET SES MARGES. `width: '100%'`
+ * AVEC `marginHorizontal: 24` fait quarante-huit points de trop : mesure sur la capture, la
+ * carte touchait les deux bords de l'ecran au lieu d'en etre a vingt-quatre points. */
+const carteFenetre = /carte: {[^}]*}/.exec(FENETRE)?.[0] ?? '';
 verifier(
-  'la banniere s en sert pour la photo',
-  /height: HAUTEUR_PHOTO/.test(BANNIERE),
+  'la carte de la fenetre n additionne pas sa largeur et ses marges',
+  !(/width: '100%'/.test(carteFenetre) && /margin/.test(carteFenetre)),
+  'les vingt-quatre points sont portes par le fond, qui ne peut pas s ajouter a lui-meme',
 );
 verifier(
-  "et le pourcentage de largeur a DISPARU de la photo",
-  !/width: '100%'/.test(BANNIERE),
-  "c'est lui qui ne s accrochait a rien : la carte n a pas de largeur ecrite",
-);
-verifier(
-  'le rapport ne sert plus a dessiner',
-  !/aspectRatio/.test(BANNIERE),
-  'sans largeur resolue, il tombait sur la hauteur du fichier — six cents points',
-);
-verifier(
-  'la largeur vient de la carte, sans etre nommee',
-  /alignSelf: 'stretch'/.test(BANNIERE),
-  "la carte est deja alignItems: 'stretch' — la photo prend sa largeur sans la calculer",
-);
-verifier(
-  'et les coins arrondis rognent bien l image',
-  /overflow: 'hidden'/.test(BANNIERE),
-  'sans cela cover deborde des angles sur Android',
+  'et le fond les porte bien',
+  /centre: {[^}]*paddingHorizontal: 24/.test(FENETRE),
 );
 
 console.log('\n  NE RIEN CASSER : les neuf autres fetes gardent la banniere d hier');
@@ -217,9 +259,9 @@ verifier(
  * controle etait donc VERT sur une photo qui descendait sous le bas de l'ecran. Un verificateur
  * qui copie une intention au lieu d'eprouver un resultat ne protege de rien. */
 verifier(
-  'la photo prend la largeur de la carte sans la nommer, et sa hauteur est ecrite',
-  /alignSelf: 'stretch'/.test(BANNIERE) && /height: HAUTEUR_PHOTO/.test(BANNIERE),
-  'la section ci-dessus interdit en plus les deux proprietes qui ne tenaient pas',
+  'la photo est posee au-dessus de la rangee, dans son cadre',
+  BANNIERE.indexOf('styles.cadrePhoto') < BANNIERE.indexOf('styles.rangee'),
+  'a cote, dans la rangee, elle aurait eu la largeur d une vignette : six visages dans 40 points',
 );
 
 console.log('');
