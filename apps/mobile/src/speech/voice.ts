@@ -252,11 +252,16 @@ export function speakGuidance(
    * de l'application, pas comme une langue de secours. C'est le MEME verdict qu'en tamazight
    * le 7 novembre, rendu pour la meme raison, et par la meme personne apres le meme essai.
    *
-   * IL FAUT LE DIRE CLAIREMENT : sept signalements sur onze ne sont plus annonces DU TOUT en
-   * derija — barrage, dos d'ane, trou, objet, incendie, inondation, route barree — ainsi que
-   * le palier des huit cents metres. Ils restent affiches a l'ecran, avec leur pictogramme et
-   * leur distance ; la voix se tait. C'est le choix du client, fait apres essai, et les douze
-   * phrases manquantes lui sont listees dans docs/voix-derija-phrases-manquantes.pdf.
+   * IL FAUT LE DIRE CLAIREMENT, ET LE CHIFFRE A CHANGE LE 9 DECEMBRE : AUCUN signalement
+   * n'est annonce en derija aujourd'hui. Pas sept sur onze — les ONZE. Neuf des onze types
+   * ont pourtant leur enregistrement : barrage, dos d'ane, objet, incendie, inondation, route
+   * barree, accident, radar, travaux. Ce qui les fait taire tous, c'est le mot qui les OUVRE :
+   * `useApproachAlerts` annonce `['attention', distance, type]`, et << attention >> n'a jamais
+   * ete enregistre. Un seul fichier de plus et les neuf parlent.
+   *
+   * Ils restent affiches a l'ecran, avec leur pictogramme et leur distance ; la voix se tait.
+   * C'est le choix du client, fait apres essai, et les dix-sept phrases manquantes lui sont
+   * listees dans docs/voix-derija-phrases-manquantes.pdf.
    *
    * `clipsComplets` GARDE TOUT SON ROLE, et il est meme plus important qu'hier. Une annonce
    * en deux morceaux dont un seul existe n'est pas jouee a moitie : elle n'est pas jouee. La
