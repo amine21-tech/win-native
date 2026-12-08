@@ -41,6 +41,15 @@ import { formatClock24, useClock } from '../utils/clock';
  *   << Ligne 1 : "Derija" en phonetique latin · Ligne 2 : دارجة en arabe. >>
  *   << Ligne 1 : "Tamazirt" en phonetique latin · Ligne 2 : ⵜⴰⵎⴰⵣⵉⵖⵜ en Tifinagh. >>
  *
+ * << TAMAZIRT >> ETAIT UNE FAUTE, ET C'EST LUI QUI LA CORRIGE — 9 decembre : << Tamazight en
+ * latin s'ecrit : Tamaziɣt >>, puis << soit tamazight soit le second avec le symbole ɣ >>, en
+ * entourant ce bouton-ci. Des deux graphies qu'il accepte, on prend `Tamazight` : le `ɣ`
+ * (gamma latin, U+0263) manque a plusieurs polices livrees avec Android, et un caractere
+ * absent s'affiche en rectangle vide au milieu du mot. Le risque est pour lui, pas pour nous.
+ *
+ * LES DEUX AUTRES ENDROITS DISAIENT DEJA << Tamazight >> : le bouton de langue de la
+ * navigation et le libelle du cycle. Ce bouton-ci etait le dernier a dire autre chose.
+ *
  * POURQUOI CES DEUX-LA ET PAS LES CINQ. FR, عربي et EN se lisent par tout le monde qui les
  * cherche : l'arabe litteraire s'ecrit en arabe et se nomme en arabe, le francais en latin.
  * Le darija et le tamazight sont les deux seules langues de la liste dont l'ecriture ne dit
@@ -65,7 +74,7 @@ const LANGUAGE_PILLS: { code: Language | 'kab'; label: string; sous?: string; pr
    * On ecrivait ⴰⵎⴰⵣⵉⵖ (Amaziɣ), qui nomme la PERSONNE. La langue se dit ⵜⴰⵎⴰⵣⵉⵖⵜ
    * (Tamaziɣt) : le prefixe et le suffixe en t- -t font le feminin, comme en kabyle parle.
    * Correction validee par Mazigh ARHAB, cite par le client. */
-  { code: 'kab', label: 'Tamazirt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
+  { code: 'kab', label: 'Tamazight', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
   { code: 'ar', label: 'عربي', pret: true },
   { code: 'en', label: 'EN', pret: true },
 ];

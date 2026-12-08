@@ -66,104 +66,137 @@ def texte_dz(chemin_cle):
 # Les douze, dans l'ordre du guidage : d'abord ce qui se dit a chaque virage (les distances),
 # puis les signalements, puis les deux messages de l'application. C'est l'ordre dans lequel le
 # conducteur les rencontre, et donc celui dans lequel le locuteur garde le meme ton.
-LES_DOUZE = [
+LES_ABSENTES = [
     (
-        'd700m',
-        'Dans 700 mètres',
-        'بعد 700 متر',
-        "S'enchaîne avec la manœuvre : « dans 700 mètres, tournez à droite ». "
-        "Le ton doit rester SUSPENDU, la phrase n'est pas finie.",
-    ),
-    (
-        'd800m',
-        'Dans 800 mètres',
-        'بعد 800 متر',
-        "Même enchaînement. C'est le palier le plus lointain annoncé sur autoroute.",
-    ),
-    (
-        'dosDane',
-        "Dos d'âne",
+        'attention',
+        'Attention',
         None,
-        "Arrive après « attention » et la distance : « attention, dans 300 mètres, dos d'âne ». "
-        'Trois clips à la suite.',
+        "LE MOT LE PLUS IMPORTANT DE LA LISTE. Il ouvre TOUS les signalements : "
+        "« attention, dans 300 mètres, dos d'âne ». Sans lui, aucune de ces annonces "
+        "n'est dite, même quand les deux autres morceaux sont enregistrés. "
+        "Ton SUSPENDU, la phrase ne fait que commencer.",
+    ),
+    (
+        'bouchon',
+        'Embouteillage signalé sur la route',
+        None,
+        "Le signalement le plus fréquent de l'application. Il manque depuis le début, "
+        "et on ne s'en est aperçu qu'en relisant les prises nommées.",
     ),
     (
         'trou',
         'Trou sur la route',
         None,
-        'Même enchaînement en trois temps que le dos d\'âne.',
+        "Même enchaînement en trois temps : « attention », la distance, puis la phrase.",
     ),
     (
-        'barrage',
-        'Barrage',
+        'ralentir',
+        'Ralentir',
         None,
-        'Un seul enregistrement pour les trois : police, gendarmerie, armée. '
-        '« Un barrage, ça reste un barrage. »',
+        "Distinct de « Ralentissez », qui est enregistré. Celui-ci accompagne un "
+        "panneau, l'autre est une consigne directe.",
     ),
     (
-        'objet',
-        'Objet sur la route',
+        'serrerDroite',
+        'Serrez à droite',
         None,
-        'Obstacle dangereux sur la chaussée.',
+        "MANŒUVRE. Dite seule ou après une distance. Ton suspendu.",
     ),
     (
-        'incendie',
-        'Incendie',
+        'serrerGauche',
+        'Serrez à gauche',
         None,
-        'Feu visible depuis la route.',
+        "MANŒUVRE. Même usage, côté gauche.",
     ),
     (
-        'inondation',
-        'Inondation',
+        'bretelle',
+        'Prenez la bretelle',
         None,
-        'Route submergée.',
+        "MANŒUVRE. Sans côté : les deux versions « à droite » et « à gauche » sont, "
+        "elles, déjà enregistrées.",
     ),
     (
-        'routeBloquee',
-        'Route barrée',
+        'insertion',
+        'Insérez-vous',
         None,
-        'Route coupée, signalée par un autre conducteur.',
+        "MANŒUVRE. Entrée sur une voie rapide depuis une bretelle.",
+    ),
+    (
+        'ferryEntree',
+        'Prenez le ferry',
+        None,
+        "MANŒUVRE. Aucune route algérienne ne l'emploie aujourd'hui ; "
+        "à enregistrer en dernier, ou pas du tout.",
+    ),
+    (
+        'ferrySortie',
+        'Quittez le ferry',
+        None,
+        "MANŒUVRE. Même remarque.",
+    ),
+    (
+        'navigationArretee',
+        'Navigation arrêtée',
+        None,
+        "Dit une fois, quand le conducteur met fin au trajet. Ton DESCENDANT, "
+        "c'est une fin de phrase.",
+    ),
+    (
+        'recherche',
+        'Recherche',
+        None,
+        "L'application cherche une adresse. Ton suspendu : une réponse suit.",
+    ),
+    (
+        'ditesDestination',
+        'Dites votre destination',
+        None,
+        "Invitation à parler, après un appui sur le micro. Ton de QUESTION.",
+    ),
+    (
+        'vousVoulezDire',
+        'Vous voulez dire',
+        None,
+        "Suivi du nom du lieu compris. Ton suspendu, la phrase n'est pas finie.",
+    ),
+    (
+        'plusieursResultats',
+        'Plusieurs résultats trouvés',
+        None,
+        "La recherche a rendu plusieurs adresses.",
+    ),
+    (
+        'adresseIntrouvable',
+        'Adresse introuvable',
+        None,
+        "La recherche n'a rien rendu. Ton de CONSTATATION.",
     ),
     (
         'routeBloqueeRecalcul',
         'Route barrée, nouvel itinéraire en cours',
         'الطريق مسدود، راني نحسب طريق جديد',
-        'PROPOSITION À REFORMULER : cette phrase n\'existe pas encore dans l\'application. '
-        'Deux phrases existantes ont été mises bout à bout.',
-    ),
-    (
-        'sortieManquee',
-        'Sortie manquée',
-        'فاتك المخرج',
-        'Suivi du clip « recalcul en cours », déjà enregistré. Ton suspendu, là aussi.',
-    ),
-    (
-        'aucunItineraire',
-        'Aucun itinéraire',
-        'ما كانش طريق',
-        "Aucune route n'a pu être calculée. Le ton est une CONSTATATION, pas une consigne.",
+        "PROPOSITION À REFORMULER : cette phrase n'existe pas encore dans l'application. "
+        "Deux phrases existantes ont été mises bout à bout.",
     ),
 ]
 
-# Pour les signalements, la phrase derija est celle que l'application prononce deja.
+# Pour les signalements, la phrase derija est celle que l'application affiche deja.
 DEPUIS_LOCALE = {
-    'dosDane': 'report.bump',
+    'bouchon': 'report.jam',
     'trou': 'report.pothole',
-    'barrage': 'report.police',
-    'objet': 'report.object',
-    'incendie': 'report.fire',
-    'inondation': 'report.flood',
-    'routeBloquee': 'report.block',
 }
 
 LES_QUATRE_REGLES = [
     (
         'Le nom du fichier avant tout',
-        "C'est la colonne « Fichier » du tableau, à la lettre près, et rien d'autre : "
-        "<code>d700m.wav</code>, pas <code>Track 81.wav</code> ni <code>700 metres.wav</code>. "
-        "Les quatre-vingts prises du 7 décembre sont arrivées sans nom : il a fallu deviner "
-        "l'ordre, et deux pistes restent incertaines. Un fichier mal nommé fait dire "
-        "« tournez à gauche » à un virage à droite, et aucune vérification ne peut le voir.",
+        "C'est la colonne « Fichier » du tableau, à la lettre près : "
+        "<code>attention.wav</code>, pas <code>Track 81.wav</code>. "
+        "<strong>Cette règle vient de coûter deux semaines.</strong> Les premières prises "
+        "sont arrivées numérotées, sans titre ; elles ont été rangées dans l'ordre supposé "
+        "de la liste, et cet ordre était faux de bout en bout. L'application a annoncé "
+        "« accident » à chaque virage à droite, pendant huit jours, sans qu'aucune "
+        "vérification puisse le voir : le code ne sait pas ce que dit un son. "
+        "Vos fichiers nommés du 9 décembre ont tout remis d'aplomb &mdash; merci.",
     ),
     (
         'Aucun blanc au début ni à la fin',
@@ -171,19 +204,19 @@ LES_QUATRE_REGLES = [
         "« tournez à droite » devient un trou au milieu de la phrase, juste avant la consigne.",
     ),
     (
-        "Pas d'intonation descendante",
-        "Sept de ces douze phrases s'enchaînent avec une autre. Une voix qui tombe, comme en fin "
-        "de phrase, s'entend comme un point : le conducteur croit l'annonce terminée et "
-        "n'écoute plus la suite, qui est précisément la consigne.",
+        "Pas d'intonation descendante, sauf là où c'est écrit",
+        "La plupart de ces phrases s'enchaînent avec une autre. Une voix qui tombe, comme en "
+        "fin de phrase, s'entend comme un point : le conducteur croit l'annonce terminée et "
+        "n'écoute plus la suite, qui est précisément la consigne. La dernière colonne dit, "
+        "ligne par ligne, laquelle se termine et laquelle attend la suite.",
     ),
     (
         'La même voix, la même distance, le même volume',
-        "Ces douze prises viennent se ranger au milieu de quatre-vingts autres, déjà intégrées. "
+        "Ces prises viennent se ranger au milieu de soixante-quinze autres, déjà intégrées. "
         "Une voix plus proche du micro ou plus forte s'entend comme un défaut de "
         "l'application, pas comme une autre prise.",
     ),
 ]
-
 
 def main():
     if not os.path.exists(STYLE):
@@ -196,7 +229,7 @@ def main():
     texte_regles = io.open(REGLES_DZ, encoding='utf-8').read()
     bloc = re.search(r'export const CLES_DERIJA_MANQUANTES = \[(.*?)\] as const;', texte_regles, re.S)
     declarees = set(re.findall(r"'([A-Za-z0-9]+)'", bloc.group(1))) if bloc else set()
-    nommees = {c for c, _, _, _ in LES_DOUZE}
+    nommees = {c for c, _, _, _ in LES_ABSENTES}
     if declarees != nommees:
         print('Le code et ce document ne nomment pas les memes phrases.')
         print('  dans le code seulement : %s' % sorted(declarees - nommees))
@@ -206,9 +239,12 @@ def main():
     faites = len(re.findall(r"'([A-Za-z0-9]+)'", bloc_faites.group(1))) if bloc_faites else 0
 
     lignes = []
-    for cle, francais, derija, quand in LES_DOUZE:
+    for cle, francais, derija, quand in LES_ABSENTES:
         if derija is None:
-            derija = texte_dz(DEPUIS_LOCALE[cle])
+            # PAS DE DERIJA INVENTE. Quand l'application affiche deja la phrase, on la
+            # recopie ; sinon la case reste vide et c'est le locuteur qui choisit les mots.
+            chemin = DEPUIS_LOCALE.get(cle)
+            derija = texte_dz(chemin) if chemin else '&mdash;'
         lignes.append(
             '<tr>'
             '<td><code>%s.wav</code></td>'
@@ -225,27 +261,30 @@ def main():
     corps = """
 <div class="banner">
   <div class="brand">WIN <span>وين</span></div>
-  <div class="subject">Voix derija &mdash; les douze phrases qui restent à enregistrer</div>
-  <div class="meta">%(faites)d phrases sur 92 sont enregistrées et déjà intégrées à l'application.
-  Ce document ne demande que les %(reste)d dernières. &mdash; 8 décembre</div>
+  <div class="subject">Voix derija &mdash; les phrases qui restent à enregistrer</div>
+  <div class="meta">%(faites)d phrases sur 92 sont enregistrées et intégrées à l'application.
+  Ce document demande les %(reste)d dernières. &mdash; 9 décembre</div>
 </div>
 
-<p class="lead">Les quatre-vingts prises livrées le 7 décembre sont en place : le guidage parle
-derija à chaque virage, à chaque rond-point, à chaque sortie d'autoroute, et pour dix des douze
-paliers de distance. La voix de synthèse a été <strong>entièrement supprimée</strong> pour le
-derija, à la demande du 8 décembre : l'application ne dit plus que la voix réelle. Les douze
-phrases ci-dessous sont donc, aujourd'hui, <strong>silencieuses</strong>.</p>
+<p class="lead">Vos enregistrements <strong>nommés</strong> du 9 décembre sont en place, et ils
+ont corrigé bien plus qu'ils n'ajoutaient : les prises numérotées de la première livraison
+avaient été rangées dans un ordre supposé, et cet ordre était faux. Chaque phrase est
+aujourd'hui à sa place, vérifiée par son nom. Le guidage parle derija à chaque virage, à chaque
+rond-point, à chaque sortie, pour les <strong>douze</strong> paliers de distance, et pour les
+neuf signalements sur onze. La voix de synthèse reste <strong>entièrement supprimée</strong> :
+une phrase sans enregistrement n'est pas dite.</p>
 
 <h2><span class="num">1</span>Quatre règles, avant le tableau</h2>
 <ol class="regles">%(regles)s</ol>
-<p class="note">Le format n'a pas d'importance : WAV ou MP3, la fréquence et le nombre de canaux
-de votre matériel. La conversion est faite ici, comme pour les quatre-vingts précédentes. Une
-seule contrainte de durée : entre une demi-seconde et quatre secondes par phrase.</p>
+<p class="note">Le format n'a pas d'importance : WAV, MP3 ou l'enregistreur du téléphone, la
+fréquence et le nombre de canaux de votre matériel. La conversion est faite ici. Une seule
+contrainte de durée : entre une demi-seconde et quatre secondes par phrase.</p>
 
-<h2><span class="num">2</span>Les douze phrases</h2>
-<p>La colonne « Phrase à dire » n'est pas une traduction à vérifier : c'est le texte derija
-déjà écrit dans l'application, celui qui s'affiche à l'écran quand l'alerte apparaît.
-L'enregistrement doit dire exactement cela, pour que l'oreille et l'œil disent la même chose.</p>
+<h2><span class="num">2</span>Les %(reste)d phrases</h2>
+<p>La colonne « Phrase à dire » ne porte un texte derija que lorsque l'application en affiche
+déjà un à l'écran ; ailleurs elle est vide, et c'est <strong>à vous</strong> de choisir les
+mots &mdash; nous n'inventons pas de derija ici. La colonne de droite dit à quel moment le
+conducteur entend la phrase, et si le ton doit rester suspendu.</p>
 <table>
   <thead><tr>
     <th style="width:21%%">Fichier</th>
@@ -257,32 +296,30 @@ L'enregistrement doit dire exactement cela, pour que l'oreille et l'œil disent 
 </table>
 
 <h2><span class="num">3</span>Ce que coûte chaque phrase manquante</h2>
-<p>Depuis le 8 décembre, une phrase sans enregistrement n'est pas dite par une autre voix :
-elle n'est <strong>pas dite</strong>. C'est une demande explicite &mdash; « ne jamais activer le
-TTS en secours ; l'absence de son est préférable à une voix robot qui casse l'identité sonore de
+<p>Une phrase sans enregistrement n'est pas dite par une autre voix : elle n'est
+<strong>pas dite</strong>. C'est une demande explicite &mdash; « ne jamais activer le TTS en
+secours ; l'absence de son est préférable à une voix robot qui casse l'identité sonore de
 WIN&nbsp;DZ ». Le tamazight suit la même règle depuis le 7 novembre.</p>
 
 <div class="callout">
-  <span class="t">Sept alertes sur onze sont muettes aujourd'hui</span>
-  Barrage, dos d'âne, trou, objet sur la route, incendie, inondation, route barrée. Elles restent
-  <em>affichées</em> à l'écran, avec leur pictogramme et leur distance &mdash; mais la voix se
-  tait. Bouchon, accident, radar et travaux, eux, sont enregistrés et parlent.
+  <span class="t">Le mot « attention » est la ligne la plus rentable du tableau</span>
+  Il ouvre tous les signalements. Tant qu'il manque, « attention, dans 300 mètres, dos d'âne »
+  ne dit <em>rien du tout</em>, alors que « dans 300 mètres » et « dos d'âne » sont tous deux
+  enregistrés. Un seul fichier rend la parole à neuf alertes.
 </div>
 
-<p><strong>Une phrase n'est jamais dite à moitié.</strong> « Dans 700 mètres, tournez à droite »
-est faite de deux morceaux ; <code>d700m</code> manquant, l'annonce <em>entière</em> se tait, y
-compris « tournez à droite » qui est pourtant enregistré. Une demi-phrase est pire qu'un
-silence : elle laisse le conducteur attendre une consigne qui ne viendra pas. C'est aussi
-pourquoi <code>d700m</code> et <code>d800m</code> sont les deux lignes les plus utiles du
-tableau &mdash; elles débloquent, à elles seules, toutes les annonces lointaines sur autoroute.</p>
+<p><strong>Une phrase n'est jamais dite à moitié.</strong> Une annonce est faite de deux ou
+trois clips joués à la suite ; s'il en manque un, l'annonce <em>entière</em> se tait, y compris
+les morceaux déjà enregistrés. Une demi-phrase est pire qu'un silence : elle laisse le
+conducteur attendre une consigne qui ne viendra pas.</p>
 
-<p class="note">Les quatre-vingts phrases déjà livrées couvrent l'intégralité du guidage :
-chaque manœuvre, chaque rond-point, chaque sortie, l'arrivée, et le message de bienvenue. Aucun
-virage n'est silencieux. Ce qui manque est, sans exception, de l'information sur la route &mdash;
-jamais une consigne de conduite.</p>
+<p class="note">Six manœuvres restent muettes : « serrez à droite », « serrez à gauche », la
+bretelle sans côté, « insérez-vous », et les deux du ferry. Aucune ne concerne un virage
+ordinaire &mdash; tourner, continuer, faire demi-tour, prendre une sortie, arriver : tout cela
+parle. Les deux du ferry peuvent attendre indéfiniment.</p>
 """ % {
         'faites': faites,
-        'reste': len(LES_DOUZE),
+        'reste': len(LES_ABSENTES),
         'regles': regles,
         'lignes': ''.join(lignes),
     }

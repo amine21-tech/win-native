@@ -3,46 +3,49 @@
 
 POURQUOI UN SCRIPT A PART DE convertir-voix.py. Le moteur de conversion est le MEME et il est
 importe d'ici, non recopie : 16 kHz, 16 bits, mono, pour les raisons que l'autre fichier
-explique en detail. Ce qui change est la facon de NOMMER, et elle change du tout au tout.
-
-LE LOCUTEUR TAMAZIGHT A LIVRE DES FICHIERS NOMMES, le locuteur derija des fichiers NUMEROTES :
-`untitled - Track 1.wav` jusqu'a `Track 80.wav`. Il n'y a donc rien a lire dans les noms, et la
-correspondance ne peut venir que d'une chose : l'ORDRE dans lequel la liste a ete lue.
+explique en detail. Ce qui change est la facon de NOMMER.
 
 ================================================================================
-CE QUE CETTE TABLE EST, ET CE QU'ELLE N'EST PAS
+CE QUI S'EST PASSE LE 7 DECEMBRE, ET QU'IL FAUT NE JAMAIS REFAIRE
 ================================================================================
 
-ELLE REPOSE SUR UNE HYPOTHESE, ET LE CLIENT A DEMANDE QU'ON AVANCE DESSUS. Quatre-vingts
-pistes, et la liste donnee au premier locuteur comptait soixante-huit phrases suivies d'une
-liste d'appoint dont les douze premieres lignes completent exactement le compte : 68 + 12 = 80.
-L'ordre ci-dessous est celui de cette liste, qui est aussi celui de la table de
-convertir-voix.py.
+LA PREMIERE LIVRAISON EST ARRIVEE SANS NOMS : quatre-vingts fichiers appeles
+`untitled - Track 1.wav` a `Track 80.wav`. Il n'y avait rien a lire dans les noms, et ce
+script rangeait donc les prises par leur NUMERO, en face d'une liste de cles ecrite a la main
+— l'ordre dans lequel on supposait que le locuteur avait lu.
 
-DEUX DUREES CONTREDISENT CETTE HYPOTHESE, ET IL FAUT LES ECRIRE ICI PLUTOT QUE LES TAIRE.
-La piste 57 dure 2,92 s — la plus longue des quatre-vingts — et tomberait sur `pharmacie`. La
-piste 58 dure 0,96 s — la plus courte — et tomberait sur `protectionCivile`, c'est-a-dire
-<< protection civile >>. Dit dans n'importe quelle langue, << protection civile >> est plus
-long que << pharmacie >>. L'une des deux est donc probablement decalee, ou les deux sont
-interverties.
+CET ORDRE ETAIT FAUX DE BOUT EN BOUT. Le 9 decembre, le locuteur a renvoye ses prises NOMMEES.
+En comparant les ondes une a une, soixante-dix-sept des soixante-dix-huit nouveaux fichiers se
+sont reveles IDENTIQUES, octet pour octet de forme, a des clips deja installes — mais presque
+jamais sous la bonne cle. << Tournez a droite >> etait installe comme << tournez franchement a
+droite >>. << Accident signale sur la route >> etait installe comme << tournez a droite >>,
+c'est-a-dire que l'application annoncait un accident a chaque virage a droite. La table
+positionnelle ne s'etait pas decalee d'un cran : elle etait melangee.
 
-CELA NE SE CORRIGE PAS DEPUIS UN CLAVIER : il faut ecouter. Deux ecoutes suffisent, et le
-document docs/voix-derija-a-nommer.md porte la liste complete pour cela. En attendant, la table
-est appliquee telle quelle, et c'est ICI, sur une seule ligne, que la correction se fera.
+DEUX CHOSES AVAIENT POURTANT ALERTE, ET N'ONT PAS SUFFI. L'ancien en-tete de ce fichier
+signalait deja deux durees impossibles — une piste de 2,92 s tombant sur << pharmacie >> et une
+de 0,96 s sur << protection civile >>. C'etait le bon indice et la mauvaise conclusion : on en
+a deduit que DEUX pistes etaient interverties, alors que c'etait toute la table. Un indice qui
+contredit une hypothese ne la corrige pas d'un cran, il la met par terre.
 
-AUCUNE DES DEUX PISTES SUSPECTES N'EST UNE DIRECTION. Si elles sont interverties, l'application
-dit << pharmacie >> en passant devant une caserne de pompiers : c'est faux, c'est genant, et ce
-n'est pas dangereux. Les quinze manoeuvres sont en tete de liste, la ou un decalage se serait
-vu des la premiere piste.
+LA LECON, EN UNE LIGNE : un enregistrement se range par son NOM. Jamais par sa place.
+
+================================================================================
+LA TABLE CI-DESSOUS
+================================================================================
+
+Elle associe le nom du fichier, reduit a l'essentiel — sans numero de tete, sans accent, sans
+ponctuation, en minuscules — a la cle du guidage. Un fichier dont le nom n'y figure pas ARRETE
+le script : mieux vaut ne rien ecrire que ranger au hasard, c'est tout l'objet de cette page.
 
 Usage, depuis la racine du depot :
-  python -I apps/mobile/scripts/convertir-voix-derija.py <dossier-des-wav>
+  python -I apps/mobile/scripts/convertir-voix-derija.py <dossier-des-enregistrements>
 """
 import importlib.util
-import io
 import os
 import re
 import sys
+import unicodedata
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 SORTIE = os.path.join(ICI, '..', 'assets', 'voix', 'dz')
@@ -56,41 +59,122 @@ _moteur = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_moteur)
 convertir = _moteur.convertir
 
+
+def plat(nom):
+    """Le nom d'un fichier reduit a ce qui l'identifie : sans numero, sans accent, sans signe.
+
+    Le locuteur numerote parfois (<< 18- Dans 200 metres.wav >>), parfois non
+    (<< Barrage.wav >>), et ses accents arrivent tantot composes tantot decomposes selon le
+    systeme qui a produit l'archive. Rien de tout cela ne doit changer le rangement.
+    """
+    nom = os.path.splitext(nom)[0]
+    nom = re.sub(r'^\s*\d+\s*-?\s*', '', nom)
+    nom = unicodedata.normalize('NFD', nom)
+    nom = ''.join(c for c in nom if unicodedata.category(c) != 'Mn')
+    return re.sub(r'[^a-z0-9]+', ' ', nom.lower()).strip()
+
+
 # ================================================================================
-# L'ORDRE DE LECTURE — une piste par ligne, dans l'ordre du document
+# LE NOM DIT PAR LE LOCUTEUR  ->  LA CLE DU GUIDAGE
 # ================================================================================
-ORDRE = [
-    # --- manoeuvres (pistes 1 a 15) ---
-    'tournerDroite', 'tournerGauche', 'toutDroit', 'demiTour', 'resterDroite',
-    'resterGauche', 'rondPoint', 'sortie1', 'sortie2', 'sortie3',
-    'sortie4', 'sortieAutoroute', 'pont', 'tunnelEntree', 'tunnelSortie',
-    # --- distances (16 a 24) ---
-    'd50m', 'd100m', 'd200m', 'd300m', 'd500m', 'd1km', 'd2km', 'd5km', 'd10km',
-    # --- destination (25 a 29) ---
-    'approcheDestination', 'arrivee', 'destinationDroite', 'destinationGauche',
-    'destinationToutDroit',
-    # --- avertissements (30 a 38) ---
-    'attention', 'virageDangereux', 'ralentissez', 'ralentir', 'zoneScolaire',
-    'radar', 'accident', 'bouchon', 'travaux',
-    # --- etat de la navigation (39 a 44) ---
-    'navigationDemarree', 'navigationArretee', 'recalculEnCours', 'itineraireRecalcule',
-    'repriseItineraire', 'nouvelItineraire',
-    # --- reseau et position (45 a 49) ---
-    'gpsPerdu', 'gpsFaible', 'gpsRetrouve', 'internetPerdu', 'horsLigne',
-    # --- recherche (50 a 55) ---
-    'bienvenue', 'recherche', 'ditesDestination', 'vousVoulezDire', 'plusieursResultats',
-    'adresseIntrouvable',
-    # --- categories de lieux (56 a 68) ---
-    # LES DEUX PISTES SUSPECTES SONT ICI : 57 (pharmacie) et 58 (protectionCivile).
-    'hopital', 'pharmacie', 'protectionCivile', 'police', 'stationService',
-    'parking', 'restaurant', 'hotel', 'banque', 'supermarche',
-    'mosquee', 'aeroport', 'arretBus',
-    # --- manoeuvres fines (69 a 78) ---
-    'serrerDroite', 'serrerGauche', 'tournerFranchementDroite', 'tournerFranchementGauche',
-    'bretelle', 'bretelleDroite', 'bretelleGauche', 'insertion', 'ferryEntree', 'ferrySortie',
-    # --- paliers de distance (79 et 80) ---
-    'd400m', 'd600m',
-]
+TABLE = {
+    # --- manoeuvres ---
+    'tournez a droite': 'tournerDroite',
+    'tournez a gauche': 'tournerGauche',
+    'tournez franchement a droite': 'tournerFranchementDroite',
+    'tournez franchement a gauche': 'tournerFranchementGauche',
+    'continuez tout droit': 'toutDroit',
+    'faites demi tour': 'demiTour',
+    'restez a droite': 'resterDroite',
+    'restez a gauche': 'resterGauche',
+    'prenez le rond point': 'rondPoint',
+    'prenez la 1ere sortie': 'sortie1',
+    'prenez la 2eme sortie': 'sortie2',
+    'prenez la 3eme sortie': 'sortie3',
+    'prenez la 4eme sortie': 'sortie4',
+    "prenez la sortie d autoroute": 'sortieAutoroute',
+    'prenez la bretelle a droite': 'bretelleDroite',
+    'prenez la bretelle a gauche': 'bretelleGauche',
+    'entrez dans le tunnel': 'tunnelEntree',
+    'vous sortez du tunnel': 'tunnelSortie',
+    'traversez le pont': 'pont',
+    # --- paliers de distance ---
+    'dans 50 metres': 'd50m',
+    'dans 100 metres': 'd100m',
+    'dans 200 metres': 'd200m',
+    'dans 300 metres': 'd300m',
+    'dans 400 metres': 'd400m',
+    'dans 500 metres': 'd500m',
+    'dans 600 metres': 'd600m',
+    'dans 700 metres': 'd700m',
+    'dans 800 metres': 'd800m',
+    'dans 1 kilometre': 'd1km',
+    'dans 2 kilometres': 'd2km',
+    'dans 5 kilometres': 'd5km',
+    'dans 10 kilometres': 'd10km',
+    # --- destination ---
+    'vous approchez de votre destination': 'approcheDestination',
+    'vous etes arrive a destination': 'arrivee',
+    'votre destination est a droite': 'destinationDroite',
+    'votre destination est a gauche': 'destinationGauche',
+    'votre destination est devant vous': 'destinationToutDroit',
+    # --- avertissements et signalements ---
+    'attention virage dangereux': 'virageDangereux',
+    'ralentissez': 'ralentissez',
+    'zone scolaire ralentissez': 'zoneScolaire',
+    'radar de controle de vitesse': 'radar',
+    'accident signale sur la route': 'accident',
+    'travaux sur la route': 'travaux',
+    'barrage': 'barrage',
+    'dos dane': 'dosDane',
+    'objet sur la route': 'objet',
+    'incendie': 'incendie',
+    'inondation': 'inondation',
+    'route bloquee': 'routeBloquee',
+    'sortie manquee': 'sortieManquee',
+    'aucun itineraire disponible verifiez la route': 'aucunItineraire',
+    # --- etat de la navigation ---
+    'navigation demarree': 'navigationDemarree',
+    "recalcul de l itinerair": 'recalculEnCours',
+    'itineraire recalcule': 'itineraireRecalcule',
+    'nouvel itineraire disponible': 'nouvelItineraire',
+    "reprise de l itineraire": 'repriseItineraire',
+    # --- reseau et position ---
+    'signal gps faible': 'gpsFaible',
+    'signal gps perdu': 'gpsPerdu',
+    'signal gps retrouve': 'gpsRetrouve',
+    'connexion internet perdue': 'internetPerdu',
+    'mode hors ligne active': 'horsLigne',
+    # --- lieux ---
+    'hopital': 'hopital',
+    'pharmacie': 'pharmacie',
+    'caserne de pompiers': 'protectionCivile',
+    'commissariat de police': 'police',
+    'station service': 'stationService',
+    'parking': 'parking',
+    'mosquee': 'mosquee',
+    'restaurant': 'restaurant',
+    'hotel': 'hotel',
+    'supermarche': 'supermarche',
+    'banque distributeur': 'banque',
+    'aeroport': 'aeroport',
+    'gare arret de bus': 'arretBus',
+    # --- accueil ---
+    'bienvenue darija': 'bienvenue',
+}
+
+# ================================================================================
+# CE QU'ON N'INSTALLE PAS, ET POURQUOI — a trancher avec le client
+# ================================================================================
+#
+# Le locuteur a enregistre deux phrases qui n'ont AUCUNE cle dans le guidage. Les ranger sous
+# une cle voisine serait exactement l'erreur du 7 decembre, en plus petit. Elles attendent
+# donc une reponse : faut-il ajouter deux manoeuvres au catalogue, ou sont-ce des doublons de
+# << prenez la sortie d'autoroute >> ?
+ECARTEES = {
+    'prenez la sortie a droite': "aucune cle du guidage ne dit cette phrase",
+    'prenez la sortie a gauche': "aucune cle du guidage ne dit cette phrase",
+}
 
 
 def main():
@@ -100,28 +184,44 @@ def main():
     dossier = sys.argv[1]
     os.makedirs(SORTIE, exist_ok=True)
 
-    pistes = {}
-    for f in os.listdir(dossier):
-        m = re.match(r'.*Track (\d+)\.wav$', f, re.I)
-        if m:
-            pistes[int(m.group(1))] = os.path.join(dossier, f)
+    inconnus, choix = [], {}
+    for f in sorted(os.listdir(dossier)):
+        if not f.lower().endswith(('.wav', '.m4a', '.mp3')):
+            continue
+        nom = plat(f)
+        if nom in ECARTEES:
+            print('  ECARTE   %-46s %s' % (f[:46], ECARTEES[nom]))
+            continue
+        cle = TABLE.get(nom)
+        if cle is None:
+            inconnus.append((f, nom))
+            continue
+        # LE DOUBLON SE TRANCHE PAR LE NUMERO. Quand deux fichiers portent la meme phrase, on
+        # garde celui qui est numerote : il appartient a la liste ordonnee du locuteur, l'autre
+        # est une seconde prise. Ce choix est imprime, pour qu'il se discute.
+        numerote = bool(re.match(r'\s*\d', f))
+        if cle not in choix or (numerote and not choix[cle][1]):
+            choix[cle] = (f, numerote)
 
-    if len(pistes) != len(ORDRE):
-        print("ATTENTION : %d pistes trouvees pour %d attendues." % (len(pistes), len(ORDRE)))
-        print("La table ci-dessus suppose EXACTEMENT %d pistes, lues dans l'ordre." % len(ORDRE))
+    if inconnus:
+        print('')
+        print("AUCUN FICHIER N'A ETE ECRIT. Ces noms ne sont pas dans la table :")
+        for f, nom in inconnus:
+            print('   %-50s  reduit a << %s >>' % (f, nom))
+        print('')
+        print('Ajoutez-les a TABLE, ou corrigez le nom du fichier. Ranger au hasard est')
+        print("exactement ce qui a produit le desordre du 7 decembre.")
         sys.exit(1)
 
     octets = 0
-    for n, cle in enumerate(ORDRE, start=1):
-        source = pistes.get(n)
-        if source is None:
-            print('  MANQUE  piste %d (%s)' % (n, cle))
-            continue
-        octets += convertir(source, os.path.join(SORTIE, cle + '.wav'))
-        print('  piste %-3d -> %s.wav' % (n, cle))
+    for cle, (f, _) in sorted(choix.items()):
+        octets += convertir(os.path.join(dossier, f), os.path.join(SORTIE, cle + '.wav'))
+        print('  %-50s -> %s.wav' % (f[:50], cle))
 
     print('')
-    print('%d clips ecrits dans assets/voix/dz, %.1f Mo' % (len(ORDRE), octets / 1024 / 1024))
+    print('%d clips ecrits dans assets/voix/dz, %.1f Mo' % (len(choix), octets / 1024 / 1024))
+    print("Les cles du guidage sans enregistrement restent MUETTES : c'est la regle du client")
+    print('du 8 decembre, et verifier-voix-derija.ts les nomme une a une.')
 
 
 if __name__ == '__main__':

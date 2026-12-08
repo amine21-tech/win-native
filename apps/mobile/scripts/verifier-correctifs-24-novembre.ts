@@ -370,8 +370,8 @@ verifier(
   /\{ code: 'dz', label: 'Derija', sous: 'دارجة', pret: true \}/.test(codeEntete),
 );
 verifier(
-  'Tamazirt : nom phonetique en haut, Tifinagh en bas',
-  /\{ code: 'kab', label: 'Tamazirt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true \}/.test(codeEntete),
+  'Tamazight : nom phonetique en haut, Tifinagh en bas',
+  /\{ code: 'kab', label: 'Tamazight', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true \}/.test(codeEntete),
   'les symboles Tifinagh deja presents dans WIN — rien n a ete reimporte',
 );
 verifier(

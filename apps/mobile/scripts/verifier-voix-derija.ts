@@ -53,7 +53,7 @@ const ACCUEIL = sansCommentaires(lire('src', 'components', 'Header.tsx'));
 const BOUTON = sansCommentaires(lire('src', 'components', 'BoutonLangueNav.tsx'));
 
 console.log(`\n${'='.repeat(78)}`);
-console.log('QUATRE-VINGTS PHRASES ENREGISTREES, DOUZE AU SILENCE');
+console.log('SOIXANTE-QUINZE PHRASES ENREGISTREES, DIX-SEPT AU SILENCE');
 console.log('='.repeat(78));
 
 /* --------------------------------------------------------------------------------
@@ -72,14 +72,16 @@ verifier(
   '<< dans 300 metres, tournez a droite >> tient en deux prises',
 );
 verifier(
-  'MAIS << dans 700 metres, tournez a droite >> n est PAS dit du tout',
-  !clipsComplets(['d700m', 'tournerDroite']),
-  'd700m manque : une demi-phrase laisse attendre une consigne qui ne viendra pas',
+  'les douze paliers sont la, 700 et 800 metres compris',
+  clipsComplets(['d700m', 'tournerDroite']) && clipsComplets(['d800m', 'tournerDroite']),
+  'ils manquaient jusqu au 9 decembre ; ils debloquent les annonces lointaines sur autoroute',
 );
 verifier(
-  'et une annonce de signalement dont le type manque aussi',
-  !clipsComplets(['attention', 'd300m', 'barrage']),
-  'barrage manque, alors que attention et d300m sont enregistres',
+  'MAIS << attention, dans 300 metres, dos d ane >> ne dit RIEN',
+  !clipsComplets(['attention', 'd300m', 'dosDane']) &&
+    clipsComplets(['d300m']) &&
+    clipsComplets(['dosDane']),
+  "le mot << attention >> manque, et il suffit a faire taire l annonce ENTIERE",
 );
 verifier(
   'une liste vide n est PAS complete',
@@ -95,11 +97,14 @@ verifier(
 console.log('\n  Les deux listes partitionnent exactement les phrases du guidage');
 const enregistrees = new Set<string>(CLES_DERIJA);
 const absentes = new Set<string>(CLES_DERIJA_MANQUANTES);
+/* LES DEUX LISTES SE DEDUISENT DU DISQUE, ET AUCUN CHIFFRE N'EST ECRIT ICI. La version
+ * precedente exigeait << 80 + 12 >> en toutes lettres ; une livraison de plus et le controle
+ * devenait faux sans que rien ne soit casse. Ce qui doit tenir n'est pas un nombre, c'est que
+ * les deux listes PARTITIONNENT le guidage : chaque phrase est enregistree ou declaree
+ * absente, jamais les deux, jamais ni l'une ni l'autre. */
 verifier(
-  'quatre-vingts plus douze font les quatre-vingt-douze du guidage',
-  CLES_DERIJA.length === 80 &&
-    CLES_DERIJA_MANQUANTES.length === 12 &&
-    CLES_VOIX.length === 92,
+  'les enregistrees et les absentes font ensemble le guidage entier',
+  CLES_DERIJA.length + CLES_DERIJA_MANQUANTES.length === CLES_VOIX.length,
   `${CLES_DERIJA.length} + ${CLES_DERIJA_MANQUANTES.length} = ${CLES_VOIX.length}`,
 );
 verifier(
@@ -109,52 +114,90 @@ verifier(
     'une cle dans les deux, ou dans aucune, serait un trou invisible',
 );
 verifier(
-  '`clipsComplets` dit non a CHACUNE des douze manquantes',
+  '`clipsComplets` dit non a CHACUNE des manquantes',
   CLES_DERIJA_MANQUANTES.every((c) => !clipsComplets([c])),
   'la liste et la fonction ne peuvent pas se contredire',
 );
 verifier(
-  'et oui a CHACUNE des quatre-vingts enregistrees',
+  'et oui a CHACUNE des enregistrees',
   CLES_DERIJA.every((c) => clipsComplets([c])),
 );
 
 /* --------------------------------------------------------------------------------
- * 2. CE QUI MANQUE EST CE QUI MANQUE VRAIMENT — les douze, nommees
+ * 2. CE QUI MANQUE EST CE QUI MANQUE VRAIMENT — les dix-sept, nommees
  * ----------------------------------------------------------------------------- */
-console.log('\n  Les douze absentes sont bien celles du PDF envoye au locuteur');
+console.log('\n  Les absentes sont bien celles du PDF envoye au locuteur');
 
-/** Les douze phrases listees dans docs/voix-derija-phrases-manquantes.pdf. */
-const LES_DOUZE = [
-  'd700m',
-  'd800m',
-  'dosDane',
-  'trou',
-  'barrage',
-  'objet',
-  'incendie',
-  'inondation',
-  'routeBloquee',
+/**
+ * Les phrases listees dans docs/voix-derija-phrases-manquantes.pdf.
+ *
+ * CETTE LISTE A ETE REFAITE LE 9 DECEMBRE, et il faut savoir pourquoi. Jusque-la elle comptait
+ * douze noms, deduits d'une livraison de quatre-vingts pistes NUMEROTEES dont la
+ * correspondance ne tenait qu'a l'ordre de lecture suppose. Le locuteur a renvoye ses prises
+ * NOMMEES : l'ordre suppose etait faux de bout en bout, et dix des douze pretendues absentes
+ * etaient en fait enregistrees, sous un autre nom. En echange, sept phrases que l'on croyait
+ * en place ne l'ont jamais ete.
+ */
+const ABSENTES_DU_PDF = [
+  'adresseIntrouvable',
+  'attention',
+  'bouchon',
+  'bretelle',
+  'ditesDestination',
+  'ferryEntree',
+  'ferrySortie',
+  'insertion',
+  'navigationArretee',
+  'plusieursResultats',
+  'ralentir',
+  'recherche',
   'routeBloqueeRecalcul',
-  'sortieManquee',
-  'aucunItineraire',
+  'serrerDroite',
+  'serrerGauche',
+  'trou',
+  'vousVoulezDire',
 ] as const;
 
 verifier(
-  'les memes douze, ni une de plus ni une de moins',
-  LES_DOUZE.length === CLES_DERIJA_MANQUANTES.length &&
-    LES_DOUZE.every((c) => absentes.has(c)),
-  LES_DOUZE.filter((c) => !absentes.has(c)).join(' ') ||
+  'les memes, ni une de plus ni une de moins',
+  ABSENTES_DU_PDF.length === CLES_DERIJA_MANQUANTES.length &&
+    ABSENTES_DU_PDF.every((c) => absentes.has(c)),
+  ABSENTES_DU_PDF.filter((c) => !absentes.has(c)).join(' ') ||
     'le PDF et le code doivent nommer les memes : sinon on fait enregistrer la mauvaise phrase',
 );
 verifier(
-  'deux paliers de distance seulement : 700 et 800 metres',
-  CLES_DERIJA_MANQUANTES.filter((c) => /^d\d+m$/.test(c)).length === 2,
-  'les dix autres paliers, de 50 a 1000 metres, sont enregistres',
+  'PLUS AUCUN PALIER DE DISTANCE NE MANQUE',
+  CLES_DERIJA_MANQUANTES.filter((c) => /^d\d+m$/.test(c)).length === 0,
+  'les douze paliers, de 50 metres a 10 kilometres, sont tous enregistres',
+);
+/* SIX MANOEUVRES SE TAISENT DESORMAIS, ET IL FAUT L'ECRIRE PLUTOT QUE L'ARRONDIR.
+ *
+ * Jusqu'au 9 decembre ce controle affirmait qu'AUCUNE manoeuvre ne manquait. C'etait vrai de
+ * la LISTE et faux de la REALITE : les quatre-vingts clips etaient ranges par un ordre
+ * suppose, donc ces six-la jouaient bien un son — le mauvais. Le silence est un recul
+ * apparent et un progres reel.
+ *
+ * CE QUI COMPTE EST LESQUELLES. Tourner a droite et a gauche, franchement a droite et a
+ * gauche, tout droit, demi-tour, rond-point, les quatre sorties numerotees, les deux
+ * bretelles directionnelles, la sortie d'autoroute, rester a droite et a gauche, le pont, le
+ * tunnel, l'arrivee et les trois destinations : TOUT CELA PARLE. Ce qui se tait est
+ * << serrez >> a droite et a gauche, la bretelle sans cote, l'insertion, et les deux du
+ * ferry — qui ne concerne aucune route algerienne. */
+const MANOEUVRES_MUETTES = ['serrerDroite', 'serrerGauche', 'bretelle', 'insertion', 'ferryEntree', 'ferrySortie'];
+verifier(
+  'les manoeuvres muettes sont exactement ces six-la',
+  CLES_DERIJA_MANQUANTES.filter((c) => !clipManoeuvreNeDonneJamais(c)).sort().join(' ') ===
+    [...MANOEUVRES_MUETTES].sort().join(' '),
+  CLES_DERIJA_MANQUANTES.filter((c) => !clipManoeuvreNeDonneJamais(c)).join(' '),
 );
 verifier(
-  'AUCUNE MANOEUVRE NE MANQUE — c est ce qui compte le plus',
-  CLES_DERIJA_MANQUANTES.every((c) => clipManoeuvreNeDonneJamais(c)),
-  'tourner, sortir, rond-point, demi-tour : tout est dit par la voix humaine',
+  'et AUCUNE des manoeuvres du quotidien n en fait partie',
+  (['tournerDroite', 'tournerGauche', 'tournerFranchementDroite', 'tournerFranchementGauche',
+    'toutDroit', 'demiTour', 'rondPoint', 'sortie1', 'sortie2', 'sortie3', 'sortie4',
+    'sortieAutoroute', 'bretelleDroite', 'bretelleGauche', 'resterDroite', 'resterGauche',
+    'pont', 'tunnelEntree', 'tunnelSortie', 'arrivee', 'destinationDroite',
+    'destinationGauche', 'destinationToutDroit'] as CleVoix[]).every((c) => clipsComplets([c])),
+  'un virage muet serait un defaut de securite ; une bretelle sans cote, non',
 );
 
 /** Une cle manquante est-elle hors d'atteinte de `clipManoeuvre` ? */
@@ -220,9 +263,14 @@ verifier(
   `${SA_TABLE.length} — page 3 de sa synthese du 8 decembre`,
 );
 const muettes = SA_TABLE.filter(([, cle]) => cle != null && !clipsComplets([cle])).map(([n]) => n);
+/* DEUX, ET PLUS HUIT. La livraison nommee du 9 decembre a rendu la parole a six des huit
+ * fichiers qu'il nomme et que nous n'avions pas : le barrage, la route barree, l'objet sur la
+ * route, le dos d'ane, l'incendie et l'inondation. Restent l'embouteillage et le trou. */
 verifier(
-  'HUIT de ses vingt-huit sont muettes, et ce sont exactement celles-la',
-  muettes.length === 8,
+  'DEUX de ses vingt-huit sont muettes, et ce sont exactement celles-la',
+  muettes.length === 2 &&
+    muettes.includes('bouchon_signale') &&
+    muettes.includes('trou_route'),
   muettes.join(' · '),
 );
 verifier(
@@ -251,8 +299,8 @@ console.log('\n  Une approche de virage, metre par metre : qui parle, et qui se 
 
 const PALIERS: readonly [number, boolean, string][] = [
   [1000, true, 'mille metres : enregistre'],
-  [800, false, 'huit cents : MUET, le palier manque'],
-  [700, false, 'sept cents : MUET, le palier manque'],
+  [800, true, 'huit cents : enregistre, livre le 9 decembre'],
+  [700, true, 'sept cents : enregistre, livre le 9 decembre'],
   [600, true, 'six cents : enregistre, livre dans ce lot'],
   [500, true, 'cinq cents : enregistre'],
   [400, true, 'quatre cents : enregistre, livre dans ce lot'],
@@ -443,8 +491,9 @@ verifier(
 
 console.log('\n  NE RIEN CASSER : la table des require est ecrite a la main');
 verifier(
-  'les quatre-vingts require sont litteraux, un par ligne',
-  (TABLE.match(/require\('\.\.\/\.\.\/assets\/voix\/dz\/[A-Za-z0-9]+\.wav'\)/g) ?? []).length === 80,
+  'il y a autant de require litteraux que de cles enregistrees',
+  (TABLE.match(/require\('\.\.\/\.\.\/assets\/voix\/dz\/[A-Za-z0-9]+\.wav'\)/g) ?? []).length ===
+    CLES_DERIJA.length,
   'Metro les resout a la compilation : une boucle rendrait un tableau vide, sans erreur',
 );
 verifier(
@@ -471,5 +520,5 @@ if (echecs > 0) {
   process.exit(1);
 }
 console.log(
-  'La voix derija parle pour quatre-vingts phrases, et se tait pour les douze autres.',
+  'La voix derija parle pour soixante-quinze phrases, et se tait pour les dix-sept autres.',
 );

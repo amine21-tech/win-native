@@ -81,7 +81,7 @@ def entete(chemin):
 
 
 print('\n' + '=' * 78)
-print("LES QUATRE-VINGTS ENREGISTREMENTS DERIJA ET LES DOUZE QUI MANQUENT")
+print("LES SOIXANTE-QUINZE ENREGISTREMENTS DERIJA ET LES DIX-SEPT QUI MANQUENT")
 print('=' * 78)
 
 texte_dz = io.open(REGLES_DZ, encoding='utf-8').read()
@@ -104,10 +104,14 @@ verifier(
     len(toutes) == 92,
     '%d cles dans CLES_VOIX' % len(toutes),
 )
+# AUCUN CHIFFRE N'EST ECRIT ICI, ET C'EST VOULU. La version precedente exigeait << 80 et 12 >>
+# en toutes lettres ; la livraison nommee du 9 decembre a fait 75 et 17, et le controle serait
+# devenu faux sans que rien ne soit casse. Ce qui doit tenir est la PARTITION : chaque phrase
+# du guidage est enregistree ou declaree absente, jamais les deux, jamais aucune des deux.
 verifier(
-    'quatre-vingts enregistrees, douze manquantes',
-    len(enregistrees) == 80 and len(manquantes) == 12,
-    '%d + %d' % (len(enregistrees), len(manquantes)),
+    'les enregistrees et les absentes font ensemble le guidage entier',
+    len(enregistrees) + len(manquantes) == len(toutes),
+    '%d + %d = %d' % (len(enregistrees), len(manquantes), len(toutes)),
 )
 verifier(
     'aucune cle n est a la fois enregistree et declaree manquante',
@@ -213,7 +217,7 @@ verifier(
 )
 
 print(
-    '\nLes quatre-vingts enregistrements derija sont en place, et les douze absents sont nommes.\n'
+    '\nLes soixante-quinze enregistrements derija sont en place, et les dix-sept absents sont nommes.\n'
     if not fautes
     else '\nA CORRIGER : %d verification(s) en echec.\n' % len(fautes)
 )

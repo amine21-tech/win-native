@@ -24,26 +24,25 @@ import type { CleVoix } from './voixKabRegles';
  * manquante. Le verificateur refuse qu'une cle soit dans l'une sans etre dans l'autre.
  */
 export const CLES_DERIJA = [
-  'accident', 'adresseIntrouvable', 'aeroport', 'approcheDestination',
-  'arretBus', 'arrivee', 'attention', 'banque',
-  'bienvenue', 'bouchon', 'bretelle', 'bretelleDroite',
-  'bretelleGauche', 'd100m', 'd10km', 'd1km',
-  'd200m', 'd2km', 'd300m', 'd400m',
-  'd500m', 'd50m', 'd5km', 'd600m',
+  'accident', 'aeroport', 'approcheDestination', 'arretBus',
+  'arrivee', 'aucunItineraire', 'banque', 'barrage',
+  'bienvenue', 'bretelleDroite', 'bretelleGauche', 'd100m',
+  'd10km', 'd1km', 'd200m', 'd2km',
+  'd300m', 'd400m', 'd500m', 'd50m',
+  'd5km', 'd600m', 'd700m', 'd800m',
   'demiTour', 'destinationDroite', 'destinationGauche', 'destinationToutDroit',
-  'ditesDestination', 'ferryEntree', 'ferrySortie', 'gpsFaible',
-  'gpsPerdu', 'gpsRetrouve', 'hopital', 'horsLigne',
-  'hotel', 'insertion', 'internetPerdu', 'itineraireRecalcule',
-  'mosquee', 'navigationArretee', 'navigationDemarree', 'nouvelItineraire',
-  'parking', 'pharmacie', 'plusieursResultats', 'police',
-  'pont', 'protectionCivile', 'radar', 'ralentir',
-  'ralentissez', 'recalculEnCours', 'recherche', 'repriseItineraire',
+  'dosDane', 'gpsFaible', 'gpsPerdu', 'gpsRetrouve',
+  'hopital', 'horsLigne', 'hotel', 'incendie',
+  'inondation', 'internetPerdu', 'itineraireRecalcule', 'mosquee',
+  'navigationDemarree', 'nouvelItineraire', 'objet', 'parking',
+  'pharmacie', 'police', 'pont', 'protectionCivile',
+  'radar', 'ralentissez', 'recalculEnCours', 'repriseItineraire',
   'restaurant', 'resterDroite', 'resterGauche', 'rondPoint',
-  'serrerDroite', 'serrerGauche', 'sortie1', 'sortie2',
-  'sortie3', 'sortie4', 'sortieAutoroute', 'stationService',
+  'routeBloquee', 'sortie1', 'sortie2', 'sortie3',
+  'sortie4', 'sortieAutoroute', 'sortieManquee', 'stationService',
   'supermarche', 'tournerDroite', 'tournerFranchementDroite', 'tournerFranchementGauche',
   'tournerGauche', 'toutDroit', 'travaux', 'tunnelEntree',
-  'tunnelSortie', 'virageDangereux', 'vousVoulezDire', 'zoneScolaire',
+  'tunnelSortie', 'virageDangereux', 'zoneScolaire',
 ] as const;
 
 /**
@@ -57,9 +56,11 @@ export const CLES_DERIJA = [
  * de route s'entend comme un defaut de l'application. Voir la branche derija de voice.ts.
  */
 export const CLES_DERIJA_MANQUANTES = [
-  'aucunItineraire', 'barrage', 'd700m', 'd800m',
-  'dosDane', 'incendie', 'inondation', 'objet',
-  'routeBloquee', 'routeBloqueeRecalcul', 'sortieManquee', 'trou',
+  'adresseIntrouvable', 'attention', 'bouchon', 'bretelle',
+  'ditesDestination', 'ferryEntree', 'ferrySortie', 'insertion',
+  'navigationArretee', 'plusieursResultats', 'ralentir', 'recherche',
+  'routeBloqueeRecalcul', 'serrerDroite', 'serrerGauche', 'trou',
+  'vousVoulezDire',
 ] as const;
 
 /**
