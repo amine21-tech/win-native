@@ -52,6 +52,9 @@ function verifier(nom: string, ok: boolean, detail = '') {
 const lire = (...bouts: string[]) =>
   readFileSync(resolve(process.cwd(), 'apps', 'api', ...bouts), 'utf8');
 
+const lireMobile = (...bouts: string[]) =>
+  readFileSync(resolve(process.cwd(), 'apps', 'mobile', ...bouts), 'utf8');
+
 /* LES COMMENTAIRES SONT RETIRES AVANT TOUTE RECHERCHE, et c'est la precaution qui fait la
  * difference entre eprouver du code et eprouver de la prose. Les fichiers de ce depot
  * expliquent longuement ce qu'ils font : une regle cherchee dans le texte brut serait
@@ -95,6 +98,9 @@ function routeDe(chemin: string): string {
   const fin = JOBS.indexOf('\n  );', i);
   return JOBS.slice(i, fin < 0 ? JOBS.length : fin);
 }
+
+const FORMULAIRE = sansCommentaires(lireMobile('src', 'components', 'PublishJobSheet.tsx'));
+const LANGUES = ['fr', 'en', 'ar', 'dz', 'kab'] as const;
 
 /* ------------------------------------------------------------------ */
 console.log("\nLES QUATRE GESTES DE L ADMINISTRATEUR EXISTENT");
@@ -347,6 +353,51 @@ verifier(
 verifier(
   'le renouvellement est un nouveau depot, pas une prolongation',
   /renouvelee_de uuid/.test(SQL) && /renouvelleDe: z\.string\(\)\.uuid\(\)\.optional\(\)/.test(JOBS),
+);
+
+/* ------------------------------------------------------------------ */
+console.log("\nSANS ADRESSE, PAS DE RELANCE : LE FORMULAIRE L EXIGE, L API NON");
+
+verifier(
+  'le formulaire refuse une annonce sans adresse de courriel',
+  /needEmail/.test(FORMULAIRE) && /test\(email\.trim\(\)\)/.test(FORMULAIRE),
+  'une annonce sans adresse ne peut pas etre prevenue, et son auteur ne le sait pas',
+);
+verifier(
+  'le champ est marque obligatoire a l ecran',
+  /label="Email"[\s\S]{0,300}obligatoire/.test(FORMULAIRE),
+  "refuser un champ qui n'affiche pas qu'il est requis se lit comme une panne",
+);
+verifier(
+  "l'adresse part toujours, sans repli sur undefined",
+  /email: email\.trim\(\),/.test(FORMULAIRE) && !/email: email\.trim\(\) \|\| undefined/.test(FORMULAIRE),
+);
+verifier(
+  "L'API, ELLE, RESTE PERMISSIVE",
+  /email: z\.string\(\)\.trim\(\)\.email\(\)\.max\(160\)\.optional\(\)/.test(JOBS),
+  'exiger le champ cote serveur empecherait de publier depuis la v178, et de relire les anciennes annonces',
+);
+verifier(
+  'le message existe dans les cinq langues',
+  LANGUES.every((l) => {
+    const j = JSON.parse(lireMobile('src', 'i18n', 'locales', `${l}.json`)) as {
+      jobs?: Record<string, string>;
+    };
+    return typeof j.jobs?.needEmail === 'string' && j.jobs.needEmail.length > 3;
+  }),
+  'un message absent sort en francais au milieu d un ecran kabyle',
+);
+verifier(
+  "aucune langue ne recopie le francais",
+  new Set(
+    LANGUES.map(
+      (l) =>
+        (JSON.parse(lireMobile('src', 'i18n', 'locales', `${l}.json`)) as {
+          jobs: Record<string, string>;
+        }).jobs.needEmail,
+    ),
+  ).size === LANGUES.length,
+  'une traduction oubliee se voit ici, et nulle part ailleurs',
 );
 
 /* ------------------------------------------------------------------ */

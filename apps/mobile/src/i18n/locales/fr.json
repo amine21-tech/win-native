@@ -736,6 +736,7 @@
     "needSector": "Choisissez un secteur.",
     "needTitle": "La désignation du poste est nécessaire.",
     "needPhone": "Un numéro de téléphone est nécessaire.",
+    "needEmail": "Une adresse email est nécessaire : elle sert à vous prévenir avant la fin de votre annonce.",
     "sentTitle": "Annonce enregistrée",
     "sentBody": "Elle sera publiée dès que votre paiement de {{prix}} DA aura été constaté. Les {{jours}} jours de visibilité commencent à ce moment-là. Vous la retrouverez dans « Mes annonces ».",
     "sector": {

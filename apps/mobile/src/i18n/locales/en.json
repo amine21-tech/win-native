@@ -736,6 +736,7 @@
     "needSector": "Choose a sector.",
     "needTitle": "The job title is required.",
     "needPhone": "A phone number is required.",
+    "needEmail": "An email address is required: we use it to warn you before your advert ends.",
     "sentTitle": "Offer recorded",
     "sentBody": "It will go live once your payment of {{prix}} DA is confirmed. The {{jours}} days of visibility start then. You will find it under “My listings”.",
     "sector": {

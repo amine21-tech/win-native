@@ -153,6 +153,25 @@ export function PublishJobSheet({ visible, onClose, position }: Props) {
     if (!secteur) return setErreur(t('jobs.needSector'));
     if (titre.trim().length < 3) return setErreur(t('jobs.needTitle'));
     if (telephone.trim().length < 6) return setErreur(t('jobs.needPhone'));
+    /* L'ADRESSE DE COURRIEL DEVIENT OBLIGATOIRE A LA SAISIE — decision du 11 decembre.
+     *
+     * POURQUOI ELLE L'EST DEVENUE. Le serveur previent l'employeur vingt-quatre heures avant
+     * la fin de son annonce, pour qu'il puisse la renouveler ; une annonce sans adresse ne
+     * peut PAS etre prevenue, et son auteur decouvre la disparition en cherchant son offre.
+     *
+     * ELLE RESTE FACULTATIVE DANS L'API ET EN BASE, et ce n'est pas une incoherence : c'est
+     * exactement le traitement reserve a la ville le 10 novembre. Des centaines d'annonces
+     * existent deja sans adresse ; les refuser cote serveur ferait echouer leur RELECTURE, et
+     * exiger le champ dans l'API ferait echouer la publication depuis toute version
+     * precedente de l'application — un employeur reste sur la v178 ne pourrait plus publier,
+     * sans comprendre pourquoi. C'est donc le FORMULAIRE qui exige, et lui seul.
+     *
+     * LA VERIFICATION EST VOLONTAIREMENT SOMMAIRE : du texte, un @, un point apres. Une
+     * expression plus savante refuse des adresses valides — et aucune expression ne dit si la
+     * boite existe. Le seul juge est le courriel qui arrive. */
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      return setErreur(t('jobs.needEmail'));
+    }
     if (ville.trim().length < 2) return setErreur(t('jobs.needCity'));
     if (!position) return setErreur(t('jobs.needPosition'));
 
@@ -217,7 +236,8 @@ export function PublishJobSheet({ visible, onClose, position }: Props) {
           phone: telephone.trim(),
           whatsapp: whatsapp.trim() || undefined,
           viber: viber.trim() || undefined,
-          email: email.trim() || undefined,
+          /* Plus de `|| undefined` : le formulaire vient de garantir qu'elle est la. */
+          email: email.trim(),
           lat: lieu.lat,
           lon: lieu.lon,
           houseNumber: numero.trim() || undefined,
@@ -555,7 +575,16 @@ export function PublishJobSheet({ visible, onClose, position }: Props) {
               />
               <Champ label="WhatsApp" valeur={whatsapp} onChange={setWhatsapp} clavier="phone-pad" />
               <Champ label="Viber" valeur={viber} onChange={setViber} clavier="phone-pad" />
-              <Champ label="Email" valeur={email} onChange={setEmail} clavier="email-address" />
+              <Champ
+                label="Email"
+                valeur={email}
+                onChange={setEmail}
+                /* L'INDICE EST SANS LANGUE, et c'est pour cela qu'il n'est pas traduit : une
+                 * adresse s'ecrit de la meme facon dans les cinq langues de l'application. */
+                indice="nom@exemple.com"
+                clavier="email-address"
+                obligatoire
+              />
 
               <Text style={styles.intituleSection}>{t('jobs.paymentSection')}</Text>
               <View style={styles.colonne}>
