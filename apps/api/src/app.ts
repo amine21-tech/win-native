@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env, isProduction } from './env.js';
+import { PERIODE_PASSE_MS, passerLesRelances } from './lib/relanceAnnonces.js';
 import auth from './plugins/auth.js';
 import errors from './plugins/errors.js';
 import realtime from './realtime/index.js';
@@ -102,6 +103,36 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(alerteRoutes);
   await app.register(paymentRoutes);
   await app.register(unlockRoutes);
+
+  /* ------------------------------------------------- LA PASSE DE RELANCE DES ANNONCES
+   *
+   * Demande du 11 decembre : prevenir l'employeur vingt-quatre heures avant la fin de son
+   * annonce. C'est la SEULE tache periodique de cette API, et le commentaire de
+   * lib/relanceAnnonces.ts dit pourquoi elle ne pouvait pas etre evitee : personne ne lit
+   * l'annonce a l'instant ou il faut ecrire.
+   *
+   * `unref()` EST INDISPENSABLE : sans lui, Node garde le processus vivant pour ce minuteur et
+   * `app.close()` ne rend jamais la main — le conteneur ne s'arreterait qu'au bout du delai de
+   * grace de Docker, soit dix secondes ajoutees a chaque redeploiement.
+   *
+   * LA PREMIERE PASSE EST DIFFEREE D'UNE MINUTE. Au demarrage, la base vient d'etre jointe et
+   * les migrations peuvent encore tourner ; une relance lancee dans la meme seconde pourrait
+   * interroger une colonne qui n'existe pas encore.
+   *
+   * ELLE N'EST PAS ENREGISTREE EN DEVELOPPEMENT NI EN TEST. `tsx watch` recree l'application a
+   * chaque sauvegarde de fichier, et chaque exemplaire ajouterait son minuteur : on finirait
+   * par relancer les memes employeurs plusieurs fois depuis un poste de travail branche sur la
+   * base de production. */
+  if (isProduction) {
+    const demarrer = setTimeout(() => {
+      void passerLesRelances(app.log);
+      const periodique = setInterval(() => void passerLesRelances(app.log), PERIODE_PASSE_MS);
+      periodique.unref();
+      app.addHook('onClose', async () => clearInterval(periodique));
+    }, 60_000);
+    demarrer.unref();
+    app.addHook('onClose', async () => clearTimeout(demarrer));
+  }
 
   return app;
 }

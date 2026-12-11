@@ -129,6 +129,32 @@ const schema = z.object({
    */
   CONTRIBUTOR_CODE: z.string().min(4).default('0000'),
 
+  /**
+   * BOITE D'ENVOI DES COURRIELS — relance des annonces d'emploi, 11 decembre.
+   *
+   * Forme attendue : `smtps://utilisateur:motdepasse@smtp.exemple.com:465`, ou `smtp://...:587`
+   * pour une liaison qui passe en TLS apres connexion. Le mot de passe est dans l'URL, donc
+   * cette variable ne va JAMAIS dans le depot : uniquement dans le `.env` du serveur, au meme
+   * titre que DATABASE_URL.
+   *
+   * FACULTATIVE, ET C'EST VOULU. Sans elle, l'API demarre normalement et toute l'application
+   * fonctionne ; seule la relance ne part pas, et elle le dit dans le journal sans marquer
+   * aucune annonce comme prevenue. La rendre obligatoire aurait fait tomber la carte et la
+   * navigation le jour ou la boite n'existe pas encore.
+   */
+  SMTP_URL: urlFacultative,
+
+  /** Expediteur affiche, par exemple `WIN <noreply@win-dz.com>`. Du domaine de la boite. */
+  MAIL_FROM: z.string().default(''),
+
+  /**
+   * Adresse a laquelle l'employeur repond pour renouveler. Vide : on repond a l'expediteur.
+   *
+   * ELLE N'EST PAS DECORATIVE : la relance se termine par << c'est a vous de renouveler >>, et
+   * un employeur qui repond a une adresse `noreply` ne renouvelle rien.
+   */
+  MAIL_REPONDRE_A: z.string().default(''),
+
   /** Origines autorisees, separees par des virgules. `*` en developpement. */
   CORS_ORIGINS: z.string().default('*'),
 

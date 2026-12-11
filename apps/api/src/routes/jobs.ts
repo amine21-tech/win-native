@@ -13,6 +13,7 @@ import {
   type FormuleEmploi,
 } from '@win/shared';
 import { HttpError, notFound, parse } from '../lib/http.js';
+import { passerLesRelances } from '../lib/relanceAnnonces.js';
 
 /**
  * MODULE EMPLOI — offres geolocalisees (point 11 du client, 27 octobre).
@@ -94,6 +95,15 @@ const creationInput = z.object({
    * route, et retombe sur la position du telephone si le geocodeur ne trouve rien. Le serveur
    * recoit donc toujours une position utilisable, et n'a pas a dependre d'un service externe
    * pour enregistrer une annonce payee. */
+  /* RENOUVELLEMENT — << et c'est a lui de renouveler >> (11 decembre).
+   *
+   * Renouveler, c'est DEPOSER A NOUVEAU : nouveau versement, donc nouveau passage par la
+   * verification de l'administrateur. On ne prolonge pas l'annonce expiree, et ce n'est pas
+   * une subtilite — prolonger reviendrait a offrir des jours que personne n'a encaisses.
+   *
+   * Ce champ ne fait donc que GARDER LE LIEN vers l'annonce precedente, pour que l'espace
+   * admin puisse reconnaitre un habitue au lieu de comparer des titres a la main. */
+  renouvelleDe: z.string().uuid().optional(),
   houseNumber: z.string().trim().max(20).optional(),
   street: z.string().trim().max(160).optional(),
   city: z.string().trim().max(80).optional(),
@@ -233,7 +243,7 @@ const routes: FastifyPluginAsync = async (app) => {
         sector, title, company, contract, salary, description,
         phone, whatsapp, viber, email, wilaya, geom,
         house_number, street, city, postcode,
-        formule, duree, payment_method, payment_ref, created_by
+        formule, duree, payment_method, payment_ref, created_by, renouvelee_de
       ) VALUES (
         ${input.sector}, ${input.title}, ${input.company ?? null}, ${input.contract},
         ${input.salary ?? null}, ${input.description ?? null},
@@ -243,7 +253,8 @@ const routes: FastifyPluginAsync = async (app) => {
         ${input.houseNumber ?? null}, ${input.street ?? null},
         ${input.city ?? null}, ${input.postcode ?? null},
         ${input.formule}, ${input.duree},
-        ${input.paymentMethod ?? null}, ${input.paymentRef ?? null}, ${req.deviceId!}
+        ${input.paymentMethod ?? null}, ${input.paymentRef ?? null}, ${req.deviceId!},
+        ${input.renouvelleDe ?? null}
       )
       RETURNING id
     `)) as unknown as { id: string }[];
@@ -310,15 +321,23 @@ const routes: FastifyPluginAsync = async (app) => {
 
   /** Annonces en attente de verification du paiement. */
   app.get('/admin/jobs', { preHandler: [app.requireAdmin] }, async (req) => {
+    /* `suspended` entre dans la liste le 11 decembre : sans lui, l'espace admin pourrait
+     * masquer une annonce et ne plus jamais la retrouver pour la remettre en ligne. */
     const statut = (req.query as { status?: string }).status ?? 'pending';
-    if (!['pending', 'active', 'rejected'].includes(statut)) {
-      throw new HttpError(400, 'etat_invalide', 'Etat attendu : pending, active ou rejected.');
+    if (!['pending', 'active', 'rejected', 'suspended'].includes(statut)) {
+      throw new HttpError(
+        400,
+        'etat_invalide',
+        'Etat attendu : pending, active, rejected ou suspended.',
+      );
     }
     const rows = await db.execute(sql`
       SELECT j.id, j.sector, j.title, j.company, j.phone, j.wilaya, j.status,
              j.formule, j.duree,
              j.payment_method AS "paymentMethod", j.payment_ref AS "paymentRef",
              j.created_at AS "createdAt", j.expires_at AS "expiresAt",
+             j.email, j.suspended_at AS "suspendedAt", j.suspended_motif AS "suspendedMotif",
+             j.relance_envoyee_at AS "relanceEnvoyeeAt",
              a.display_name AS "activatedByName"
       FROM job_offers j
       LEFT JOIN admins a ON a.id = j.activated_by
@@ -377,6 +396,125 @@ const routes: FastifyPluginAsync = async (app) => {
       return { ok: true };
     },
   );
+
+  /* ------------------------------------------------- desactiver, remettre, supprimer
+   *
+   * Demande d'arsanne du 11 decembre : << on va ajouter un espace dans administrateur pour
+   * que l'administrateur puisse desactiver une annonce >> ... << et dans l'espace admin, on
+   * va donner la main a l'administrateur pour supprimer une annonce >>.
+   *
+   * DEUX GESTES DISTINCTS, ET LA DISTINCTION EST TOUT L'INTERET. Desactiver est REVERSIBLE :
+   * l'annonce quitte l'ecran, l'administrateur peut la remettre. Supprimer est DEFINITIF :
+   * la ligne et ses photos partent. Un espace d'administration qui ne proposerait que la
+   * suppression obligerait a detruire pour verifier un doute. */
+
+  /**
+   * Masquer une annonce active. Reversible.
+   *
+   * ELLE N'EST PAS PROLONGEE PENDANT CE TEMPS : `expires_at` n'est pas touche. L'employeur a
+   * achete des jours de calendrier, et rendre le temps masque a une annonce qu'on vient de
+   * masquer pour un motif serait un cadeau fait a l'envers.
+   */
+  app.post<{ Params: { id: string }; Body: { motif?: string } }>(
+    '/admin/jobs/:id/suspend',
+    { preHandler: [app.requireAdmin] },
+    async (req) => {
+      const motif = (req.body?.motif ?? '').trim().slice(0, 500) || null;
+      const rows = (await db.execute(sql`
+        UPDATE job_offers
+        SET status = 'suspended',
+            suspended_at = now(),
+            suspended_by = ${req.admin!.id},
+            suspended_motif = ${motif}
+        WHERE id = ${req.params.id} AND status = 'active'
+        RETURNING id
+      `)) as unknown as { id: string }[];
+      if (rows.length === 0) throw notFound();
+      await db.execute(sql`
+        INSERT INTO moderation_log (entity_type, entity_id, action, admin_id, after)
+        VALUES ('job_offer', ${req.params.id}, 'suspend', ${req.admin!.id},
+                ${JSON.stringify({ motif })}::jsonb)
+      `);
+      return { ok: true };
+    },
+  );
+
+  /**
+   * Remettre en ligne une annonce masquee.
+   *
+   * ON NE REND PAS LE TEMPS, mais on ne retient pas non plus une annonce dont l'echeance est
+   * passee pendant la suspension : elle redevient `active` et la requete publique, qui
+   * compare `expires_at` a l'heure courante, ne la servira pas. C'est le comportement juste —
+   * remettre en ligne n'est pas renouveler.
+   */
+  app.post<{ Params: { id: string } }>(
+    '/admin/jobs/:id/restore',
+    { preHandler: [app.requireAdmin] },
+    async (req) => {
+      const rows = (await db.execute(sql`
+        UPDATE job_offers
+        SET status = 'active', suspended_at = NULL, suspended_by = NULL, suspended_motif = NULL
+        WHERE id = ${req.params.id} AND status = 'suspended'
+        RETURNING id, expires_at AS "expiresAt"
+      `)) as unknown as { id: string; expiresAt: string | null }[];
+      if (rows.length === 0) throw notFound();
+      await db.execute(sql`
+        INSERT INTO moderation_log (entity_type, entity_id, action, admin_id)
+        VALUES ('job_offer', ${req.params.id}, 'restore', ${req.admin!.id})
+      `);
+      return { ok: true, expiresAt: rows[0]?.expiresAt ?? null };
+    },
+  );
+
+  /**
+   * Supprimer une annonce, DEFINITIVEMENT.
+   *
+   * LE JOURNAL EST ECRIT AVANT LA SUPPRESSION, et l'ordre n'est pas un detail : apres le
+   * DELETE la ligne n'existe plus, et il n'y aurait plus rien a recopier. Le journal garde
+   * donc le titre, l'enseigne et le telephone — de quoi repondre a un employeur qui
+   * telephonerait pour demander ou est passee son annonce payee.
+   *
+   * `place_photos` part avec elle par la cascade declaree en migration 0013. C'est voulu : une
+   * photo de chantier sans son annonce n'est plus rattachee a rien et resterait sur le disque
+   * sans que personne ne sache a quoi elle servait.
+   *
+   * AUCUNE RESTAURATION N'EST OFFERTE, contrairement a la suppression d'un lieu. Un lieu
+   * supprime par erreur se recree a l'identique depuis le journal ; une annonce, non : elle
+   * porte un paiement, une duree deja entamee et des photos envoyees par l'employeur. La
+   * desactivation existe precisement pour ne pas avoir a supprimer en cas de doute.
+   */
+  app.delete<{ Params: { id: string } }>(
+    '/admin/jobs/:id',
+    { preHandler: [app.requireAdmin] },
+    async (req) => {
+      const avant = (await db.execute(sql`
+        SELECT id, sector, title, company, phone, email, wilaya, status, formule, duree,
+               created_at AS "createdAt", expires_at AS "expiresAt"
+        FROM job_offers WHERE id = ${req.params.id}
+      `)) as unknown as Record<string, unknown>[];
+      if (avant.length === 0) throw notFound();
+
+      await db.execute(sql`
+        INSERT INTO moderation_log (entity_type, entity_id, action, admin_id, before)
+        VALUES ('job_offer', ${req.params.id}, 'delete', ${req.admin!.id},
+                ${JSON.stringify(avant[0] ?? {})}::jsonb)
+      `);
+      await db.execute(sql`DELETE FROM job_offers WHERE id = ${req.params.id}`);
+      return { ok: true };
+    },
+  );
+
+  /**
+   * Forcer une passe de relance, depuis l'espace admin.
+   *
+   * LA PASSE TOURNE DEJA TOUTE SEULE toutes les quinze minutes (voir app.ts). Cette route ne
+   * la remplace pas : elle permet de la declencher a la demande apres avoir renseigne la boite
+   * d'envoi, et surtout de LIRE CE QU'ELLE TROUVE — combien d'annonces ont ete prevenues, et
+   * combien ne pouvaient pas l'etre faute d'adresse de courriel.
+   */
+  app.post('/admin/jobs/relances', { preHandler: [app.requireAdmin] }, async (req) => {
+    return passerLesRelances(req.log);
+  });
 };
 
 export default routes;
