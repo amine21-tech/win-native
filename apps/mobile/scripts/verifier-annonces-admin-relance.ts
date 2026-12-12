@@ -100,6 +100,15 @@ function routeDe(chemin: string): string {
 }
 
 const FORMULAIRE = sansCommentaires(lireMobile('src', 'components', 'PublishJobSheet.tsx'));
+const ECRAN_ADMIN = sansCommentaires(lireMobile('app', 'admin.tsx'));
+
+/** Le composant des annonces d'emploi de l'ecran admin, isole du reste du fichier. */
+function ecranEmploi(): string {
+  const i = ECRAN_ADMIN.indexOf('function JobOffers');
+  if (i < 0) return '';
+  const fin = ECRAN_ADMIN.indexOf('\ntype Correction', i);
+  return ECRAN_ADMIN.slice(i, fin < 0 ? ECRAN_ADMIN.length : fin);
+}
 const LANGUES = ['fr', 'en', 'ar', 'dz', 'kab'] as const;
 
 /* ------------------------------------------------------------------ */
@@ -398,6 +407,88 @@ verifier(
     ),
   ).size === LANGUES.length,
   'une traduction oubliee se voit ici, et nulle part ailleurs',
+);
+
+/* ------------------------------------------------------------------ */
+console.log("\nL ESPACE ADMIN DE L APPLICATION SAIT MASQUER, REMETTRE ET SUPPRIMER");
+
+verifier(
+  'les trois etats ont leur onglet',
+  /VUES_JOBS = \['pending', 'active', 'suspended'\] as const/.test(ECRAN_ADMIN),
+  "sans l'onglet, une annonce masquee ne se retrouve plus pour etre remise en ligne",
+);
+verifier(
+  'chaque onglet a son libelle et sa liste vide',
+  /ETIQUETTE_VUE: Record<VueJobs, string>/.test(ECRAN_ADMIN) &&
+    /VIDE_VUE: Record<VueJobs, string>/.test(ECRAN_ADMIN),
+  'un etat ajoute sans libelle ne compile plus : c est le typage qui tient la regle',
+);
+verifier(
+  'masquer n est propose que sur une annonce PUBLIEE',
+  /o\.status === 'active' \? \([\s\S]{0,400}'suspend'/.test(ecranEmploi()),
+);
+verifier(
+  'remettre en ligne n est propose que sur une annonce MASQUEE',
+  /o\.status === 'suspended' \? \([\s\S]{0,400}'restore'/.test(ecranEmploi()),
+);
+verifier(
+  'supprimer passe par une confirmation',
+  /Alert\.alert\(t\('admin\.jobsDeleteTitle'\)/.test(ecranEmploi()),
+  'la seule action de cet ecran qui ne se defait pas',
+);
+verifier(
+  "le titre de l'annonce est dans la question",
+  /t\('admin\.jobsDeleteBody', \{ title: o\.title \}\)/.test(ecranEmploi()),
+  'une liste d annonces se ressemble : sans le nom, on en supprime une autre',
+);
+verifier(
+  "supprimer n'est PAS offert sur une annonce en attente",
+  /o\.status === 'active' \|\| o\.status === 'suspended' \? \([\s\S]{0,300}supprimer\(o\)/.test(
+    ecranEmploi(),
+  ),
+  '<< Refuser >> dit la meme chose en gardant la ligne et sa trace',
+);
+verifier(
+  "l'annonce qu'on ne peut pas prevenir est signalee",
+  /jobsNoEmail/.test(ecranEmploi()) && /!o\.email \?/.test(ecranEmploi()),
+  "c'est le seul cas de cet ecran qui demande une action de l'administrateur",
+);
+verifier(
+  'la date de relance COMMANDE son affichage',
+  /\) : o\.relanceEnvoyeeAt \? \(/.test(ecranEmploi()) && /jobsWarned/.test(ecranEmploi()),
+  /* ON EPROUVE LA CONDITION, ET NON LA PRESENCE DU NOM. Premiere version de cette regle :
+   * `/relanceEnvoyeeAt/.test(...)`. Remplacer la condition par `false` la laissait VERTE,
+   * parce que le nom survit dans l'appel qui met la date en forme juste en dessous. C'est la
+   * deuxieme fois dans ce fichier qu'une regle prouve que le code PARLE d'une chose au lieu de
+   * prouver qu'il la FAIT — la premiere etait `expires_at > now()` dans la reclamation. */
+  'pour repondre a << mon annonce a disparu sans qu on me previenne >>',
+);
+
+const CLES_ADMIN = [
+  'jobsSuspended',
+  'jobsNoneSuspended',
+  'jobsSuspend',
+  'jobsRestore',
+  'jobsDelete',
+  'jobsDeleteTitle',
+  'jobsDeleteBody',
+  'jobsSuspendedSince',
+  'jobsWarned',
+  'jobsNoEmail',
+];
+const admin = (l: string) =>
+  (JSON.parse(lireMobile('src', 'i18n', 'locales', `${l}.json`)) as {
+    admin: Record<string, string>;
+  }).admin;
+
+verifier(
+  `les ${CLES_ADMIN.length} libelles existent dans les cinq langues`,
+  LANGUES.every((l) => CLES_ADMIN.every((c) => typeof admin(l)[c] === 'string' && admin(l)[c]!.length > 1)),
+);
+verifier(
+  'aucun libelle ne recopie le francais',
+  CLES_ADMIN.every((c) => LANGUES.filter((l) => l !== 'fr').every((l) => admin(l)[c] !== admin('fr')[c])),
+  'une traduction oubliee sort en francais au milieu d un ecran arabe',
 );
 
 /* ------------------------------------------------------------------ */

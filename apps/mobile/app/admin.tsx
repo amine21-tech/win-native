@@ -625,6 +625,34 @@ type JobOffer = {
   duree: DureeEmploi;
   createdAt: string;
   expiresAt: string | null;
+  /* AJOUTS DU 12 DECEMBRE. `email` n'est pas la pour etre affichee : elle dit si l'annonce
+   * PEUT etre relancee. Elle est facultative depuis l'origine du module, et une annonce sans
+   * adresse disparait sans que personne n'ait pu prevenir son auteur. */
+  email: string | null;
+  suspendedAt: string | null;
+  suspendedMotif: string | null;
+  relanceEnvoyeeAt: string | null;
+};
+
+/* LES TROIS ETATS QUE L'ADMINISTRATEUR REGARDE, et les libelles qui vont avec.
+ *
+ * UNE TABLE PLUTOT QU'UNE SUITE DE TERNAIRES, et le choix se justifie au troisieme onglet :
+ * `vue === 'pending' ? a : b` devenait `vue === 'pending' ? a : vue === 'active' ? b : c`,
+ * ecrit deux fois a deux endroits du fichier. C'est la forme qu'on relit trois fois avant de
+ * voir lequel des trois cas manque. Ici, un etat ajoute sans son libelle ne compile pas. */
+const VUES_JOBS = ['pending', 'active', 'suspended'] as const;
+type VueJobs = (typeof VUES_JOBS)[number];
+
+const ETIQUETTE_VUE: Record<VueJobs, string> = {
+  pending: 'admin.jobsPending',
+  active: 'admin.jobsActive',
+  suspended: 'admin.jobsSuspended',
+};
+
+const VIDE_VUE: Record<VueJobs, string> = {
+  pending: 'admin.jobsEmpty',
+  active: 'admin.jobsNoneActive',
+  suspended: 'admin.jobsNoneSuspended',
 };
 
 /**
@@ -640,7 +668,7 @@ type JobOffer = {
  */
 function JobOffers({ token, colors }: { token: string; colors: Palette }) {
   const { t } = useTranslation();
-  const [vue, setVue] = useState<'pending' | 'active'>('pending');
+  const [vue, setVue] = useState<VueJobs>('pending');
   const query = useQuery({
     queryKey: ['admin', 'jobs', vue],
     queryFn: () => api<{ items: JobOffer[] }>(`/admin/jobs?status=${vue}`, { adminToken: token }),
@@ -649,7 +677,10 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  const decider = async (id: string, action: 'activate' | 'reject') => {
+  const decider = async (
+    id: string,
+    action: 'activate' | 'reject' | 'suspend' | 'restore',
+  ) => {
     setBusy(id);
     setErreur(null);
     try {
@@ -664,6 +695,38 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
     }
   };
 
+  /**
+   * SUPPRIMER PASSE PAR UNE CONFIRMATION, ET C'EST LA SEULE ACTION DE CET ECRAN QUI EN A UNE.
+   *
+   * Les trois autres se defont : une annonce refusee peut etre reactivee en base, une annonce
+   * masquee se remet en ligne d'un bouton. Celle-ci, non. La ligne part, ses photos partent
+   * avec elle par la cascade, et il ne reste que la trace ecrite dans le journal du serveur —
+   * de quoi repondre a l'employeur, pas de quoi lui rendre son annonce.
+   *
+   * LE TITRE DE L'ANNONCE EST DANS LA QUESTION. Une liste d'annonces se ressemble beaucoup :
+   * meme secteur, meme wilaya, parfois le meme employeur. << Supprimer cette annonce ? >>
+   * sans nom, c'est la facon la plus sure d'en supprimer une autre.
+   */
+  const supprimer = (o: JobOffer) => {
+    Alert.alert(t('admin.jobsDeleteTitle'), t('admin.jobsDeleteBody', { title: o.title }), [
+      { text: t('addPlace.cancel'), style: 'cancel' },
+      {
+        text: t('admin.jobsDelete'),
+        style: 'destructive',
+        onPress: () => {
+          setBusy(o.id);
+          setErreur(null);
+          void avecDelai((signal) =>
+            api(`/admin/jobs/${o.id}`, { method: 'DELETE', adminToken: token, signal }),
+          )
+            .then(() => query.refetch())
+            .catch((e: unknown) => setErreur(messageEchec(e, t)))
+            .finally(() => setBusy(null));
+        },
+      },
+    ]);
+  };
+
   const items = query.data?.items ?? [];
 
   return (
@@ -674,7 +737,7 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
       </Text>
 
       <View style={styles.onglets}>
-        {(['pending', 'active'] as const).map((v) => (
+        {VUES_JOBS.map((v) => (
           <Pressable
             key={v}
             onPress={() => setVue(v)}
@@ -693,7 +756,7 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
                 fontSize: 13,
               }}
             >
-              {t(v === 'pending' ? 'admin.jobsPending' : 'admin.jobsActive')}
+              {t(ETIQUETTE_VUE[v])}
             </Text>
           </Pressable>
         ))}
@@ -702,7 +765,7 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
       {query.isLoading ? <ActivityIndicator color={colors.accent} /> : null}
       {!query.isLoading && items.length === 0 ? (
         <Text style={[typography.caption, { color: colors.textMuted }]}>
-          {t(vue === 'pending' ? 'admin.jobsEmpty' : 'admin.jobsNoneActive')}
+          {t(VIDE_VUE[vue])}
         </Text>
       ) : null}
       <LigneErreur message={erreur ?? (query.isError ? messageEchec(query.error, t) : null)} colors={colors} />
@@ -740,30 +803,97 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
             </Text>
           ) : null}
 
-          {o.status === 'pending' ? (
-            <View style={styles.modActions}>
-              {busy === o.id ? (
-                <ActivityIndicator color={colors.accent} />
-              ) : (
-                <>
+          {/* L'ETAT DE LA RELANCE, AU-DESSUS DES BOUTONS.
+              Le serveur previent l'employeur vingt-quatre heures avant la fin. L'administrateur
+              doit pouvoir repondre a << mon annonce a disparu sans qu'on me previenne >> sans
+              ouvrir la base, et surtout voir le cas qui demande une action de sa part : une
+              annonce SANS ADRESSE ne peut pas etre prevenue du tout. Celui-la est en rouge. */}
+          {o.status === 'active' || o.status === 'suspended' ? (
+            !o.email ? (
+              <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+                {t('admin.jobsNoEmail')}
+              </Text>
+            ) : o.relanceEnvoyeeAt ? (
+              <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
+                {t('admin.jobsWarned', {
+                  when: dateDepuisServeur(o.relanceEnvoyeeAt)?.toLocaleDateString() ?? '—',
+                })}
+              </Text>
+            ) : null
+          ) : null}
+
+          {o.suspendedAt ? (
+            <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+              {t('admin.jobsSuspendedSince', {
+                when: dateDepuisServeur(o.suspendedAt)?.toLocaleDateString() ?? '—',
+              })}
+              {o.suspendedMotif ? ` · ${o.suspendedMotif}` : ''}
+            </Text>
+          ) : null}
+
+          <View style={styles.modActions}>
+            {busy === o.id ? (
+              <ActivityIndicator color={colors.accent} />
+            ) : (
+              <>
+                {o.status === 'pending' ? (
+                  <>
+                    <Pressable
+                      onPress={() => void decider(o.id, 'reject')}
+                      style={[styles.smallBtn, { borderColor: colors.danger }]}
+                    >
+                      <Text style={{ color: colors.danger, fontWeight: '800' }}>{t('admin.reject')}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void decider(o.id, 'activate')}
+                      style={[styles.smallBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
+                    >
+                      <Text style={{ color: colors.accentText, fontWeight: '800' }}>
+                        {t('admin.jobsActivate')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+
+                {o.status === 'active' ? (
                   <Pressable
-                    onPress={() => void decider(o.id, 'reject')}
-                    style={[styles.smallBtn, { borderColor: colors.danger }]}
+                    onPress={() => void decider(o.id, 'suspend')}
+                    style={[styles.smallBtn, { borderColor: colors.border }]}
                   >
-                    <Text style={{ color: colors.danger, fontWeight: '800' }}>{t('admin.reject')}</Text>
+                    <Text style={{ color: colors.text, fontWeight: '800' }}>
+                      {t('admin.jobsSuspend')}
+                    </Text>
                   </Pressable>
+                ) : null}
+
+                {o.status === 'suspended' ? (
                   <Pressable
-                    onPress={() => void decider(o.id, 'activate')}
+                    onPress={() => void decider(o.id, 'restore')}
                     style={[styles.smallBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
                   >
                     <Text style={{ color: colors.accentText, fontWeight: '800' }}>
-                      {t('admin.jobsActivate')}
+                      {t('admin.jobsRestore')}
                     </Text>
                   </Pressable>
-                </>
-              )}
-            </View>
-          ) : null}
+                ) : null}
+
+                {/* SUPPRIMER N'EST PAS OFFERT SUR UNE ANNONCE EN ATTENTE, et ce n'est pas un
+                    oubli : elle n'a encore rien coute a personne, et << Refuser >> dit la meme
+                    chose en gardant la ligne et sa trace. Detruire a la place serait perdre le
+                    seul enregistrement de ce que l'employeur avait demande. */}
+                {o.status === 'active' || o.status === 'suspended' ? (
+                  <Pressable
+                    onPress={() => supprimer(o)}
+                    style={[styles.smallBtn, { borderColor: colors.danger }]}
+                  >
+                    <Text style={{ color: colors.danger, fontWeight: '800' }}>
+                      {t('admin.jobsDelete')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+          </View>
         </View>
       ))}
     </View>
