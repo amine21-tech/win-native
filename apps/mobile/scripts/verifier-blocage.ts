@@ -51,9 +51,18 @@ verifier(
 
 console.log('\nSEUIL DE DEGAGEMENT — une route rendue doit redevenir utilisable vite');
 verifier(
-  `route bloquee : ${VOTES_DEGAGEMENT} votes « plus la » suffisent`,
-  seuilDegagement('block') === 2,
+  'route bloquee : UN vote « plus la » suffit',
+  seuilDegagement('block') === 1,
   `${seuilDegagement('block')}`,
+);
+/* DEGAGER RESTE AU MOINS AUSSI FACILE QUE BLOQUER EST STRICT, et cet ecart est le vrai sujet.
+ * Il faut toujours DEUX temoins independants pour barrer une route — le document de decembre
+ * le demande explicitement — mais UN SEUL suffit pour la rouvrir. Le desequilibre est
+ * volontaire : il est plus grave de laisser fermee une route ouverte que l'inverse. */
+verifier(
+  'bloquer demande deux temoins, degager un seul',
+  TEMOINS_BLOCAGE === 2 && seuilDegagement('block') === 1,
+  `${TEMOINS_BLOCAGE} pour fermer, ${seuilDegagement('block')} pour rouvrir`,
 );
 /* << DEUX VOTES "DISPARU" DE 2 UTILISATEURS DIFFERENTS -> SYMBOLE RETIRE DE LA CARTE POUR
  * TOUS >>, ET POUR TOUS LES TYPES — point J du correctif v2 : << Cette correction s'applique a
@@ -63,29 +72,38 @@ verifier(
  * ON BALAIE LES QUATORZE TYPES plutot que d'en citer trois : la regle est universelle, et un
  * type oublie serait exactement le defaut que le client a rapporte — un symbole qui ne disparait
  * pas quand deux personnes disent qu'il n'est plus la. */
-const seuilsAutres = REPORT_KINDS.filter((k) => seuilDegagement(k) !== 2);
+const seuilsAutres = REPORT_KINDS.filter((k) => seuilDegagement(k) !== 1);
 verifier(
-  'les quatorze types demandent deux votes, sans exception',
+  'les quatorze types s effacent sur UN SEUL vote, sans exception',
   seuilsAutres.length === 0,
   seuilsAutres.length === 0
     ? `${REPORT_KINDS.length} types eprouves`
     : seuilsAutres.map((k) => `${k} -> ${seuilDegagement(k)}`).join(', '),
 );
+/* LE CHIFFRE EST ECRIT EN TOUTES LETTRES, et non lu depuis la constante qu'il juge : une
+ * regle qui se compare a elle-meme suit docilement la valeur qu'elle devrait surveiller.
+ * Le 1 vient du document de decembre et de la decision du 14, pas de constants.ts. */
 verifier(
-  `et le seuil general vaut bien ${ABSENT_VOTE_THRESHOLD}`,
-  ABSENT_VOTE_THRESHOLD === 2,
-  'il valait trois jusqu au correctif v2',
+  'et le seuil general vaut bien UN',
+  ABSENT_VOTE_THRESHOLD === 1,
+  'trois jusqu au correctif v2, deux jusqu au 14 decembre, un depuis la decision du client',
 );
 verifier(
   'le degagement est plus facile que la confirmation n\'est stricte',
   seuilDegagement('block') <= ABSENT_VOTE_THRESHOLD,
   'il est plus grave de laisser fermee une route ouverte que l\'inverse',
 );
-/* Chaque type doit rendre un seuil utilisable : un zero ou un negatif ferait disparaitre un
- * signalement au premier vote, voire sans aucun vote. */
+/* CHAQUE TYPE DOIT RENDRE UN SEUIL UTILISABLE. Le plancher etait DEUX ; il est UN depuis la
+ * decision du 14 decembre, et il ne peut pas descendre plus bas : a zero — ou pire, en
+ * negatif — un symbole disparaitrait SANS QU'AUCUN UTILISATEUR N'AIT RIEN DEMANDE, des sa
+ * creation. Ce n'est plus un seuil abaisse, c'est une carte qui s'efface toute seule.
+ *
+ * LE SEUIL DOIT AUSSI ETRE ENTIER : un 1.5 ne serait jamais atteint par un compteur de votes
+ * qui avance d'un en un, et le symbole deviendrait indestructible — l'exact oppose de ce que
+ * le client vient de demander. */
 for (const kind of REPORT_KINDS) {
   const seuil = seuilDegagement(kind as ReportKind);
-  if (seuil >= 2) continue;
+  if (Number.isInteger(seuil) && seuil >= 1) continue;
   verifier(`« ${kind} » a un seuil de degagement utilisable`, false, `${seuil}`);
 }
 

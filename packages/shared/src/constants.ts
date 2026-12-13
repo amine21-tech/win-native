@@ -161,7 +161,35 @@ export const TEMPORARY_TTL_MINUTES: Record<ReportKind, number> = {
  * compteur a zero (voir ci-dessous). Un symbole reel est traverse par des dizaines de
  * conducteurs par jour : il suffit qu'un seul le confirme pour annuler les deux autres.
  */
-export const ABSENT_VOTE_THRESHOLD = 2;
+/* UN SEUL VOTE DEPUIS LE 14 DECEMBRE, ET C'EST UNE DECISION, NON UNE CORRECTION.
+ *
+ *   << Un seul "a disparu" efface le symbole partout, definitivement. >> (document
+ *   << Symboles et fleches >>, decembre 2026) — << On va valider qu'un seul utilisateur
+ *   efface un symbole pour toute l'Algerie. Sans recours. Donc c'est ca la decision. >>
+ *   (arsanne, 14 decembre)
+ *
+ * DEUX DOCUMENTS DU CLIENT SE CONTREDISAIENT. Le correctif v2, point J, demandait DEUX votes
+ * pour tous les types : << Cette correction s'applique a TOUS les symboles et signalisations
+ * de la carte. >> Celui de decembre demande UN SEUL, et prend soin de dire pourquoi ce n'est
+ * pas la meme chose que la regle des deux temoins : << Pour la creation d'une route bloquee,
+ * la regle des 2 signalements independants reste valable : c'est pour CONFIRMER un blocage.
+ * Pour SUPPRIMER un symbole, 1 seul "a disparu" suffit. >>
+ *
+ * LE TERRAIN A TRANCHE AVANT NOUS. Le 13 decembre, le client supprime un dos d'ane qui
+ * n'existe pas, puis l'entend s'annoncer a cent cinquante metres au passage suivant. Son vote
+ * etait bien enregistre ; le symbole restait actif, faute d'un second temoin qui n'est jamais
+ * venu. Un symbole qu'on ne peut pas effacer seul ne s'efface pas du tout : sur une route peu
+ * frequentee, le second temoin n'existe pas.
+ *
+ * CE QUE CELA COUTE, ET IL FAUT L'ECRIRE : un seul appareil malveillant peut vider la carte,
+ * un symbole apres l'autre. LA TRACE RESTE ENTIERE — chaque vote est garde dans
+ * `report_votes` avec l'appareil qui l'a emis, et un effacement abusif se retrouve. C'est le
+ * recours, et c'est le seul.
+ *
+ * TEMOINS_BLOCAGE N'A PAS BOUGE : confirmer une route barree demande toujours deux temoins
+ * independants, comme le document le demande explicitement. On n'abaisse que la SUPPRESSION.
+ */
+export const ABSENT_VOTE_THRESHOLD = 1;
 
 /**
  * ROUTE BLOQUEE : DEUX TEMOINS POUR CONFIRMER (point 12 du client, 28 octobre).
@@ -198,7 +226,10 @@ export const RAYON_TEMOIN_M = 150;
  * laisser une route ouverte fermee que l'inverse, puisque le conducteur detourne ne decouvre
  * jamais son erreur.
  */
-export const VOTES_DEGAGEMENT = 2;
+/* UN SEUL, comme tous les autres types depuis le 14 decembre — voir
+ * ABSENT_VOTE_THRESHOLD. Degager reste au moins aussi facile que bloquer est
+ * strict : il est plus grave de laisser fermee une route ouverte que l'inverse. */
+export const VOTES_DEGAGEMENT = 1;
 
 /** Votes « plus la » necessaires pour retirer un signalement, selon son type. */
 export function seuilDegagement(kind: ReportKind): number {

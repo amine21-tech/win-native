@@ -321,9 +321,12 @@ verifier(
   /exclude_locations: input\.avoid/.test(lire('..', 'api', 'src', 'routes', 'routing.ts')),
   '<< aucun conducteur n\'y est guide >> — exclusion dure de Valhalla, pas une penalite',
 );
+/* << DEUX >> EST DEVENU << UN >> LE 14 DECEMBRE. Ce que cette regle prouve n'a pas bouge :
+ * le vote << Disparu >> rouvre la route a tout moment, quelle que soit la duree de vie
+ * restante. Seul le nombre de votes exiges a change, et il a change sur decision du client. */
 verifier(
-  'deux votes << Disparu >> la rouvrent a tout moment',
-  ABSENT_VOTE_THRESHOLD === 2,
+  'un vote << Disparu >> la rouvre a tout moment',
+  ABSENT_VOTE_THRESHOLD === 1,
   '<< facon B : fonctionne a TOUT MOMENT, quelle que soit la duree de vie restante >>',
 );
 

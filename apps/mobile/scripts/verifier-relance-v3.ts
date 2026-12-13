@@ -440,20 +440,34 @@ verifier(
     /toggleVoiceGuidance/.test(lire('src', 'store', 'session.ts')),
   'le meme interrupteur que l appui long du bouton de langue',
 );
+/* LA PHRASE DU DOCUMENT DE SEPTEMBRE DISAIT << 2 utilisateurs DIFFERENTS >>. Celui de
+ * decembre dit UN, et le client l'a confirme le 14. On garde ce que les deux demandent
+ * ensemble — un vote d'un AUTRE appareil efface le symbole — et on abaisse le nombre. */
 verifier(
-  '<< Quand 2 utilisateurs DIFFERENTS signalent "a disparu" -> symbole supprime >>',
-  ABSENT_VOTE_THRESHOLD === 2 &&
+  '<< Quand un utilisateur signale "a disparu" -> symbole supprime >>',
+  ABSENT_VOTE_THRESHOLD === 1 &&
     /after\.absentCount >= seuil/.test(routesReports) &&
     /SET status = 'removed'/.test(routesReports),
   `seuil = ${ABSENT_VOTE_THRESHOLD}`,
 );
+/* CE QUI SURVIT DU POINT J, ET CE QUI NE SURVIT PAS.
+ *
+ * Le correctif v2 demandait DEUX votes << pour TOUS les symboles et signalisations de la carte
+ * : Radar, Accident, Obstacle, Travaux, Animal... >>. Le document de decembre ramene ce nombre
+ * a UN, et le client l'a tranche le 14 : << Il suffit qu'un utilisateur supprime un symbole,
+ * il sera supprime de l'affichage et du son. >>
+ *
+ * CE QUE LE POINT J DEMANDAIT VRAIMENT RESTE ENTIER, et c'est pour cela que cette regle ne
+ * disparait pas : AUCUN TYPE N'A DE REGIME PARTICULIER. La route bloquee s'efface comme le
+ * radar, le dos d'ane comme le nid-de-poule. Seul le nombre a change ; l'uniformite, qui
+ * etait le fond de sa demande, est verifiee ici type par type. */
 verifier(
-  'deux votes pour TOUS les types de symboles — point J du correctif v2',
-  seuilDegagement('block') === 2 &&
-    seuilDegagement('radar') === 2 &&
-    seuilDegagement('bump') === 2 &&
-    seuilDegagement('pothole') === 2 &&
-    VOTES_DEGAGEMENT === 2,
+  'le meme seuil pour TOUS les types de symboles — point J du correctif v2',
+  seuilDegagement('block') === 1 &&
+    seuilDegagement('radar') === 1 &&
+    seuilDegagement('bump') === 1 &&
+    seuilDegagement('pothole') === 1 &&
+    VOTES_DEGAGEMENT === 1,
   '<< s applique a TOUS les symboles et signalisations de la carte >>',
 );
 verifier(
