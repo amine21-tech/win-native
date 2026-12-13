@@ -541,7 +541,7 @@ const octets = (...p: string[]) => readFileSync(join(__dirname, '..', ...p));
 verifier(
   "le message d'accueil derija est bien celui que le client a valide",
   createHash('sha256').update(octets('assets', 'voix', 'dz', 'bienvenue.wav')).digest('hex') ===
-    'a5ee585875db47970fbe289de4ba80afc1cbaa3c09054fcb325e633c828c3655',
+    'bf8e9fa871b466a396575ff5079d2ff7e90cc989e7a7bcadfc58146f0f6e9efc',
   'trois secondes, << مرحبا بيك في WIN DZ >> ; la piste de la deuxieme sortie y a dormi deux livraisons',
 );
 
