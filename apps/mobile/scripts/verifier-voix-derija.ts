@@ -24,7 +24,8 @@
  *
  * ON LE LANCE DEPUIS LA RACINE :  npx tsx apps/mobile/scripts/verifier-voix-derija.ts
  */
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   CLES_DERIJA,
@@ -513,6 +514,53 @@ verifier(
   !/require\(/.test(REGLES_DZ) && !/react-native/.test(REGLES_DZ),
   "c est ce qui permet a ce verificateur d appeler la vraie fonction plutot que d en relire le texte",
 );
+
+/* --------------------------------------------------------------------------------
+ * LES OCTETS DES CLIPS, ET POURQUOI ON EN EST ARRIVE LA
+ * --------------------------------------------------------------------------------
+ * LA TABLE A ETE MELANGEE DEUX FOIS. Le 8 decembre, presque chaque cle portait le son d'une
+ * autre. Les prises nommees ont remis l'ensemble d'aplomb — SAUF UNE, et personne ne l'a vu :
+ * le locuteur avait appele son message d'accueil << bienvenu sur win >>, la table attendait
+ * << bienvenue darija >>, les deux noms ne se sont pas rencontres, et la cle a garde l'audio
+ * de la piste d'avant. Pendant deux livraisons, WIN souhaitait la bienvenue en disant
+ * << اخرج مع الخرجة الثانية >> — prenez la deuxieme sortie. C'est le client qui l'a entendu,
+ * au volant, le 13 decembre.
+ *
+ * AUCUN CONTROLE NE POUVAIT L'ATTRAPER, et c'est la vraie lecon. Tous ceux d'ici prouvent des
+ * REGLES : que la liste est complete, qu'une phrase incomplete se tait, qu'aucun texte ne
+ * passe a la synthese. Aucun ne regardait le CONTENU d'un fichier. Un clip valide reste un
+ * fichier de la bonne duree au bon format sous la bonne cle : tout etait vert.
+ *
+ * DEUX REGLES ICI, ET ELLES NE SE RECOUVRENT PAS. La premiere epingle la seule prise que le
+ * client a validee A L'OREILLE — seule une empreinte peut tenir ce genre de verite, car
+ * aucune regle ne sait ce qu'une voix dit. La seconde refuse que deux cles portent le meme
+ * son : un melange recopie, lui, laisse toujours un doublon derriere lui.
+ * -------------------------------------------------------------------------------- */
+const octets = (...p: string[]) => readFileSync(join(__dirname, '..', ...p));
+
+verifier(
+  "le message d'accueil derija est bien celui que le client a valide",
+  createHash('sha256').update(octets('assets', 'voix', 'dz', 'bienvenue.wav')).digest('hex') ===
+    'a5ee585875db47970fbe289de4ba80afc1cbaa3c09054fcb325e633c828c3655',
+  'trois secondes, << مرحبا بيك في WIN DZ >> ; la piste de la deuxieme sortie y a dormi deux livraisons',
+);
+
+for (const langue of ['dz', 'kab'] as const) {
+  const vus = new Map<string, string>();
+  const jumeaux: string[] = [];
+  for (const f of readdirSync(join(__dirname, '..', 'assets', 'voix', langue)).sort()) {
+    if (!f.endsWith('.wav')) continue;
+    const h = createHash('sha256').update(octets('assets', 'voix', langue, f)).digest('hex');
+    const deja = vus.get(h);
+    if (deja) jumeaux.push(`${deja} = ${f}`);
+    else vus.set(h, f);
+  }
+  verifier(
+    `aucune cle ${langue} ne porte le son d'une autre`,
+    jumeaux.length === 0,
+    jumeaux.join(', ') || 'un melange de la table laisse toujours un doublon derriere lui',
+  );
+}
 
 console.log('');
 if (echecs > 0) {
