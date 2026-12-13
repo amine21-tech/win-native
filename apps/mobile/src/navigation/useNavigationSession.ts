@@ -18,12 +18,22 @@ import {
   type RouteLocation,
   type RouteMode,
 } from './routing';
+import {
+  ENGAGEMENT_NEUF,
+  prochainEtatEngagement,
+  virageEngage,
+  type EtatEngagement,
+} from './engagementVirage';
 import { bearing, haversine, pointAu, type Language } from '../shared';
 import { useSession } from '../store/session';
 
 type Coords = { lat: number; lon: number };
 
-const MANEUVER_ARRIVAL_RADIUS_M = 30;
+/* LES TRENTE METRES ONT DISPARU, ET C'EST LE CORRECTIF DU 14 DECEMBRE. Cette constante
+ * faisait franchir la manoeuvre des qu'on APPROCHAIT du point, trente metres avant le virage :
+ * le panneau passait a la direction d'apres et les fleches cessaient de clignoter en plein
+ * abord du virage. La regle qui la remplace — atteindre le point PUIS s'en eloigner — vit dans
+ * engagementVirage.ts, qui porte la demonstration et n'importe rien. */
 /* Detection de la sortie d'itineraire — portage de `RoutingSession::OnLocationPositionChanged`
  * d'Organic Maps (libs/routing/routing_session.cpp, licence Apache 2.0), demande par le client.
  *
@@ -261,6 +271,8 @@ export function useNavigationSession(params: {
 
   const routeRef = useRef<Route | null>(null);
   const maneuverIndexRef = useRef(0);
+  /** Le virage en cours d'approche et le plus pres qu'on en ait ete — voir engagementVirage.ts. */
+  const engagementRef = useRef<EtatEngagement>(ENGAGEMENT_NEUF);
   /** Index du segment ou l'on se trouvait a la mesure precedente : point de depart de la
    * recherche suivante (voir locateOnRoute). */
   const segmentHintRef = useRef<number | undefined>(undefined);
@@ -527,22 +539,30 @@ export function useNavigationSession(params: {
     setTraveledM(traveled);
     setProgress(located);
 
-    // Une manoeuvre est franchie soit par proximite a son point exact, soit des que la
-    // position la plus proche sur le trace a depasse son index de depart — necessaire dans
-    // un virage serre, ou le GPS peut ne jamais repasser a moins de 30 m du point de
-    // manoeuvre tout en ayant clairement pris le virage. La boucle gere aussi le cas, rare,
-    // ou une mise a jour GPS saute plusieurs manoeuvres tres rapprochees d'un coup.
+    /* UNE MANOEUVRE EST FRANCHIE QUAND LE VIRAGE EST PRIS, et non quand on s'en approche.
+     *
+     * Deux chemins, et ils ne se recouvrent pas. Le premier est la regle du document de
+     * decembre : on ATTEINT le point du virage, puis on s'en ELOIGNE (engagementVirage.ts,
+     * qui porte le defaut qu'elle repare — les fleches s'eteignaient trente metres trop
+     * tot). Le second est l'avancee sur le trace, qui reste indispensable dans un virage
+     * serre ou le GPS ne repasse parfois jamais pres du point theorique.
+     *
+     * LA BOUCLE GERE LE CAS, RARE, ou une mise a jour GPS saute plusieurs manoeuvres tres
+     * rapprochees d'un coup. En avancant, on repart d'une memoire vierge : le plus pres
+     * qu'on ait ete du virage qu'on vient de prendre ne doit rien dire du suivant. */
     let idx = maneuverIndexRef.current;
+    let engagement = engagementRef.current;
     while (true) {
       const next = currentRoute.maneuvers[idx + 1];
       if (!next) break;
-      const closeToPoint =
-        haversine(position.lat, position.lon, next.point[1], next.point[0]) <
-        MANEUVER_ARRIVAL_RADIUS_M;
+      const distanceAuPoint = haversine(position.lat, position.lon, next.point[1], next.point[0]);
+      engagement = prochainEtatEngagement(engagement, idx + 1, distanceAuPoint);
       const passedByProgress = located.segmentIndex >= next.shapeIndex;
-      if (!closeToPoint && !passedByProgress) break;
+      if (!virageEngage(engagement, distanceAuPoint) && !passedByProgress) break;
       idx += 1;
+      engagement = ENGAGEMENT_NEUF;
     }
+    engagementRef.current = engagement;
     if (idx !== maneuverIndexRef.current) setManeuverIndex(idx);
 
     const speedMps = getSpeedRef.current?.() ?? 0;
