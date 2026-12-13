@@ -74,7 +74,12 @@ const LANGUAGE_PILLS: { code: Language | 'kab'; label: string; sous?: string; pr
    * On ecrivait ⴰⵎⴰⵣⵉⵖ (Amaziɣ), qui nomme la PERSONNE. La langue se dit ⵜⴰⵎⴰⵣⵉⵖⵜ
    * (Tamaziɣt) : le prefixe et le suffixe en t- -t font le feminin, comme en kabyle parle.
    * Correction validee par Mazigh ARHAB, cite par le client. */
-  { code: 'kab', label: 'Tamazight', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
+  /* L'ORTHOGRAPHE DU 13 DECEMBRE : << tu l'ecris comme ca : Tamaziyt >>, dictee par le client
+   * en entourant la pastille sur sa capture. On ecrivait << Tamazight >>, a l'anglaise.
+   * Le reste de l'application ecrit ce son avec le gamma — ⵜⴰⵎⴰⵣⵉⵖⵜ juste dessous, et
+   * << Ansuf yess-k ɣer WIN DZ >> dans l'accueil kabyle. Le client a demande un y, c'est un y :
+   * le nom d'une langue appartient a ceux qui la parlent, pas a une regle de transcription. */
+  { code: 'kab', label: 'Tamaziyt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
   { code: 'ar', label: 'عربي', pret: true },
   { code: 'en', label: 'EN', pret: true },
 ];
@@ -198,8 +203,18 @@ export function Header({ colors, top }: Props) {
               onPress={() => (p.pret ? pickLanguage(p.code as Language) : Alert.alert(t('app.soon'), t('app.soonBody')))}
               style={[styles.langPill, on && { backgroundColor: colors.accent }, !p.pret && styles.langPillSoon]}
             >
+              {/* LE NOM ENTIER OU RIEN, ET C'EST L'AUTRE MOITIE DE LA CORRECTION.
+                  << Tamazight >> sortait coupe — << Tamazig.. >> — parce que cinq pastilles se
+                  partagent la largeur a parts egales et que la plus longue ne tient pas. La
+                  raccourcir d'une lettre ne reglait rien de durable : la place depend de la
+                  taille de police du systeme, que le conducteur choisit. `adjustsFontSizeToFit`
+                  retrecit SEULEMENT le mot qui deborde — les quatre autres, courts, ne bougent
+                  pas d'un point. Un nom de langue tronque, sur le bouton qui sert a la choisir,
+                  est le seul endroit de l'application ou trois petits points coutent le sens. */}
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
                 style={[
                   styles.langLabel,
                   { color: on ? colors.accentText : colors.textMuted },

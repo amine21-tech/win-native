@@ -369,10 +369,24 @@ verifier(
   'Derija : nom phonetique en haut, ecriture arabe en bas',
   /\{ code: 'dz', label: 'Derija', sous: 'دارجة', pret: true \}/.test(codeEntete),
 );
+/* L'ORTHOGRAPHE A CHANGE LE 13 DECEMBRE, ET LA REGLE AVEC ELLE.
+ * << Tu l'ecris comme ca : Tamaziyt >>. On ecrivait << Tamazight >>, a l'anglaise. Ce
+ * controle epinglait l'ancienne graphie : il devait donc etre repris, et non contourne.
+ * Ce qu'il prouve n'a pas bouge d'un pouce — le nom phonetique en haut, le Tifinagh en bas,
+ * les deux ensemble — seule la graphie que le client a dictee a change. */
 verifier(
-  'Tamazight : nom phonetique en haut, Tifinagh en bas',
-  /\{ code: 'kab', label: 'Tamazight', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true \}/.test(codeEntete),
+  'Tamaziyt : nom phonetique en haut, Tifinagh en bas',
+  /\{ code: 'kab', label: 'Tamaziyt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true \}/.test(codeEntete),
   'les symboles Tifinagh deja presents dans WIN — rien n a ete reimporte',
+);
+/* ET LE NOM ENTIER, SUR LE BOUTON QUI SERT A CHOISIR LA LANGUE. Il sortait coupe —
+ * << Tamazig.. >> — parce que cinq pastilles se partagent la largeur a parts egales. Le
+ * raccourcir d'une lettre ne reglait rien : la place depend de la taille de police que le
+ * conducteur a choisie dans son systeme. */
+verifier(
+  "aucun nom de langue ne sort tronque de sa pastille",
+  /adjustsFontSizeToFit/.test(codeEntete) && /minimumFontScale=\{0\.\d+\}/.test(codeEntete),
+  'le mot qui deborde retrecit, les quatre autres ne bougent pas',
 );
 verifier(
   'LES CINQ LANGUES SONT TOUJOURS LA',
