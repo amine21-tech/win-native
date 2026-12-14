@@ -128,6 +128,17 @@ type Props = {
   lang: Language;
   arrived: boolean;
   /**
+   * L'ARRIVEE EST-ELLE DEJA ANNONCEE AILLEURS ? — maquette << Photo a l'arrivee >>, decembre.
+   *
+   * Sa maquette met << Vous etes arrive >> et le bouton << Terminer >> DANS LA CARTE PHOTO.
+   * Quand cette carte est a l'ecran, ce panneau se tait a l'arrivee plutot que d'ecrire la
+   * meme phrase vingt points plus bas : la nouvelle ne se lit pas deux fois.
+   *
+   * IL NE CHANGE RIEN AU RESTE DU TRAJET, et rien non plus quand la carte n'existe pas — la
+   * valeur par defaut est `false`, et c'est l'affichage d'avant decembre, mot pour mot.
+   */
+  arriveeAilleurs?: boolean;
+  /**
    * Limite reglementaire du troncon en cours, en km/h — point 6 du 22 novembre.
    *
    * ELLE NE SERT PAS A L'AFFICHER ICI mais a savoir si l'on est EN VILLE : c'est le critere du
@@ -161,6 +172,7 @@ export function PanneauDirection({
   ecartSuivanteM,
   lang,
   arrived,
+  arriveeAilleurs = false,
   limiteKmh,
   agglomeration,
   aggloVitesse,
@@ -224,6 +236,9 @@ export function PanneauDirection({
 
   /* L'ARRIVEE : le retour anticipe, pose APRES les hooks, jamais avant. */
   if (arrived || !maneuver) {
+    /* RIEN DU TOUT QUAND LA CARTE PHOTO PORTE DEJA LA PHRASE. Pas un cadre vide : `null`.
+     * Un bloc vide garderait sa hauteur et laisserait une bande verte sous la photo. */
+    if (arriveeAilleurs && arrived) return null;
     return (
       <View style={styles.bloc} pointerEvents="none">
         <Text style={styles.arrivee}>🏁  {t('nav.arrived')}</Text>

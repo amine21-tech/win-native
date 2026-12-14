@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Image,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -41,17 +42,26 @@ import type { PlacePhoto } from '../shared';
  * un panneau flottant aurait recouvert la colonne, qui est le defaut du 22 novembre.
  *
  * ================================================================================
- * << VOUS ETES ARRIVE >> ET << TERMINER >> NE SONT PAS REECRITS ICI
+ * << VOUS ETES ARRIVE >> ET << TERMINER >> SONT DANS LA CARTE — TRANCHE LE 14 DECEMBRE
  * ================================================================================
  *
- * Sa maquette de decembre les met dans la carte. L'application les affiche DEJA, a vingt
- * points dessous et dans le meme cadre vert : PanneauDirection ecrit << Vous etes arrive >>
- * des la derniere manoeuvre passee, et le bouton rouge du bandeau du bas — celui que sa
- * propre maquette garde, marque << Fin >> — termine la navigation.
+ *   << Sa maquette remet "Vous etes arrive" et un bouton "Terminer" dans la carte. Je garde
+ *   le meme design de la demande. >>
  *
- * LES REECRIRE LES MONTRERAIT DEUX FOIS, l'un sous l'autre. C'est le seul point de son
- * document que je n'applique pas a la lettre, et il attend sa reponse : si la carte doit etre
- * autonome, les deux lignes s'ajoutent ici en quelques minutes.
+ * CE PARAGRAPHE DISAIT LE CONTRAIRE HIER, ET IL FAUT SAVOIR POURQUOI. La carte avait ete
+ * livree sans ces deux elements, parce que l'application les affiche DEJA : PanneauDirection
+ * ecrit << Vous etes arrive >> vingt points dessous, dans le meme cadre vert, et le bouton
+ * rouge du bandeau du bas — celui que sa propre maquette garde, marque << Fin >> — termine la
+ * navigation. Les reecrire les montrait deux fois, l'un sous l'autre. La question lui a ete
+ * posee ; il a repondu que la maquette fait loi.
+ *
+ * LE DOUBLON EST DONC SUPPRIME DE L'AUTRE COTE, et non ici : quand cette carte est a l'ecran,
+ * PanneauDirection se tait a l'arrivee (`arriveeAilleurs`). La phrase reste donc unique, et
+ * c'est la carte qui la porte — comme sur sa maquette. Sans photo, rien ne change : le panneau
+ * reprend la phrase, exactement comme avant decembre.
+ *
+ * LE BOUTON DU BAS N'EST PAS RETIRE POUR AUTANT. Sa maquette le garde, et deux sorties valent
+ * mieux qu'une au volant : celle qui tombe sous le pouce et celle qu'on vient de lire.
  */
 export function PhotoArrivee({
   photos,
@@ -60,6 +70,8 @@ export function PhotoArrivee({
   maintenant,
   vip = false,
   reduite = false,
+  arrivee = false,
+  onTerminer,
 }: {
   /** Les photos de la communaute, LA MEILLEURE EN PREMIER — voir place/photoArrivee.ts. */
   photos: readonly PlacePhoto[];
@@ -73,6 +85,18 @@ export function PhotoArrivee({
   vip?: boolean;
   /** Une manoeuvre est annoncee dans les trente metres : la carte cede la place. */
   reduite?: boolean;
+  /**
+   * EST-ON ARRIVE ? La reponse vient de navigation/arrivee.ts, par l'ecran de carte — c'est la
+   * MEME que celle du bandeau, et pas une seconde regle ecrite ici.
+   *
+   * ELLE N'EST PAS << LA CARTE EST AFFICHEE >>, et la nuance est tout le sujet : la carte
+   * s'ouvre a CENT metres, l'arrivee se prononce quand il ne reste plus de manoeuvre a prendre.
+   * Entre les deux il y a les derniers metres, ou la photo sert justement a reconnaitre la
+   * facade — et ou annoncer l'arrivee serait faux.
+   */
+  arrivee?: boolean;
+  /** Ce que fait << Terminer >> : la meme chose que le bouton rouge du bas, le meme appel. */
+  onTerminer?: () => void;
 }) {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
@@ -121,59 +145,77 @@ export function PhotoArrivee({
 
   return (
     <View style={styles.cadre}>
-      {/* `thumbUrl` N'EST PAS UTILISE ICI, ET C'EST VOULU : la vignette est taillee pour le
-          carousel de la fiche, soit quelques dizaines de points. Etiree sur toute la largeur
-          d'un telephone, elle serait floue — et une photo floue a l'arrivee ne dit plus de
-          quel commerce il s'agit, qui est la seule raison de l'afficher.
-          LA FORME REDUITE, ELLE, S'EN SERT : a soixante-quatre points de large, la vignette
-          est nette et descend dix fois plus vite. */}
-      {photos.length === 1 ? (
-        <Image
-          source={{ uri: premiere.url }}
-          style={[styles.photo, { width }]}
-          resizeMode="cover"
-          accessible
-          accessibilityLabel={nom}
-        />
-      ) : (
-        /* LE GLISSEMENT : une page par photo, et l'index retenu a la fin du mouvement — non
-         * pendant, qui ferait sauter les points au moindre frottement du doigt. */
-        <ScrollView
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-            const suivante = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
-            setPage(Math.max(0, Math.min(suivante, photos.length - 1)));
-          }}
-        >
-          {photos.map((p) => (
-            <Image
-              key={p.id}
-              source={{ uri: p.url }}
-              style={[styles.photo, { width }]}
-              resizeMode="cover"
-              accessible
-              accessibilityLabel={nom}
-            />
-          ))}
-        </ScrollView>
-      )}
+      {/* LA ZONE DE L'IMAGE EST UN BLOC A ELLE, ET CE N'EST PAS UN ENVELOPPAGE DE CONFORT.
+          La legende et les points sont poses en absolu sur le BAS de leur parent. Tant que la
+          carte ne contenait que la photo, ce parent etait la carte entiere et tout tombait
+          juste. Le bouton << Terminer >> s'ajoute SOUS la photo : sans ce bloc, la legende
+          descendrait se coller au bas du bouton, et les points iraient se poser dessus. */}
+      <View style={styles.zonePhoto}>
+        {/* `thumbUrl` N'EST PAS UTILISE ICI, ET C'EST VOULU : la vignette est taillee pour le
+            carousel de la fiche, soit quelques dizaines de points. Etiree sur toute la largeur
+            d'un telephone, elle serait floue — et une photo floue a l'arrivee ne dit plus de
+            quel commerce il s'agit, qui est la seule raison de l'afficher.
+            LA FORME REDUITE, ELLE, S'EN SERT : a soixante-quatre points de large, la vignette
+            est nette et descend dix fois plus vite. */}
+        {photos.length === 1 ? (
+          <Image
+            source={{ uri: premiere.url }}
+            style={[styles.photo, { width }]}
+            resizeMode="cover"
+            accessible
+            accessibilityLabel={nom}
+          />
+        ) : (
+          /* LE GLISSEMENT : une page par photo, et l'index retenu a la fin du mouvement — non
+           * pendant, qui ferait sauter les points au moindre frottement du doigt. */
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              const suivante = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
+              setPage(Math.max(0, Math.min(suivante, photos.length - 1)));
+            }}
+          >
+            {photos.map((p) => (
+              <Image
+                key={p.id}
+                source={{ uri: p.url }}
+                style={[styles.photo, { width }]}
+                resizeMode="cover"
+                accessible
+                accessibilityLabel={nom}
+              />
+            ))}
+          </ScrollView>
+        )}
 
-      {/* << pastille or "VIP" si adresse VIP >> — en haut a droite, comme sa maquette. */}
-      {vip ? (
-        <View style={styles.coinVip}>
-          <Text style={styles.pastilleVip}>{t('place.vipBadge')}</Text>
-        </View>
-      ) : null}
+        {/* << pastille or "VIP" si adresse VIP >> — en haut a droite, comme sa maquette. */}
+        {vip ? (
+          <View style={styles.coinVip}>
+            <Text style={styles.pastilleVip}>{t('place.vipBadge')}</Text>
+          </View>
+        ) : null}
 
-      <View style={styles.legende}>
-        <Text style={styles.nom} numberOfLines={1}>
-          {sousTitre ? `${nom} · ${sousTitre}` : nom}
-        </Text>
-        <Text style={styles.mention} numberOfLines={1}>
-          {mention}
-        </Text>
+        <View style={styles.legende}>
+          {/* << ■ Vous etes arrive(e) ! >> EN TETE DE LA LEGENDE, comme sa maquette : la phrase
+              d'abord, le nom du lieu ensuite, la mention de la photo en dernier. L'ordre compte —
+              on apprend qu'on est arrive, PUIS ou l'on est.
+
+              LE MEME LIBELLE QUE LE PANNEAU, et non un second texte : `nav.arrived` existe dans
+              les cinq langues depuis le premier jour de la navigation. Ecrire ici une variante
+              donnerait deux phrases d'arrivee a traduire, et un jour deux phrases differentes. */}
+          {arrivee ? (
+            <Text style={styles.arrivee} numberOfLines={1}>
+              🏁  {t('nav.arrived')}
+            </Text>
+          ) : null}
+          <Text style={styles.nom} numberOfLines={1}>
+            {sousTitre ? `${nom} · ${sousTitre}` : nom}
+          </Text>
+          <Text style={styles.mention} numberOfLines={1}>
+            {mention}
+          </Text>
       </View>
 
       {/* << points sous l'image >> — seulement s'il y a plusieurs photos : un point unique ne
@@ -185,6 +227,37 @@ export function PhotoArrivee({
           ))}
         </View>
       ) : null}
+      </View>
+
+      {/* ================================================================================
+          << TERMINER >> — LE BOUTON DE SA MAQUETTE, SOUS LA PHOTO
+          ================================================================================
+
+          IL EST DANS LE FLUX ET NON POSE SUR L'IMAGE, pour deux raisons. La photo sert a
+          reconnaitre la facade : un bouton pose dessus en cache le quart. Et un bouton qui
+          flotte au-dessus d'un carousel qui glisse se declenche au doigt qui faisait glisser.
+
+          IL N'APPARAIT QU'A L'ARRIVEE, et le cadre grandit de sa hauteur a ce moment-la. Le
+          bandeau mesure sa propre hauteur par `onLayout` et la remonte a l'ecran de carte : la
+          colonne des dix boutons et le trace descendent donc tout seuls, sans qu'aucun nombre
+          soit ecrit ici. C'est la meme mecanique que la carte elle-meme.
+
+          LE MEME ROUGE QUE << Fin >>, ET LE MEME APPEL. Deux boutons qui coupent la navigation
+          doivent se reconnaitre au premier coup d'oeil ; une seconde couleur ferait croire a
+          une seconde action. `trip.close` est deja traduit dans les cinq langues — c'est le
+          << Terminer >> du resume de trajet, le meme mot pour la meme fin. */}
+      {arrivee && onTerminer ? (
+        <View style={styles.rangeeTerminer}>
+          <Pressable
+            onPress={onTerminer}
+            accessibilityRole="button"
+            accessibilityLabel={t('trip.close')}
+            style={styles.boutonTerminer}
+          >
+            <Text style={styles.libelleTerminer}>⏹  {t('trip.close')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -194,6 +267,8 @@ export function PhotoArrivee({
  * aussi : la carte est posee sur le bandeau vert, ou le texte est toujours blanc. */
 const OR = palette.light.gold300;
 const BLANC = palette.light.accentText;
+/** Le rouge de << Fin >>, pour << Terminer >> : la meme action, donc la meme couleur. */
+const ROUGE = palette.light.danger;
 
 const styles = StyleSheet.create({
   /* LES MARGES NEGATIVES ANNULENT LE PADDING DU BANDEAU : << largeur pleine >> veut dire d'un
@@ -222,7 +297,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
+  /** Le bloc de l'image : il borne les enfants poses en absolu. Aucune dimension propre — il
+   *  fait la hauteur de la photo, qui est la seule chose qu'il contienne. */
+  zonePhoto: { position: 'relative' },
   nom: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' as const },
+  /** << Vous etes arrive >> : la plus grosse ligne de la legende, au-dessus du nom du lieu. */
+  arrivee: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' as const, marginBottom: 2 },
   mention: { color: 'rgba(255,255,255,0.85)', fontSize: 11, marginTop: 1 },
   coinVip: { position: 'absolute', top: spacing.sm, right: spacing.sm },
   /* L'OR DE LA PASTILLE EST CELUI DE SA MAQUETTE (#F0B429), sur texte sombre : sur une photo
@@ -253,6 +333,24 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.45)',
   },
   pointActif: { backgroundColor: '#FFFFFF' },
+  /* LA RANGEE REND AU BOUTON LES MARGES QUE LA CARTE A RETIREES. La carte annule le padding du
+   * bandeau pour que la photo aille d'un bord a l'autre ; un bouton colle aux deux bords se
+   * lirait comme une barre, et non comme un bouton. */
+  rangeeTerminer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
+  },
+  /* LE ROUGE DE << Fin >>, RELEVE DANS LE THEME ET NON RECOPIE : `danger`, la meme teinte que le
+   * bouton du bandeau du bas, de jour comme de nuit. */
+  boutonTerminer: {
+    backgroundColor: ROUGE,
+    borderRadius: radius.md,
+    paddingVertical: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  libelleTerminer: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' as const },
   /* LA FORME REDUITE GARDE LES MARGES DU BANDEAU, elle : une seule ligne alignee sur le reste
    * du texte, et non une bande pleine largeur qui redeviendrait un second cadre. */
   cadreReduit: {

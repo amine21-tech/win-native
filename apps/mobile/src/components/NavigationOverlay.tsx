@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '../navigation/routing';
+import { arriveeAtteinte } from '../navigation/arrivee';
 import { BoutonLangueNav } from './BoutonLangueNav';
 import { COINS_PASTILLE, TAILLE_PASTILLE } from '../navigation/tailleColonne';
 import { LaneGuidance } from './LaneGuidance';
@@ -237,7 +238,11 @@ export const NavigationOverlay = memo(function NavigationOverlay({
 
   if (!active) return null;
 
-  const arrived = !nextManeuver;
+  /* LA REPONSE VIENT DE navigation/arrivee.ts DEPUIS LE 14 DECEMBRE, et non plus de ce
+   * fichier-ci. Elle etait ecrite ici (`!nextManeuver`) et nulle part ailleurs ; la carte
+   * photo doit maintenant la connaitre aussi, et deux copies d'une meme regle finissent
+   * toujours par diverger. Le calcul n'a pas change d'un caractere. */
+  const arrived = arriveeAtteinte(nextManeuver);
   const distanceToUpcoming = nextManeuver ? distanceToNextManeuverM : null;
 
   const eta = remaining ? new Date(Date.now() + remaining.durationS * 1000) : null;
@@ -321,6 +326,20 @@ export const NavigationOverlay = memo(function NavigationOverlay({
           ecartSuivanteM={ecartSuivanteM}
           lang={lang}
           arrived={arrived}
+          /* << VOUS ETES ARRIVE >> NE DOIT PARAITRE QU'UNE FOIS — maquette de decembre.
+           *
+           * Elle met la phrase et le bouton << Terminer >> DANS LA CARTE PHOTO. Ce panneau-ci
+           * l'ecrit deja, vingt points dessous et dans le meme cadre vert : sans ce drapeau,
+           * le conducteur arrive lirait deux fois la meme nouvelle, l'une sous l'autre.
+           *
+           * LA CARTE N'EST PAS TOUJOURS LA — il n'y a de photo que pour une adresse WIN dont
+           * un utilisateur a envoye une image. Quand elle manque, `photoArrivee` vaut
+           * `undefined` et ce panneau reprend la phrase, exactement comme avant decembre.
+           *
+           * LA FORME REDUITE NE FAIT PAS DE TROU : elle n'apparait que si une manoeuvre est
+           * annoncee dans les trente metres, et tant qu'il reste une manoeuvre on n'est pas
+           * arrive. `arrived` et `reduite` ne peuvent donc pas etre vrais ensemble. */
+          arriveeAilleurs={photoArrivee != null}
           /* LE SEUIL DEPEND DE LA LIMITE REGLEMENTAIRE — point 6 du 22 novembre : 50 m en
            * agglomeration, 500 m ailleurs, 50 m aussi quand elle est inconnue (point E du
            * correctif v2). C'est le meme chiffre que la pastille rouge de la colonne de gauche

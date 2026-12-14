@@ -369,15 +369,52 @@ verifier(
   'Derija : nom phonetique en haut, ecriture arabe en bas',
   /\{ code: 'dz', label: 'Derija', sous: 'دارجة', pret: true \}/.test(codeEntete),
 );
-/* L'ORTHOGRAPHE A CHANGE LE 13 DECEMBRE, ET LA REGLE AVEC ELLE.
- * << Tu l'ecris comme ca : Tamaziyt >>. On ecrivait << Tamazight >>, a l'anglaise. Ce
- * controle epinglait l'ancienne graphie : il devait donc etre repris, et non contourne.
- * Ce qu'il prouve n'a pas bouge d'un pouce — le nom phonetique en haut, le Tifinagh en bas,
- * les deux ensemble — seule la graphie que le client a dictee a change. */
+/* L'ORTHOGRAPHE A CHANGE DEUX FOIS, ET LA REGLE AVEC ELLE — 13 PUIS 14 DECEMBRE.
+ *
+ *   << Tamazight >> : ce qu'on ecrivait, a l'anglaise.
+ *   << Tamaziyt >>  : le 13 decembre, capture entouree a l'appui.
+ *   << Tamaziɣt >>  : le 14 decembre, avec le gamma latin — << je veux que tu ecris comme
+ *                     celui-ci >>.
+ *
+ * CE CONTROLE EPINGLE LA GRAPHIE EXACTE, ET C'EST VOULU : ici la graphie EST la regle. Le
+ * client l'a dictee trois fois, lettre a lettre ; il n'y a pas de principe plus general a
+ * verifier derriere. Ce qu'il prouve par ailleurs n'a pas bouge d'un pouce — le nom
+ * phonetique en haut, le Tifinagh en bas, les deux ensemble.
+ *
+ * LE GAMMA EST ECRIT PAR SON NUMERO, \u0263, ET NON COLLE TEL QUEL. Colle, il se confond a
+ * l'oeil avec le γ grec et avec le ɣ d'une autre fonte ; un jour quelqu'un recopierait le
+ * mauvais, et ce fichier-ci resterait vert en comparant deux fois la meme erreur. */
+const GAMMA = '\u0263';
+const TAMAZIGHT = `Tamazi${GAMMA}t`;
 verifier(
-  'Tamaziyt : nom phonetique en haut, Tifinagh en bas',
-  /\{ code: 'kab', label: 'Tamaziyt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true \}/.test(codeEntete),
+  `${TAMAZIGHT} : nom phonetique en haut, Tifinagh en bas`,
+  codeEntete.includes(`{ code: 'kab', label: '${TAMAZIGHT}', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true }`),
   'les symboles Tifinagh deja presents dans WIN — rien n a ete reimporte',
+);
+/* ================================================================================
+ * LES TROIS AFFICHAGES DE LA LANGUE DISENT LE MEME MOT — 14 DECEMBRE
+ * ================================================================================
+ *
+ * Ils ont dit trois mots differents pendant trois semaines : << Tamazirt >> sur la pastille de
+ * l'accueil, << Tamazight >> sur le carre de la colonne, << Tamazight >> encore sur le bouton
+ * tournant. Chacun suivait le document qui le nommait, et personne ne les lisait cote a cote.
+ * Le client a tranche : un seul mot pour les trois. Ce controle-ci est la pour que la prochaine
+ * dictee ne puisse plus n'en corriger qu'un. */
+const carreLangue = sansCommentaires(lire('src', 'components', 'BoutonLangueNav.tsx'));
+const boutonTournant = sansCommentaires(lire('src', 'i18n', 'cycleLangue.ts'));
+verifier(
+  'la pastille, le carre de la colonne et le bouton tournant ecrivent le meme mot',
+  codeEntete.includes(`label: '${TAMAZIGHT}'`) &&
+    carreLangue.includes(`latin: '${TAMAZIGHT}'`) &&
+    boutonTournant.includes(`kab: '${TAMAZIGHT}'`),
+  'Header.tsx, BoutonLangueNav.tsx et i18n/cycleLangue.ts',
+);
+verifier(
+  'et aucun des trois ne garde une ancienne graphie',
+  ![codeEntete, carreLangue, boutonTournant].some(
+    (src) => /Tamazi(?:ght|yt|rt)/.test(src),
+  ),
+  'ni Tamazight, ni Tamaziyt, ni Tamazirt',
 );
 /* ET LE NOM ENTIER, SUR LE BOUTON QUI SERT A CHOISIR LA LANGUE. Il sortait coupe —
  * << Tamazig.. >> — parce que cinq pastilles se partagent la largeur a parts egales. Le

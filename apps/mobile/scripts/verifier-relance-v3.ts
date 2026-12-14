@@ -192,9 +192,14 @@ verifier(
   0 < langue.indexOf("langue: 'dz'") && langue.indexOf("langue: 'dz'") < langue.indexOf("langue: 'kab'"),
   'les deux boutons sont dans une seule liste, dans cet ordre',
 );
+/* LA GRAPHIE LATINE A CHANGE LE 14 DECEMBRE : << Tamaziɣt >>, avec le gamma latin, dicte par
+ * le client pour les TROIS affichages de la langue a la fois. Ce controle epinglait
+ * << Tamazight >> ; il est repris, et c'est verifier-correctifs-24-novembre.ts qui prouve
+ * desormais que les trois endroits ecrivent le meme mot. Ce qu'on verifie ici n'a pas bouge :
+ * deux lignes, la phonetique en haut et le tifinagh en bas. */
 verifier(
   '<< ⵜⴰⵎⴰⵣⵉⵖⵜ en Tifinagh >>, copie exacte',
-  langue.includes('ⵜⴰⵎⴰⵣⵉⵖⵜ') && langue.includes("latin: 'Tamazight'"),
+  langue.includes('ⵜⴰⵎⴰⵣⵉⵖⵜ') && langue.includes(`latin: 'Tamazi${'\u0263'}t'`),
   'ligne 1 phonetique latine, ligne 2 tifinagh',
 );
 verifier(
@@ -281,10 +286,28 @@ const LATIN = tailleDe('TAILLE_LATIN');
 const NATIVE = tailleDe('TAILLE_NATIVE');
 /** La largeur utile : le cote de la pastille, moins la bordure epaisse de chaque cote. */
 const UTILE = TAILLE_PASTILLE - 2 * 2.5;
-/** Neuf lettres de Roboto Bold, a 0,56 point de large par point de haut. */
-const DEMANDE = (taille: number) => 9 * 0.56 * taille;
+/* ================================================================================
+ * LE NOMBRE DE LETTRES SE LIT AUSSI DANS LE FICHIER, DEPUIS LE 14 DECEMBRE
+ * ================================================================================
+ *
+ * Il valait NEUF en dur, parce que << Tamazight >> fait neuf lettres. Le client a dicte
+ * << Tamaziɣt >>, qui en fait HUIT, et ce controle aurait continue a prouver l'arithmetique
+ * d'un mot qui n'est plus a l'ecran : exactement la faute que les deux tailles ont deja commise
+ * le 4 decembre, et pour laquelle elles sont desormais lues au lieu d'etre ecrites.
+ *
+ * ON PREND LE PLUS LONG DES DEUX MOTS, et non celui du tamazight : c'est le plus long qui
+ * decide, et si un jour le darija s'ecrivait plus long que lui, c'est lui qui commanderait. */
+const MOTS = [...langue.matchAll(/latin: '([^']+)'/g)].map((m) => m[1] ?? '');
+const LETTRES = Math.max(0, ...MOTS.map((mot) => mot.length));
 verifier(
-  'la ligne 1 est la plus grande taille a laquelle << Tamazight >> entre dans le carre',
+  'les deux mots latins des carres sont bien lus, et le plus long commande',
+  MOTS.length === 2 && LETTRES === Math.max(...MOTS.map((m) => m.length)) && LETTRES >= 6,
+  `${MOTS.join(' / ')} : ${LETTRES} lettres au plus long`,
+);
+/** Le mot le plus long, en Roboto Bold, a 0,56 point de large par point de haut. */
+const DEMANDE = (taille: number) => LETTRES * 0.56 * taille;
+verifier(
+  'la ligne 1 est la plus grande taille a laquelle le mot le plus long entre dans le carre',
   DEMANDE(LATIN) <= UTILE && DEMANDE(LATIN + 1) > UTILE,
   `${LATIN}sp : ${DEMANDE(LATIN).toFixed(1)} points pour ${UTILE} ; a ${LATIN + 1}sp il en faudrait ${DEMANDE(LATIN + 1).toFixed(1)}`,
 );

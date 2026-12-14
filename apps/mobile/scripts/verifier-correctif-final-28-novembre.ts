@@ -354,15 +354,23 @@ const LATIN = nombreDe('TAILLE_LATIN', langue);
 const NATIVE = nombreDe('TAILLE_NATIVE', langue);
 /** La largeur utile du carre : son cote, moins la bordure epaisse des deux cotes. */
 const UTILE = TAILLE_PASTILLE - 2 * 2.5;
+/* LE NOMBRE DE LETTRES EST LU, LUI AUSSI — 14 DECEMBRE, MEME LECON QUE LES DEUX TAILLES.
+ * Il valait NEUF en dur, le compte de << Tamazight >>. Le client a dicte << Tamaziɣt >>, qui
+ * en fait huit : un controle qui aurait garde 9 aurait prouve l'arithmetique d'un mot disparu
+ * de l'ecran, en restant vert. On prend le plus long des deux mots des carres. */
+const LETTRES = Math.max(
+  0,
+  ...[...langue.matchAll(/latin: '([^']+)'/g)].map((m) => (m[1] ?? '').length),
+);
 verifier(
-  'et << Tamazight >> entre encore dans le carre',
-  9 * 0.56 * LATIN <= UTILE,
-  `${(9 * 0.56 * LATIN).toFixed(1)} points demandes a ${LATIN}sp pour ${UTILE} disponibles, bordure deduite`,
+  'et le mot le plus long entre encore dans le carre',
+  LETTRES >= 6 && LETTRES * 0.56 * LATIN <= UTILE,
+  `${LETTRES} lettres : ${(LETTRES * 0.56 * LATIN).toFixed(1)} points demandes a ${LATIN}sp pour ${UTILE} disponibles, bordure deduite`,
 );
 verifier(
   'ECART 4 : 13sp et 11sp ne tiennent PAS dans la pastille, et c est dit',
-  9 * 0.56 * 13 > UTILE,
-  `${(9 * 0.56 * 13).toFixed(1)} points pour ${UTILE} : les deux lignes passent a ${LATIN} et ${NATIVE}`,
+  LETTRES * 0.56 * 13 > UTILE,
+  `${(LETTRES * 0.56 * 13).toFixed(1)} points pour ${UTILE} : les deux lignes passent a ${LATIN} et ${NATIVE}`,
 );
 verifier(
   'et la seconde ligne garde son rapport a la premiere',

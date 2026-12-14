@@ -131,24 +131,31 @@ const HAUTEUR = TAILLE_PASTILLE;
  * navigation/tailleColonne.ts porte le calcul). Cinq points sont pris par la bordure epaisse des
  * deux cotes : il reste 47 points de large.
  *
- * << Tamazight >> fait neuf lettres, et Roboto Bold demande environ 0,56 point de large par point
- * de haut, soit 9 x 0,56 = 5,04 points de large par point de taille. Le maximum tenable est donc
- * 47 / 5,04 = 9,32 points.
+ * Le mot le plus long des deux carres decide de la taille, et depuis le 14 decembre c'est
+ * << Tamaziɣt >> : HUIT lettres, et non plus les neuf de << Tamazight >>. Roboto Bold demande
+ * environ 0,56 point de large par point de haut, soit 8 x 0,56 = 4,48 points de large par point
+ * de taille. Le maximum tenable est donc 47 / 4,48 = 10,49 points.
  *
- * NEUF, ET NON 9,32 : on garde la meme demi-marge qu'a 58, parce que le 0,56 est une moyenne et
- * qu'une police systeme peut etre un peu plus large. A neuf points le mot demande 45,4 points
- * contre 47 disponibles. `adjustsFontSizeToFit` reste en place par-dessus, comme dernier filet.
+ * DIX, ET NON 10,49 : on garde la meme demi-marge qu'aux tailles precedentes, parce que le 0,56
+ * est une moyenne et qu'une police systeme peut etre un peu plus large. A dix points le mot
+ * demande 44,8 points contre 47 disponibles. `adjustsFontSizeToFit` reste en place par-dessus,
+ * comme dernier filet.
+ *
+ * LA LIGNE A DONC GRANDI D'UN POINT LE JOUR OU LE MOT A PERDU UNE LETTRE, et ce n'est pas une
+ * initiative : c'est l'application mecanique de la regle ecrite ci-dessus, celle qui dit que
+ * la ligne latine prend toute la place que le carre lui laisse. Elle valait 10 quand la
+ * pastille faisait 58, 9 quand elle est tombee a 52, et elle revient a 10 maintenant que le
+ * mot est plus court. Le carre, lui, n'a pas bouge d'un point.
  *
  * C'EST UN ECART AU DOCUMENT, ET IL EST ASSUME : on ne peut pas tenir a la fois << 13sp >> et
  * << meme taille que les autres boutons >>, les deux se contredisent des lors que les autres
- * font 52. Sa capture du 29 novembre tranche en faveur de la taille, et celle d'aujourd'hui la
- * reduit encore.
+ * font 52. Sa capture du 29 novembre tranche en faveur de la taille.
  */
-const TAILLE_LATIN = 9;
-/** La seconde ligne, en ecriture native. Elle garde SON RAPPORT A LA PREMIERE — 0,85, le meme
- *  qu'a 58 quand elle valait 8,5 pour 10 : c'est le rapport qui fait le dessin, pas le nombre.
- *  Elle n'est pas celle qu'on lit en roulant. */
-const TAILLE_NATIVE = 7.5;
+const TAILLE_LATIN = 10;
+/** La seconde ligne, en ecriture native. Elle garde SON RAPPORT A LA PREMIERE — 0,85 : c'est le
+ *  rapport qui fait le dessin, pas le nombre. Elle suit donc la premiere a chaque fois, et elle
+ *  n'est de toute facon pas celle qu'on lit en roulant. */
+const TAILLE_NATIVE = 8.5;
 
 /* ================================================================================
  * LES COULEURS, RELEVEES AU PIXEL SUR LA MAQUETTE DE LA PAGE 5 — 29 NOVEMBRE
@@ -192,10 +199,18 @@ type Identite = {
  * << Carre Tamazight EN DESSOUS de Derija >>, et le darija d'abord pour la raison que le client
  * donnait deja le 22 novembre : << Derija en 1er car langue la plus parlee en Algerie >>.
  *
- * L'ORTHOGRAPHE LATINE DU TAMAZIGHT CHANGE ENTRE DEUX DE SES DOCUMENTS : << Tamazirt >> le 18
- * novembre, qui est ce que porte le selecteur de l'accueil, et << Tamazight >> ici. On suit ce
- * document-ci pour ce bouton-ci, puisqu'il le nomme ; l'accueil n'est pas touche, et l'ecart
- * est a lui signaler plutot qu'a trancher seul.
+ * L'ECART D'ORTHOGRAPHE ENTRE SES DOCUMENTS A ETE TRANCHE LE 14 DECEMBRE, PAR LUI.
+ *
+ * Ce bouton ecrivait << Tamazight >> parce que le document qui le commande l'ecrivait ainsi ;
+ * la pastille de l'accueil ecrivait << Tamazirt >>, puis << Tamaziyt >>, parce que c'est ce
+ * qu'il avait dicte la. Trois affichages, trois orthographes, pour une seule langue : l'ecart
+ * lui a ete signale plutot que tranche seul, et il a repondu.
+ *
+ *   << Notre affichage de la langue, je veux que tu ecris comme celui-ci : "Tamaziɣt". >>
+ *
+ * LES TROIS ENDROITS DISENT DONC LE MEME MOT, avec le gamma latin : ce carre, la pastille de
+ * l'accueil (Header.tsx) et le mot que le bouton tournant annonce (i18n/cycleLangue.ts). Un
+ * verificateur les compare desormais entre eux, pour qu'ils ne puissent plus diverger.
  */
 const BOUTONS: readonly Identite[] = [
   {
@@ -208,7 +223,7 @@ const BOUTONS: readonly Identite[] = [
   },
   {
     langue: 'kab',
-    latin: 'Tamazight',
+    latin: 'Tamaziɣt',
     /* TIFINAGH, l'alphabet officiel, et l'orthographe corrigee le 18 novembre : ⵜⴰⵎⴰⵣⵉⵖⵜ
      * (Tamaziɣt) nomme la LANGUE, la ou ⴰⵎⴰⵣⵉⵖ (Amaziɣ) nomme la personne. */
     native: 'ⵜⴰⵎⴰⵣⵉⵖⵜ',

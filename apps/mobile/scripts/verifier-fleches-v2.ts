@@ -656,10 +656,23 @@ verifier(
     (PANNEAU_PHOTO.match(/thumbUrl/g) ?? []).length === 1,
   'la vignette du carousel, etiree sur un ecran entier, serait floue',
 );
+/* CETTE REGLE A CHANGE DE CAMP LE 14 DECEMBRE, ET C'EST LE CLIENT QUI L'A RETOURNEE.
+ *
+ * Elle exigeait que << Vous etes arrive >> NE SOIT PAS dans la carte, parce que
+ * PanneauDirection l'ecrivait deja vingt points dessous. C'etait le seul point de son document
+ * de decembre qui n'etait pas applique a la lettre, et la question lui a ete posee. Reponse :
+ *
+ *   << Sa maquette remet "Vous etes arrive" et un bouton "Terminer" dans la carte. Je garde le
+ *   meme design de la demande. >>
+ *
+ * CE QUI RESTE VRAI, C'EST L'UNICITE, ET NON L'ABSENCE. La phrase ne doit paraitre qu'une fois
+ * a l'ecran ; elle est maintenant dans la carte, et c'est PanneauDirection qui se tait quand la
+ * carte est la. Le detail complet est eprouve par verifier-photo-arrivee-decembre.ts, qui lit
+ * les deux composants ensemble ; ici on garde la moitie qui concerne ce document-ci. */
 verifier(
-  "<< Vous etes arrive(e) ! >> n est pas ecrit deux fois dans le meme cadre",
-  !/nav\.arrived/.test(PANNEAU_PHOTO),
-  'PanneauDirection l affiche deja, juste dessous',
+  "<< Vous etes arrive(e) ! >> est dans la carte, sous condition d arrivee",
+  /\{arrivee \? \(/.test(PANNEAU_PHOTO) && /nav\.arrived/.test(PANNEAU_PHOTO),
+  'la carte s ouvre a cent metres ; la phrase ne vient qu au bout',
 );
 
 console.log('\n  << calcule avec distanceBetween >> : a vol d oiseau, vers la destination FINALE');

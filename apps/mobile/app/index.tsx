@@ -88,6 +88,7 @@ import {
   doitPrechargerPhoto,
   photosDuLieuALArrivee,
 } from '../src/place/photoArrivee';
+import { arriveeAtteinte } from '../src/navigation/arrivee';
 import { usePhotoArrivee } from '../src/place/usePhotoArrivee';
 import { PhotoArrivee } from '../src/components/PhotoArrivee';
 import { PinPhotoDestination } from '../src/components/PinPhotoDestination';
@@ -1127,6 +1128,18 @@ export default function MapScreen() {
   const photoArriveeReduite = carteReduiteParManoeuvre(
     nav.nextManeuver ? nav.distanceToNextManeuverM : null,
   );
+  /* ================================================================================
+   * << VOUS ETES ARRIVE >> DANS LA CARTE PHOTO — SA DECISION DU 14 DECEMBRE
+   * ================================================================================
+   *
+   * LA MEME REPONSE QUE LE BANDEAU, PRISE AU MEME ENDROIT. `navigation/arrivee.ts` la donne
+   * aux deux ; NavigationOverlay l'ecrivait chez lui, et une seconde copie ici aurait fini par
+   * dire autre chose. La carte et le panneau doivent annoncer l'arrivee a la meme seconde,
+   * puisque c'est maintenant la carte qui parle et le panneau qui se tait.
+   *
+   * ELLE N'EST PAS LIEE AU SEUIL DES CENT METRES : la carte s'ouvre a cent metres, la phrase
+   * ne vient qu'au bout. Entre les deux, on lit la photo pour reconnaitre la facade. */
+  const arriveeAtteinteCarte = arriveeAtteinte(nav.nextManeuver);
 
   /* ------------------------------------------------------------------ */
   /* Camera de conduite                                                  */
@@ -3261,6 +3274,10 @@ ${t(`report.badge_${report.kind}`)}`,
                 maintenant={Date.now()}
                 vip={navDestination.vip === true}
                 reduite={photoArriveeReduite}
+                arrivee={arriveeAtteinteCarte}
+                /* << Terminer >> FAIT EXACTEMENT CE QUE FAIT << Fin >> : le meme appel, et non
+                 * une seconde facon de couper le guidage. */
+                onTerminer={stopNavigation}
               />
             ) : undefined
           }

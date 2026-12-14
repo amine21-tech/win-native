@@ -27,6 +27,14 @@ import os
 import re
 import sys
 
+# LA SORTIE EST EN UTF-8, ET CE N'EST PAS UN DETAIL DE CONFORT. Ce controle imprime desormais
+# le mot qu'il mesure, et ce mot contient le gamma latin depuis le 14 decembre. La console
+# Windows ecrit en cp1252, qui ne connait pas cette lettre : sans cette ligne, le verificateur
+# s'arretait sur une UnicodeEncodeError au milieu d'un controle VERT. Un outil de controle ne
+# doit pas pouvoir echouer pour une raison qui n'est pas celle qu'il verifie.
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.normpath(os.path.join(ICI, '..', 'src'))
 
@@ -391,6 +399,23 @@ LARGEUR_LETTRE = 0.56
 # demandent 50,4 : la police devait suivre, pour la TROISIEME fois et toujours dans le meme sens.
 # Le maximum tenable est 47 / 5,04 = 9,32 ; on prend neuf, qui garde la demi-marge.
 MINIMUM_LATIN = 9
+# ET LE MOT LUI-MEME A CHANGE LE 14 DECEMBRE : << Tamaziɣt >>, avec le gamma latin, dicte par
+# le client pour les trois affichages de la langue a la fois. Il fait HUIT lettres la ou
+# << Tamazight >> en faisait neuf, et la ligne latine est donc remontee a dix points : c'est
+# l'application de la meme regle qu'aux trois baisses precedentes, dans l'autre sens.
+#
+# LE NOMBRE DE LETTRES EST DESORMAIS LU DANS LE FICHIER. Il etait ecrit ici, en toutes lettres,
+# et ce controle serait reste VERT en prouvant l'arithmetique d'un mot qui n'est plus a l'ecran
+# — neuf lettres a dix points demandent 50,4 points pour 47 disponibles, donc il serait meme
+# devenu rouge pour une raison fausse. On prend le plus long des deux mots des carres : c'est
+# lui qui commande, et si un jour le darija s'ecrivait plus long, ce serait lui.
+MOTS_LATINS = re.findall(r"latin: '([^']+)'", langue)
+MOT_LE_PLUS_LONG = max(MOTS_LATINS, key=len) if MOTS_LATINS else ''
+verifier(
+    'les deux mots latins des carres sont lus dans le fichier',
+    len(MOTS_LATINS) == 2 and len(MOT_LE_PLUS_LONG) >= 6,
+    '%s — le plus long fait %d lettres' % (' / '.join(MOTS_LATINS), len(MOT_LE_PLUS_LONG)),
+)
 largeur_langue = constante(langue, 'LARGEUR')
 # LES DEUX TAILLES SONT DES CONSTANTES NOMMEES, et c'est voulu : le calcul de la largeur du
 # bouton en depend, et un nombre pose dans la feuille de style se change sans que personne ne
@@ -411,21 +436,39 @@ verifier(
     police is not None and police >= MINIMUM_LATIN,
     '<< textSize pour la ligne 1 (phonetique) : 13sp >>, 28 novembre',
 )
+# LE RAPPORT, ET NON LE NOMBRE — MEME LECON QUE PARTOUT AILLEURS DANS CE FICHIER.
+# Ce controle attendait << 7,5 >> mot pour mot, et il est devenu rouge le jour ou le mot a
+# perdu une lettre et ou la ligne latine est remontee a dix. Ce qui ne change jamais, depuis le
+# 28 novembre, c'est que la seconde ligne vaut 0,85 fois la premiere : c'est le rapport qui
+# fait le dessin, pas la valeur d'un jour.
 verifier(
-    "l'ecriture native suit le carre, a 7,5 points",
-    police_native == 7.5,
-    '%s points : elle garde son rapport de 0,85 a la ligne latine, comme a 58' % police_native,
+    "l'ecriture native garde son rapport de 0,85 a la ligne latine",
+    police is not None
+    and police_native is not None
+    and abs(police_native / police - 0.85) < 0.02,
+    '%s / %s = %.2f' % (police_native, police, (police_native / police) if police else 0),
 )
 if largeur_langue is not None and police is not None:
     utile = largeur_langue - 2 * bordure - 2 * marge
-    demande = len('Tamazight') * LARGEUR_LETTRE * police
+    demande = len(MOT_LE_PLUS_LONG) * LARGEUR_LETTRE * police
     print('    %s : %d lettres x %s x %s = %.1f points pour %.1f disponibles'
-          % ('Tamazight', len('Tamazight'), LARGEUR_LETTRE, police, demande, utile))
+          % (MOT_LE_PLUS_LONG, len(MOT_LE_PLUS_LONG), LARGEUR_LETTRE, police, demande, utile))
     verifier(
         'il tient dans la largeur du bouton',
         demande <= utile,
-        'a %s points, neuf lettres demandent %.1f points pour %.1f disponibles dans le carre'
-        % (police, demande, utile),
+        'a %s points, %d lettres demandent %.1f points pour %.1f disponibles dans le carre'
+        % (police, len(MOT_LE_PLUS_LONG), demande, utile),
+    )
+    # ET C'EST LA PLUS GRANDE TAILLE QUI TIENNE, A L'ENTIER PRES. La regle ecrite dans
+    # BoutonLangueNav.tsx ne dit pas seulement que le mot entre : elle dit que la ligne latine
+    # prend TOUTE la place que le carre lui laisse. Sans ce second controle, la police pourrait
+    # retomber a six points sans que rien ne s'allume.
+    verifier(
+        'et c est la plus grande taille entiere qui tienne',
+        demande <= utile
+        and len(MOT_LE_PLUS_LONG) * LARGEUR_LETTRE * (police + 1) > utile,
+        'a %s points il en faudrait %.1f pour %.1f'
+        % (police + 1, len(MOT_LE_PLUS_LONG) * LARGEUR_LETTRE * (police + 1), utile),
     )
 # LES DEUX BOUTONS FONT LA MEME TAILLE — << Meme taille que btnDerija >>. Ils partagent le meme
 # style, donc la seule facon de les desaccorder serait d'en ecrire un second : on verifie qu'il
@@ -444,7 +487,7 @@ verifier(
     "chacun porte sa ligne latine et son ecriture native",
     "latin: 'Derija'" in langue
     and 'دارجة' in langue
-    and "latin: 'Tamazight'" in langue
+    and "latin: 'Tamaziɣt'" in langue
     and 'ⵜⴰⵎⴰⵣⵉⵖⵜ' in langue,
     'phonetique latine en grand, ecriture native en dessous',
 )

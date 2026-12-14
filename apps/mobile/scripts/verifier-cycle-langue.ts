@@ -131,16 +131,22 @@ console.log('\nLE LIBELLE ANNONCE LA DESTINATION, PAS L ETAT COURANT');
  * courante obligerait a se souvenir de ce qui vient apres. */
 /* DES MOTS, ET NON DES SIGLES — l'autre correction du 22 novembre. Le bouton affichait
  * << DZ >> et le caractere tifinagh << ⵣ >> ; le client demande << Derija >> et
- * << Tamazight >> en toutes lettres. Les trois langues de RETOUR gardent leur sigle : elles ne
- * sont jamais une destination du cycle. */
+ * << Tamaziɣt >> en toutes lettres. Les trois langues de RETOUR gardent leur sigle : elles ne
+ * sont jamais une destination du cycle.
+ *
+ * L'ORTHOGRAPHE EST CELLE DU 14 DECEMBRE, avec le gamma latin, et elle est ecrite par son
+ * numero pour la raison donnee dans verifier-correctifs-24-novembre.ts : colle tel quel, le
+ * gamma se confond a l'oeil avec le γ grec, et le controle comparerait deux fois la meme
+ * faute en restant vert. */
+const TAMAZIGHT = `Tamazi${'\u0263'}t`;
 verifier(
   'depuis fr, le bouton annonce Derija',
   libelleProchain(AU_REPOS, 'fr') === 'Derija',
   libelleProchain(AU_REPOS, 'fr'),
 );
 verifier(
-  'au palier darija, il annonce Tamazight',
-  libelleProchain(premier.etat, 'dz') === 'Tamazight',
+  `au palier darija, il annonce ${TAMAZIGHT}`,
+  libelleProchain(premier.etat, 'dz') === TAMAZIGHT,
   libelleProchain(premier.etat, 'dz'),
 );
 /* LE CONTROLE QUI A CHANGE DE CAMP — point A du correctif v2.
@@ -168,8 +174,8 @@ for (const depart of LANGUAGES) {
     actuelle = pas.langue;
   }
   verifier(
-    `depuis ${depart}, les trois paliers n annoncent que Derija, Tamazight ou Retour`,
-    vus.every((mot) => mot === 'Derija' || mot === 'Tamazight' || mot === ETIQUETTE_RETOUR),
+    `depuis ${depart}, les trois paliers n annoncent que Derija, ${TAMAZIGHT} ou Retour`,
+    vus.every((mot) => mot === 'Derija' || mot === TAMAZIGHT || mot === ETIQUETTE_RETOUR),
     vus.join(' > '),
   );
 }

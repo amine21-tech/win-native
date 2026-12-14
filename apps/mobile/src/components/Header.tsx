@@ -74,12 +74,23 @@ const LANGUAGE_PILLS: { code: Language | 'kab'; label: string; sous?: string; pr
    * On ecrivait ⴰⵎⴰⵣⵉⵖ (Amaziɣ), qui nomme la PERSONNE. La langue se dit ⵜⴰⵎⴰⵣⵉⵖⵜ
    * (Tamaziɣt) : le prefixe et le suffixe en t- -t font le feminin, comme en kabyle parle.
    * Correction validee par Mazigh ARHAB, cite par le client. */
-  /* L'ORTHOGRAPHE DU 13 DECEMBRE : << tu l'ecris comme ca : Tamaziyt >>, dictee par le client
-   * en entourant la pastille sur sa capture. On ecrivait << Tamazight >>, a l'anglaise.
-   * Le reste de l'application ecrit ce son avec le gamma — ⵜⴰⵎⴰⵣⵉⵖⵜ juste dessous, et
-   * << Ansuf yess-k ɣer WIN DZ >> dans l'accueil kabyle. Le client a demande un y, c'est un y :
-   * le nom d'une langue appartient a ceux qui la parlent, pas a une regle de transcription. */
-  { code: 'kab', label: 'Tamaziyt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
+  /* L'ORTHOGRAPHE A ETE DICTEE TROIS FOIS, ET LA TROISIEME EST LA BONNE.
+   *
+   *   << Tamazight >> : ce qu'on ecrivait, a l'anglaise.
+   *   << Tamaziyt >>  : le 13 decembre, capture entouree a l'appui.
+   *   << Tamaziɣt >>  : le 14 decembre — << notre affichage de la langue, تمازيغ, je veux
+   *                     que tu ecris تمازيغ comme celui-ci : "Tamaziɣt" >>.
+   *
+   * LE GAMMA N'EST PAS UN ORNEMENT : c'est la lettre que les deux autres ecritures de cette
+   * meme pastille portent deja. Le mot tifinagh juste dessous se termine par le signe qui EST
+   * ce gamma, et l'accueil kabyle dit << Ansuf yess-k ɣer WIN DZ >>. Le y du 13 decembre etait
+   * la seule transcription de l'application qui ne s'accordait pas avec les autres ; il a fallu
+   * qu'il le voie a l'ecran pour le dire.
+   *
+   * C'EST ɣ (U+0263), LE GAMMA LATIN, ET NON LE γ GREC NI UN y. Le gamma latin est la lettre
+   * de l'alphabet berbere latin, et Roboto la dessine. Le grec, lui, ferait basculer la police
+   * sur une autre fonte au milieu du mot. */
+  { code: 'kab', label: 'Tamaziɣt', sous: 'ⵜⴰⵎⴰⵣⵉⵖⵜ', pret: true },
   { code: 'ar', label: 'عربي', pret: true },
   { code: 'en', label: 'EN', pret: true },
 ];

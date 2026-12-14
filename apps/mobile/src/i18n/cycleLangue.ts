@@ -175,7 +175,10 @@ export const ETIQUETTE_RETOUR = 'Retour';
 
 const ETIQUETTES: Record<Language, string> = {
   dz: 'Derija',
-  kab: 'Tamazight',
+  /* L'ORTHOGRAPHE DU 14 DECEMBRE, la meme que la pastille de l'accueil et que le carre de
+   * la colonne : le gamma latin, ni un y ni un gh. Voir Header.tsx pour les trois dictees
+   * successives. */
+  kab: 'Tamaziɣt',
   /* Les trois langues qui ne sont jamais une DESTINATION du cycle, seulement un RETOUR. */
   fr: ETIQUETTE_RETOUR,
   ar: ETIQUETTE_RETOUR,

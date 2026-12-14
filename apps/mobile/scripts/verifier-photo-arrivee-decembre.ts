@@ -57,6 +57,9 @@ const REGLE = lire('src', 'place', 'photoArrivee.ts');
 const CARTE = sansCommentaires(lire('src', 'components', 'PhotoArrivee.tsx'));
 const PIN = sansCommentaires(lire('src', 'components', 'PinPhotoDestination.tsx'));
 const ECRAN = sansCommentaires(lire('app', 'index.tsx'));
+const PANNEAU = sansCommentaires(lire('src', 'components', 'PanneauDirection.tsx'));
+const BANDEAU = sansCommentaires(lire('src', 'components', 'NavigationOverlay.tsx'));
+const ARRIVEE = lire('src', 'navigation', 'arrivee.ts');
 
 const PH = (p: Partial<PlacePhoto> & { id: string }): PlacePhoto => ({
   url: `https://win.dz/${p.id}.jpg`,
@@ -278,10 +281,115 @@ verifier(
   'c est ce qui permet de rejouer ses seuils dans un terminal',
 );
 verifier(
-  '<< Vous etes arrive >> n est pas ecrit une seconde fois dans le meme cadre',
-  !/nav\.arrived/.test(CARTE),
-  'PanneauDirection l affiche deja a vingt points dessous — voir le commentaire du composant',
+  'navigation/arrivee.ts n importe rien non plus',
+  !/^import /m.test(ARRIVEE),
+  'la reponse a << etes-vous arrive >> doit pouvoir etre rejouee en terminal',
 );
+
+console.log('\n  LU DANS LES FICHIERS — << VOUS ETES ARRIVE >> ET << TERMINER >> DANS LA CARTE');
+/* ================================================================================
+ * LA REGLE A CHANGE DE CAMP LE 14 DECEMBRE
+ * ================================================================================
+ *
+ * Elle exigeait l'ABSENCE de la phrase dans la carte, parce que PanneauDirection l'ecrivait
+ * deja vingt points dessous. Le client a tranche l'inverse : << Sa maquette remet "Vous etes
+ * arrive" et un bouton "Terminer" dans la carte. Je garde le meme design de la demande. >>
+ *
+ * CE QU'ON PROUVE N'EST DONC PLUS L'ABSENCE MAIS L'UNICITE, et c'est une regle plus forte :
+ * la phrase doit etre ECRITE dans la carte, et le panneau doit se TAIRE quand la carte est la.
+ * Les deux moities ensemble, sans quoi le conducteur lit la nouvelle deux fois — ou pas du
+ * tout, ce qui serait pire. */
+verifier(
+  'la carte ecrit << Vous etes arrive >>, et seulement a l arrivee',
+  /\{arrivee \? \(/.test(CARTE) && /t\('nav\.arrived'\)/.test(CARTE),
+  'la carte s ouvre a cent metres ; la phrase ne vient qu au bout',
+);
+verifier(
+  'elle porte le bouton << Terminer >>, qui appelle onTerminer',
+  /\{arrivee && onTerminer \? \(/.test(CARTE) &&
+    /onPress=\{onTerminer\}/.test(CARTE) &&
+    /t\('trip\.close'\)/.test(CARTE),
+  'le meme mot et la meme action que le << Terminer >> du resume de trajet',
+);
+/* LE BOUTON EST HORS DE LA ZONE DE L'IMAGE, et on le prouve en regardant ce qui separe les
+ * deux dans le fichier : entre l'ouverture de `zonePhoto` et le bouton, il doit y avoir le
+ * `</View>` qui la referme. S'il manquait, le bouton serait DANS la zone, pose sur une photo
+ * qui glisse, et le doigt qui fait glisser le declencherait. */
+const DEBUT_ZONE = CARTE.indexOf('<View style={styles.zonePhoto}>');
+const DEBUT_BOUTON = CARTE.indexOf('{arrivee && onTerminer ? (');
+/* ON COMPTE LES BALISES, ON NE CHERCHE PAS UN `</View>` QUELCONQUE. Un simple `includes` etait
+ * trop faible : la zone de l'image contient elle-meme trois `<View>` (la pastille VIP, la
+ * legende, les points), donc un `</View>` s'y trouve forcement, meme quand celui de la zone a
+ * ete efface. La mutation passait au travers. On suit donc la PROFONDEUR : elle doit etre
+ * revenue a zero a l'endroit du bouton, c'est-a-dire que la zone est refermee. */
+const profondeurAu = (fin: number): number => {
+  let d = 0;
+  for (const b of CARTE.slice(DEBUT_ZONE, fin).matchAll(/<View\b[^>]*?(\/)?>|<\/View>/g)) {
+    if (b[0] === '</View>') d -= 1;
+    else if (b[1] !== '/') d += 1;
+  }
+  return d;
+};
+verifier(
+  'le bouton est SOUS la photo, hors de la zone ou glisse le carousel',
+  DEBUT_ZONE >= 0 && DEBUT_BOUTON > DEBUT_ZONE && profondeurAu(DEBUT_BOUTON) === 0,
+  'un bouton pose sur une photo qui glisse se declenche au doigt qui faisait glisser',
+);
+verifier(
+  'la legende et les points restent bornes a la zone de la photo',
+  /<View style=\{styles\.zonePhoto\}>/.test(CARTE) &&
+    /zonePhoto: \{ position: 'relative' \}/.test(CARTE),
+  'sans ce bloc, la legende descendrait se coller au bas du bouton',
+);
+verifier(
+  'PanneauDirection se TAIT a l arrivee quand la carte porte la phrase',
+  /if \(arriveeAilleurs && arrived\) return null;/.test(PANNEAU) &&
+    /arriveeAilleurs = false,/.test(PANNEAU),
+  'par defaut il la garde : sans photo, l affichage est celui d avant decembre',
+);
+verifier(
+  'et c est le bandeau qui le lui dit, d apres la presence de la carte',
+  /arriveeAilleurs=\{photoArrivee != null\}/.test(BANDEAU),
+  'la carte n existe que pour une adresse WIN qui a une photo',
+);
+
+console.log('\n  LU DANS LES FICHIERS — UNE SEULE REPONSE A << ETES-VOUS ARRIVE >>');
+/* DEUX FICHIERS QUI REPONDENT CHACUN DE SON COTE FINISSENT PAR NE PLUS DIRE LA MEME CHOSE.
+ * Le bandeau ecrivait `!nextManeuver` chez lui ; l'ecran de carte doit maintenant connaitre la
+ * meme reponse, puisque c'est la carte qui annonce l'arrivee. Une copie aurait suffi — et
+ * aurait divergé au premier changement de regle, comme celui du 14 decembre sur l'engagement
+ * du virage. */
+verifier(
+  'les deux ecrans appellent arriveeAtteinte, et aucun ne recalcule',
+  /arriveeAtteinte\(nextManeuver\)/.test(BANDEAU) &&
+    /arriveeAtteinte\(nav\.nextManeuver\)/.test(ECRAN) &&
+    !/const arrived = !nextManeuver/.test(BANDEAU),
+  'navigation/arrivee.ts est la seule adresse de cette reponse',
+);
+verifier(
+  'la carte recoit l arrivee et le bouton, et non la seule presence de la photo',
+  /arrivee=\{arriveeAtteinteCarte\}/.test(ECRAN) &&
+    /onTerminer=\{stopNavigation\}/.test(ECRAN),
+  '<< Terminer >> fait exactement ce que fait << Fin >> : le meme appel',
+);
+/* LES DEUX LIBELLES EXISTENT DANS LES CINQ LANGUES, et aucun n'a ete invente pour l'occasion :
+ * `nav.arrived` est la phrase du panneau depuis le premier jour, `trip.close` est le
+ * << Terminer >> du resume de trajet. Une sixieme chaine a traduire serait une sixieme chaine
+ * a oublier. */
+for (const code of ['fr', 'en', 'ar', 'dz', 'kab']) {
+  const t = JSON.parse(lire('src', 'i18n', 'locales', `${code}.json`)) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const arrivee = t['nav']?.['arrived'];
+  const terminer = t['trip']?.['close'];
+  verifier(
+    `${code} : les deux libelles de la carte sont traduits`,
+    typeof arrivee === 'string' && arrivee.length > 0 &&
+      typeof terminer === 'string' && terminer.length > 0,
+    `${String(arrivee)} / ${String(terminer)}`,
+  );
+}
 
 console.log('');
 if (fautes > 0) {
