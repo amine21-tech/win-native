@@ -352,15 +352,28 @@ verifier(
   'deux seuils et une memoire : c est exactement ce qu on ne sait pas essayer a la main',
 );
 
+/* ================================================================================
+ * CES DEUX SEUILS ONT DOUBLE LE 14 DECEMBRE, ET CE N'EST PAS UN OUBLI
+ * ================================================================================
+ *
+ * << Fleches v2 >> demandait cinquante metres. Le document << Photo a l'arrivee >> les porte
+ * a cent, et donne sa raison : << A 50 km/h, 50 m = environ 4 secondes : trop court pour
+ * reconnaitre le lieu. >> Le client a d'ailleurs cru la fonction absente — a quatre secondes
+ * d'ouverture, elle ne se voyait pas.
+ *
+ * LE SECOND SEUIL SUIT LE PREMIER, ET C'EST LA LE PIEGE. S'il etait reste a cent, le panneau
+ * se serait allume a cent metres pour s'eteindre a cent-un : une hysteresis devenue
+ * clignotant. Son propre code l'ecrit `100f + 100f`. Les deux regles ci-dessous se lisent
+ * donc ensemble, jamais l'une sans l'autre. */
 console.log('\n  Ses deux seuils, tels que sa fiche technique les ecrit');
 verifier(
-  '<< Seuil d affichage : <= 50 m de la destination finale >>',
-  ARRIVEE_PHOTO_M === 50,
+  '<< La carte photo s affiche a 100 m (au lieu de 50 m dans Fleches v2) >>',
+  ARRIVEE_PHOTO_M === 100,
   `${ARRIVEE_PHOTO_M} m`,
 );
 verifier(
-  '<< Le panneau reste jusqu a ce que le conducteur [...] s eloigne > 100 m >>',
-  ARRIVEE_PHOTO_OUBLI_M === 100,
+  '<< ou si le conducteur s eloigne de plus de 100 m >> — cent de plus que l affichage',
+  ARRIVEE_PHOTO_OUBLI_M === 200 && ARRIVEE_PHOTO_OUBLI_M === ARRIVEE_PHOTO_M + 100,
   `${ARRIVEE_PHOTO_OUBLI_M} m`,
 );
 verifier(
@@ -377,41 +390,41 @@ const ROULER = (etat: EtatPhotoArrivee, distanceM: number | null, aUnePhoto = tr
 let trajet: EtatPhotoArrivee = PHOTO_ARRIVEE_FERMEE;
 trajet = ROULER(trajet, 4000);
 verifier('a quatre kilometres, aucun panneau', !trajet.affiche);
-trajet = ROULER(trajet, 200);
-verifier('a deux cents metres non plus', !trajet.affiche, 'sa maquette montre la carte seule');
-trajet = ROULER(trajet, 80);
+trajet = ROULER(trajet, 400);
+verifier('a quatre cents metres non plus', !trajet.affiche, 'sa maquette montre la carte seule');
+trajet = ROULER(trajet, 150);
 verifier(
-  'a quatre-vingts metres toujours rien : on arrive de loin',
+  'a cent cinquante metres toujours rien : on arrive de loin',
   !trajet.affiche,
-  'entre 50 et 100, l etat depend de ce qu il etait avant',
+  'entre 100 et 200, l etat depend de ce qu il etait avant',
 );
-trajet = ROULER(trajet, 50);
-verifier('a cinquante metres PILE, il apparait', trajet.affiche, '<< <= 50 m >>, borne incluse');
+trajet = ROULER(trajet, 100);
+verifier('a cent metres PILE, il apparait', trajet.affiche, '<< a 100 m >>, borne incluse');
 trajet = ROULER(trajet, 12);
 verifier('et il reste en approchant', trajet.affiche);
 trajet = ROULER(trajet, 0);
 verifier('il est la a l arrivee', trajet.affiche, 'c est le moment ou il sert');
 
 console.log('\n  LE GPS OSCILLE, ET LE PANNEAU NE DOIT PAS BATTRE');
-trajet = ROULER(trajet, 70);
+trajet = ROULER(trajet, 140);
 verifier(
-  'un ecart de vingt metres ne l eteint PAS',
+  'un ecart de quarante metres ne l eteint PAS',
   trajet.affiche,
   'l erreur GPS vaut couramment dix metres en ville : un seul seuil ferait clignoter le panneau',
 );
-trajet = ROULER(trajet, 99);
-verifier('ni un ecart de quatre-vingt-dix-neuf', trajet.affiche, 'la borne haute est 100, exclue');
-trajet = ROULER(trajet, 101);
+trajet = ROULER(trajet, 199);
+verifier('ni un ecart de cent quatre-vingt-dix-neuf', trajet.affiche, 'la borne haute est 200, exclue');
+trajet = ROULER(trajet, 201);
 verifier(
-  'mais au-dela de cent metres il disparait',
+  'mais au-dela de deux cents metres il disparait',
   !trajet.affiche,
-  '<< ou s eloigne > 100 m >> — on est reparti, ce n etait pas la',
+  '<< ou s eloigne de plus de 100 m >> — on est reparti, ce n etait pas la',
 );
-trajet = ROULER(trajet, 99);
+trajet = ROULER(trajet, 199);
 verifier(
-  'et revenir a quatre-vingt-dix-neuf ne le rallume pas',
+  'et revenir a cent quatre-vingt-dix-neuf ne le rallume pas',
   !trajet.affiche,
-  'il faut repasser sous cinquante : c est la meme hysteresis dans les deux sens',
+  'il faut repasser sous cent : c est la meme hysteresis dans les deux sens',
 );
 
 console.log('\n  Les cas qui cassent les verrous ecrits trop vite');
@@ -458,21 +471,38 @@ const PH = (p: Partial<PlacePhoto> & { id: string }): PlacePhoto => ({
   ...p,
 });
 
+/* ================================================================================
+ * << LA PLUS RECENTE >> EST DEVENUE << LA MEME QUE LA FICHE >>, ET LES DEUX SE CONTREDISENT
+ * ================================================================================
+ *
+ * << Fleches v2 >>, page 3 : << afficher la plus recente, ou la mieux notee >>. C'est ce que
+ * ces regles exigeaient, et elles avaient raison de le faire.
+ *
+ * << Photo a l'arrivee >>, decembre : << La meme que dans la fiche de l'adresse (meme
+ * composant, meme regle de choix, POUR NE JAMAIS AFFICHER DEUX PHOTOS DIFFERENTES). >> Le
+ * second l'emporte parce qu'il explique POURQUOI, et parce que le premier ne contredisait
+ * rien — personne n'avait pense au cas ou l'arrivee et la fiche montrent deux images de la
+ * meme adresse.
+ *
+ * << PRINCIPALE >> EST `position` ZERO : la fiche range ses photos par `position`, donc la
+ * premiere du carousel est celle que l'auteur a mise en tete. << La plus votee >> n'existe
+ * pas encore — aucun vote sur les photos n'est stocke — et ce verificateur ne fait pas
+ * semblant du contraire. */
 verifier(
-  'de trois photos datees, c est la plus recente qui sort',
+  'de trois photos, c est celle que la FICHE montre en premier qui sort',
   photoDuLieuALArrivee([
-    PH({ id: 'vieille', createdAt: '2026-01-02T10:00:00Z', position: 0 }),
-    PH({ id: 'recente', createdAt: '2026-12-01T10:00:00Z', position: 2 }),
-    PH({ id: 'moyenne', createdAt: '2026-06-01T10:00:00Z', position: 1 }),
-  ])?.id === 'recente',
-  'et non la premiere du carousel : sa page 3 dit << la plus recente >>',
+    PH({ id: 'troisieme', createdAt: '2026-12-01T10:00:00Z', position: 2 }),
+    PH({ id: 'principale', createdAt: '2026-01-02T10:00:00Z', position: 0 }),
+    PH({ id: 'deuxieme', createdAt: '2026-06-01T10:00:00Z', position: 1 }),
+  ])?.id === 'principale',
+  'MEME quand elle est la plus ancienne des trois : << pour ne jamais afficher deux photos differentes >>',
 );
 verifier(
-  'a egalite de date, c est `position` qui tranche',
+  'a egalite de `position`, c est la plus recente qui tranche',
   photoDuLieuALArrivee([
-    PH({ id: 'deuxieme', createdAt: '2026-12-01T10:00:00Z', position: 1 }),
-    PH({ id: 'premiere', createdAt: '2026-12-01T10:00:00Z', position: 0 }),
-  ])?.id === 'premiere',
+    PH({ id: 'vieille', createdAt: '2026-01-01T10:00:00Z', position: 0 }),
+    PH({ id: 'recente', createdAt: '2026-12-01T10:00:00Z', position: 0 }),
+  ])?.id === 'recente',
   'sans second critere, le panneau changerait de photo d un lancement a l autre',
 );
 verifier(
@@ -481,11 +511,12 @@ verifier(
   'mieux vaut la bonne photo sans sa date que pas de photo du tout',
 );
 verifier(
-  'une date illisible ne fait pas gagner la photo',
+  'une date illisible ne deplace pas la photo principale',
   photoDuLieuALArrivee([
-    PH({ id: 'cassee', createdAt: 'pas une date', position: 0 }),
-    PH({ id: 'bonne', createdAt: '2026-12-01T10:00:00Z', position: 1 }),
-  ])?.id === 'bonne',
+    PH({ id: 'principale', createdAt: 'pas une date', position: 0 }),
+    PH({ id: 'suivante', createdAt: '2026-12-01T10:00:00Z', position: 1 }),
+  ])?.id === 'principale',
+  '`position` passe avant la date : une date cassee ne fait perdre son rang a personne',
 );
 verifier(
   'aucune photo du tout rend null, et non une photo inventee',
@@ -498,10 +529,10 @@ console.log('\n  << Source : photos communaute WIN uniquement >>');
 verifier(
   'une photo posee par l administration est ecartee',
   photoDuLieuALArrivee([
-    PH({ id: 'admin', communaute: false, createdAt: '2026-12-05T10:00:00Z' }),
-    PH({ id: 'win', communaute: true, createdAt: '2026-01-01T10:00:00Z' }),
+    PH({ id: 'admin', communaute: false, position: 0 }),
+    PH({ id: 'win', communaute: true, position: 1 }),
   ])?.id === 'win',
-  'meme quand elle est la plus recente des deux',
+  'meme quand elle est la PREMIERE de la fiche : << source : photos communaute WIN uniquement >>',
 );
 verifier(
   'un lieu dont TOUTES les photos viennent de l administration n a pas de panneau',
@@ -606,9 +637,23 @@ verifier(
   /resizeMode="cover"/.test(PANNEAU_PHOTO),
   'un visage ecrase serait plus choquant qu un bord coupe',
 );
+/* LA GRANDE PHOTO GARDE `url`, LA MINIATURE DE DECEMBRE PREND `thumbUrl`, ET L'ECART EST LE
+ * SUJET DE CETTE REGLE.
+ *
+ * La vignette du serveur est taillee pour le carousel de la fiche : quelques dizaines de
+ * points. Etiree sur toute la largeur d'un telephone elle serait floue — et une photo floue a
+ * l'arrivee ne dit plus de quel commerce il s'agit, qui est la seule raison de l'afficher.
+ *
+ * LA FORME REDUITE, ELLE, FAIT SOIXANTE-QUATRE POINTS DE LARGE : c'est exactement ce pour quoi
+ * la vignette a ete taillee, et elle descend dix fois plus vite. UNE SEULE OCCURRENCE est
+ * toleree, et le compte est verifie : si quelqu'un remplacait un jour la grande photo par la
+ * vignette, le total passerait a deux et cette regle virerait au rouge. */
 verifier(
-  'elle affiche `url` et non `thumbUrl`',
-  /uri: photo\.url/.test(PANNEAU_PHOTO) && !/photo\.thumbUrl/.test(PANNEAU_PHOTO),
+  'la grande photo affiche `url`, et `thumbUrl` ne sert QUE a la miniature',
+  /uri: premiere\.url/.test(PANNEAU_PHOTO) &&
+    /uri: p\.url/.test(PANNEAU_PHOTO) &&
+    /courante\.thumbUrl \?\? courante\.url/.test(PANNEAU_PHOTO) &&
+    (PANNEAU_PHOTO.match(/thumbUrl/g) ?? []).length === 1,
   'la vignette du carousel, etiree sur un ecran entier, serait floue',
 );
 verifier(

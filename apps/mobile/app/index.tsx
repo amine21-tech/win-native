@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Image,
   Keyboard,
   Pressable,
   Share,
@@ -82,8 +83,14 @@ import { usePoiLayer } from '../src/map/usePoiLayer';
 import { REPORT_EMOJI } from '../src/reports/kinds';
 import { emojiForPlace } from '../src/map/placeIcons';
 import { photoDuLieuALArrivee } from '../src/place/photoArrivee';
+import {
+  carteReduiteParManoeuvre,
+  doitPrechargerPhoto,
+  photosDuLieuALArrivee,
+} from '../src/place/photoArrivee';
 import { usePhotoArrivee } from '../src/place/usePhotoArrivee';
 import { PhotoArrivee } from '../src/components/PhotoArrivee';
+import { PinPhotoDestination } from '../src/components/PinPhotoDestination';
 import { useAssistant } from '../src/assistant/useAssistant';
 import { durationInWords } from '../src/assistant/commands';
 import { formatClock24, useAutoScheme } from '../src/utils/clock';
@@ -594,17 +601,27 @@ function toBookmark(place: SelectedPlace): Bookmark {
  */
 function destinationNavDepuis(lieu: GeocodedResult): Position & {
   emoji: string;
+  photos: PlacePhoto[];
   photo: PlacePhoto | null;
   nom: string;
   sousTitre: string | null;
+  vip: boolean;
 } {
+  /* LA LISTE ENTIERE, ET LA PREMIERE A PART. Depuis decembre l'arrivee laisse glisser d'une
+   * photo a l'autre ; `photo` reste pour tout ce qui n'en veut qu'une — le pin de la carte,
+   * et le verrou qui demande seulement S'IL Y EN A une. */
+  const photos = photosDuLieuALArrivee(lieu.photos);
   return {
     lat: lieu.lat,
     lon: lieu.lon,
     emoji: emojiForPlace(lieu),
-    photo: photoDuLieuALArrivee(lieu.photos),
+    photos,
+    photo: photos[0] ?? null,
     nom: lieu.name,
     sousTitre: lieu.city ?? null,
+    /* << adresses normales WIN et adresses VIP WIN, meme logique >> : la pastille or ne change
+     * rien a l'affichage de la carte photo, elle dit seulement de quelle adresse il s'agit. */
+    vip: lieu.isPartner === true,
   };
 }
 
@@ -924,8 +941,12 @@ export default function MapScreen() {
    */
   type DestinationNav = Position & {
     emoji: string;
-    /** La photo a montrer a l'arrivee, ou `null` : voir place/photoArrivee.ts. */
+    /** Les photos de la communaute, la meilleure en premier : voir place/photoArrivee.ts. */
+    photos?: PlacePhoto[];
+    /** La premiere d'entre elles, ou `null` — le pin de la carte n'en porte qu'une. */
     photo?: PlacePhoto | null;
+    /** Adresse VIP WIN : la pastille or de la carte photo. */
+    vip?: boolean;
     /** Le nom du lieu, pour la legende du panneau. */
     nom?: string | null;
     /** La ville — << Cafereria · Draa El Mizan >> sur sa maquette. */
@@ -989,9 +1010,35 @@ export default function MapScreen() {
       : null;
   const montrerPhotoArrivee = usePhotoArrivee({
     navigation: navigating,
-    aUnePhoto: navDestination?.photo != null,
+    aUnePhoto: (navDestination?.photos?.length ?? 0) > 0,
     distanceM: distanceDestinationM,
   });
+
+  /* ================================================================================
+   * << ON PRECHARGE LA PHOTO A 500 M DE LA DESTINATION >>
+   * ================================================================================
+   *
+   * SANS CE TEMPS D'AVANCE, LA CARTE S'OUVRIRAIT SUR UN CADRE GRIS. Son document l'interdit :
+   * << Si la photo n'est pas chargee a 100 m, on n'affiche rien (pas de cadre vide). >> Quatre
+   * cents metres separent le prechargement de l'affichage — une demi-minute a cinquante
+   * kilometres par heure, largement de quoi faire descendre une image.
+   *
+   * UNE SEULE FOIS PAR DESTINATION, et c'est tout l'objet de `prechargeeRef` : l'effet se
+   * rejoue a chaque mesure GPS, soit une fois par seconde, et sans cette memoire on
+   * redemanderait la meme image cinq cents fois. L'URL sert de cle : changer de destination
+   * relance le prechargement, revenir sur la meme ne le relance pas. */
+  const prechargeeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const url = navDestination?.photo?.url;
+    if (!url || !navigating) return;
+    if (!doitPrechargerPhoto(distanceDestinationM)) return;
+    if (prechargeeRef.current === url) return;
+    prechargeeRef.current = url;
+    /* L'ECHEC EST AVALE EXPRES : hors ligne, `prefetch` rejette, et il n'y a rien a faire de
+     * cette erreur — la carte ne s'ouvrira simplement pas, ce que son document prevoit. */
+    void Image.prefetch(url).catch(() => {});
+  }, [navDestination?.photo?.url, navigating, distanceDestinationM]);
+
 
   const previewDestination = !navigating && selectedPlace ? { lat: selectedPlace.lat, lon: selectedPlace.lon } : null;
   const preview = useRoutePreview(position, previewDestination, routeMode, lang);
@@ -1074,6 +1121,12 @@ export default function MapScreen() {
     getAccuracyM: currentAccuracyM,
     getAvoidPoints: avoidPoints,
   });
+  /* << Si une manoeuvre est annoncee dans les 30 m, la carte photo se reduit a une
+   * miniature. >> `nextManeuver` absent veut dire qu'il n'y a plus de virage — et non un
+   * virage a zero metre, qui retrecirait la carte pour toujours. */
+  const photoArriveeReduite = carteReduiteParManoeuvre(
+    nav.nextManeuver ? nav.distanceToNextManeuverM : null,
+  );
 
   /* ------------------------------------------------------------------ */
   /* Camera de conduite                                                  */
@@ -1330,9 +1383,15 @@ ${t(`report.badge_${report.kind}`)}`,
   /** Marqueur de destination : celle choisie dans la fiche du lieu, ou celle en cours
    * de navigation (la fiche est fermee des le depart, le pin doit rester affiche).
    * Porte un pictogramme de categorie plutot qu'un simple point (chantier navigation). */
+  /* << Le pin de destination devient un pin avec miniature de la photo >> — et il remplace
+   * l'epingle verte au lieu de s'y ajouter, sinon on verrait les deux l'une sur l'autre. La
+   * condition est calculee une fois et sert aux deux endroits : ici pour vider la source
+   * GeoJSON, plus bas pour poser le `Marker`. Voir components/PinPhotoDestination.tsx. */
+  const pinPhoto = navigating && navDestination?.photo ? navDestination.photo : null;
+
   const destinationGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (navigating) {
-      if (!navDestination) return { type: 'FeatureCollection', features: [] };
+      if (!navDestination || navDestination.photo) return { type: 'FeatureCollection', features: [] };
       return {
         type: 'FeatureCollection',
         features: [
@@ -3017,6 +3076,13 @@ ${t(`report.badge_${report.kind}`)}`,
             }}
           />
         </GeoJSONSource>
+        {pinPhoto && navDestination ? (
+          <PinPhotoDestination
+            lat={navDestination.lat}
+            lon={navDestination.lon}
+            photo={pinPhoto}
+          />
+        ) : null}
         {/* Le point « Vous etes ici » — celui du site, dessine par la carte elle-meme (voir
             MeMarker). Place EN DERNIER : les calques s'empilent dans l'ordre, et le point doit
             passer au-dessus du trace, des lieux et des signalements.
@@ -3187,12 +3253,14 @@ ${t(`report.badge_${report.kind}`)}`,
            * C'est ce que dit `undefined` ici : le bandeau ne rend rien de plus, et l'arrivee
            * est exactement celle d'avant ce document. */
           photoArrivee={
-            montrerPhotoArrivee && navDestination?.photo ? (
+            montrerPhotoArrivee && navDestination?.photos?.length ? (
               <PhotoArrivee
-                photo={navDestination.photo}
+                photos={navDestination.photos}
                 nom={navDestination.nom ?? ''}
                 sousTitre={navDestination.sousTitre ?? null}
                 maintenant={Date.now()}
+                vip={navDestination.vip === true}
+                reduite={photoArriveeReduite}
               />
             ) : undefined
           }

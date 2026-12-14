@@ -35,11 +35,58 @@ import type { PlacePhoto } from '../shared';
  * applications de suite doivent donner le meme resultat qu'une seule.
  */
 
-/** << Seuil d'affichage : <= 50 m de la destination finale >>. */
-export const ARRIVEE_PHOTO_M = 50;
+/**
+ * ================================================================================
+ * CENT METRES ET NON CINQUANTE — document « Photo a l'arrivee », decembre 2026
+ * ================================================================================
+ *
+ *   << La carte photo s'affiche a 100 m (au lieu de 50 m dans Fleches v2, pour laisser le
+ *   temps de reconnaitre la facade). >>
+ *
+ *   << Pourquoi 100 m et pas 50 m ? A 50 km/h, 50 m = environ 4 secondes : trop court pour
+ *   reconnaitre le lieu. A 100 m, le conducteur a le temps de reperer la facade. >>
+ *
+ * CINQUANTE METRES EXPLIQUENT SANS DOUTE POURQUOI LE CLIENT A CRU LA FONCTION ABSENTE. Elle
+ * etait la depuis << Fleches v2 >>, mais elle ne s'ouvrait que dans les quatre dernieres
+ * secondes — et seulement si l'on roulait jusqu'au point exact. Une fonction qu'on ne voit
+ * jamais ne vaut pas mieux qu'une fonction qui n'existe pas.
+ */
+export const ARRIVEE_PHOTO_M = 100;
 
-/** << Le panneau reste jusqu'a ce que le conducteur [...] s'eloigne > 100 m >>. */
-export const ARRIVEE_PHOTO_OUBLI_M = 100;
+/**
+ * << Elle reste jusqu'a la fin de la navigation, ou si le conducteur s'eloigne de plus de
+ * 100 m. >>
+ *
+ * CENT METRES DE PLUS QUE LE SEUIL D'AFFICHAGE, DONC DEUX CENTS, et son propre code le dit
+ * ainsi : `if (affichee && distanceM > 100f + 100f) masquerCarte()`. L'ECART EST LA RAISON
+ * D'ETRE DE CE SECOND SEUIL. S'il valait cent comme le premier, le panneau battrait a chaque
+ * oscillation du GPS — qui vaut couramment dix metres en ville — en s'allumant a cent et en
+ * s'eteignant a cent-un. C'est le piege qu'on evite en montant les deux ensemble : changer
+ * le seuil d'affichage sans changer celui d'oubli aurait transforme une hysteresis en
+ * clignotant.
+ */
+export const ARRIVEE_PHOTO_OUBLI_M = 200;
+
+/**
+ * << On precharge la photo a 500 m de la destination. >>
+ *
+ * POUR QUE LA PHOTO SOIT DEJA LA QUAND LA CARTE S'OUVRE. Sans ce temps d'avance, le
+ * conducteur verrait un cadre gris pendant que l'image descend du reseau — et son document
+ * l'interdit : << Si la photo n'est pas chargee a 100 m, on n'affiche rien (pas de cadre
+ * vide). >> Quatre cents metres separent le prechargement de l'affichage ; a cinquante
+ * kilometres par heure, cela fait une demi-minute.
+ */
+export const ARRIVEE_PRECHARGE_M = 500;
+
+/**
+ * << Si une manoeuvre est annoncee dans les 30 m, la carte photo se reduit a une
+ * miniature. >>
+ *
+ * LA SECURITE PASSE AVANT LA PHOTO, et c'est son propre encadre qui le dit : << La carte
+ * photo ne bloque jamais la navigation : les consignes vocales et la fleche continuent. >>
+ * Un dernier virage a prendre vaut mieux qu'une belle facade.
+ */
+export const ARRIVEE_REDUITE_MANOEUVRE_M = 30;
 
 /**
  * << hauteur ~160dp >>.
@@ -50,6 +97,28 @@ export const ARRIVEE_PHOTO_OUBLI_M = 100;
  * taille selon la photo trouvee.
  */
 export const ARRIVEE_PHOTO_HAUTEUR = 160;
+
+/**
+ * Faut-il deja demander la photo au reseau ?
+ *
+ * SEPAREE DE L'AFFICHAGE, et volontairement sans memoire : precharger deux fois ne coute
+ * rien (le cache d'images repond), tandis qu'un verrou de plus serait un etat de plus a
+ * tenir juste. La question est seulement : suis-je assez pres pour que cela en vaille la
+ * peine ?
+ */
+export function doitPrechargerPhoto(distanceM: number | null): boolean {
+  return distanceM != null && distanceM <= ARRIVEE_PRECHARGE_M;
+}
+
+/**
+ * La carte doit-elle se reduire a une miniature ?
+ *
+ * `null` veut dire qu'aucune manoeuvre n'est annoncee — et non qu'elle est a zero metre.
+ * Confondre les deux ferait retrecir la carte en permanence sur les trajets sans virage.
+ */
+export function carteReduiteParManoeuvre(distanceManoeuvreM: number | null): boolean {
+  return distanceManoeuvreM != null && distanceManoeuvreM <= ARRIVEE_REDUITE_MANOEUVRE_M;
+}
 
 /** L'etat du panneau d'arrivee, d'un rendu au suivant. */
 export type EtatPhotoArrivee = { readonly affiche: boolean };
@@ -87,43 +156,67 @@ export function prochainEtatPhotoArrivee(
 
 /**
  * ================================================================================
- * LAQUELLE DES PHOTOS — << la plus recente, ou la mieux notee (upvotes communaute) >>
+ * LA MEME PHOTO QUE LA FICHE, ET C'EST UN CHANGEMENT DE REGLE
  * ================================================================================
  *
- * LES UPVOTES N'EXISTENT PAS, ET JE NE LES INVENTE PAS. La table `place_photos` ne porte
- * aucune note, aucun vote, aucun compteur : il n'y a rien a trier. Sa phrase offre deux
- * possibilites avec un << ou >> ; c'est la premiere qui est appliquee. Le jour ou les votes
- * existeront, c'est ici qu'ils entreront, et le choix se lira dans ce seul fichier.
+ *   << La meme que dans la fiche de l'adresse (meme composant, meme regle de choix, POUR NE
+ *   JAMAIS AFFICHER DEUX PHOTOS DIFFERENTES). Regle : 1) la photo marquee "principale" par
+ *   son auteur, sinon 2) la plus votee, sinon 3) la plus recente. >>
+ *   (document « Photo a l'arrivee », decembre 2026)
  *
- * << PHOTOS COMMUNAUTE WIN UNIQUEMENT >> : une photo posee par l'administration est ecartee —
- * c'est le champ `communaute`, un booleen que le serveur calcule depuis `uploaded_by`.
+ * DEUX DOCUMENTS DU CLIENT SE CONTREDISENT ICI, ET IL FAUT LE DIRE. << Fleches v2 >>, page 3,
+ * demandait << la plus recente >> — c'est ce que ce fichier appliquait. Celui de decembre
+ * demande la photo de la FICHE, et donne sa raison : deux ecrans de la meme adresse ne
+ * doivent pas montrer deux images differentes. Le second l'emporte parce qu'il explique
+ * pourquoi, et parce que le premier ne contredisait rien.
  *
- * UN SERVEUR PLUS ANCIEN NE RENVOIE NI L'UN NI L'AUTRE DE CES DEUX CHAMPS, et la fonction
- * continue de rendre une photo : celle de `position` zero, celle que la fiche montre en
- * premiere. Mieux vaut la bonne photo sans sa date que pas de photo du tout, et la selection
- * exacte s'applique des que le deploiement est fait. C'est la meme tolerance que `videoUrl`.
+ * << PRINCIPALE >> EST `position` ZERO. Le serveur range les photos par `position`, et la
+ * fiche les affiche dans cet ordre : la premiere du carousel EST celle que l'auteur a mise
+ * en tete. Il n'existe pas de colonne `principale` separee, et en inventer une aurait demande
+ * une migration pour redire ce que `position` dit deja.
+ *
+ * << LA PLUS VOTEE >> N'EXISTE PAS ENCORE, et je ne l'invente pas : aucun vote sur les photos
+ * n'est stocke aujourd'hui. Le jour ou ils existeront, ils entreront entre les deux criteres
+ * ci-dessous, et ce commentaire devra etre corrige en meme temps.
+ *
+ * LA DATE RESTE EN SECOND CRITERE, a egalite de `position` : sans elle, deux photos posees au
+ * meme rang changeraient d'ordre d'un lancement a l'autre, au gre de ce que renvoie la base.
+ *
+ * << SOURCE : PHOTOS COMMUNAUTE WIN UNIQUEMENT >> : une photo posee par l'administration est
+ * ecartee — c'est le champ `communaute`, que le serveur calcule depuis `uploaded_by`. UN
+ * SERVEUR PLUS ANCIEN NE LE RENVOIE PAS DU TOUT, et la fonction rend alors toutes les photos :
+ * mieux vaut la bonne photo sans son etiquette que pas de photo du tout.
+ *
+ * ELLE REND LA LISTE ENTIERE, ET NON UNE SEULE, parce que decembre ajoute le glissement :
+ * << Les autres sont visibles en glissant la photo (points sous l'image). La meilleure
+ * s'affiche en premier. >>
  */
-export function photoDuLieuALArrivee(
+export function photosDuLieuALArrivee(
   photos: readonly PlacePhoto[] | null | undefined,
-): PlacePhoto | null {
-  if (!photos || photos.length === 0) return null;
+): PlacePhoto[] {
+  if (!photos || photos.length === 0) return [];
 
-  /* `communaute` A `false` est un refus ; a `null` ou absent, c'est un serveur qui ne sait pas
-   * encore repondre, et on ne jette pas la photo pour autant. */
   const candidates = photos.filter((p) => p.communaute !== false);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) return [];
 
-  /* LA PLUS RECENTE, quand les dates sont la. `Date.parse` rend NaN sur une chaine illisible :
-   * une telle photo est traitee comme sans date, donc classee apres celles qui en ont une. */
   const horodatee = (p: PlacePhoto): number => {
     const t = p.createdAt == null ? NaN : Date.parse(p.createdAt);
     return Number.isNaN(t) ? -Infinity : t;
   };
 
-  /* A EGALITE — aucune date, ou deux dates identiques — C'EST `position` QUI TRANCHE, donc
-   * l'ordre de la fiche. Un tri sans second critere laisserait l'ordre d'arrivee du serveur
-   * decider, et le panneau changerait de photo d'un lancement a l'autre. */
-  return [...candidates].sort((a, b) => horodatee(b) - horodatee(a) || a.position - b.position)[0] ?? null;
+  return [...candidates].sort((a, b) => a.position - b.position || horodatee(b) - horodatee(a));
+}
+
+/**
+ * LA photo : la premiere de la liste ci-dessus.
+ *
+ * Gardee pour les appelants qui n'en veulent qu'une, et pour que la regle du choix n'existe
+ * qu'a un seul endroit.
+ */
+export function photoDuLieuALArrivee(
+  photos: readonly PlacePhoto[] | null | undefined,
+): PlacePhoto | null {
+  return photosDuLieuALArrivee(photos)[0] ?? null;
 }
 
 /**
