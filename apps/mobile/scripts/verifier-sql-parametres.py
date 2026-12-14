@@ -101,7 +101,15 @@ verifier(
 
 # ET LA LIGNE QUI A CASSE LA CARTE EST NOMMEMENT TRANSTYPEE, pour que le correctif ne reparte
 # pas au premier remaniement de ce fichier.
-reports = io.open(os.path.join(RACINE, 'routes', 'reports.ts'), encoding='utf-8').read()
+# LES DEUX FICHIERS, BOUT A BOUT — les fragments SQL des blocages ont quitte routes/reports.ts
+# pour lib/blocagesSql.ts le 15 decembre, quand le calcul d'itineraire s'est mis a poser la meme
+# question que la carte. Ces trois controles cherchaient leurs motifs a l'ancienne adresse et
+# sont devenus rouges ; ce qu'ils prouvent n'a pas bouge, seule l'adresse a change.
+reports = (
+    io.open(os.path.join(RACINE, 'routes', 'reports.ts'), encoding='utf-8').read()
+    + '\n'
+    + io.open(os.path.join(RACINE, 'lib', 'blocagesSql.ts'), encoding='utf-8').read()
+)
 print('')
 print('LA LIGNE QUI A VIDE LA CARTE PENDANT NEUF JOURS')
 verifier(

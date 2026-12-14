@@ -4,6 +4,11 @@ import { latitude, longitude } from '@win/shared';
 import { env } from '../env.js';
 import { HttpError, parse } from '../lib/http.js';
 import {
+  blocagesActifs,
+  chercherBlocagesSurTrace,
+  contournerLesBlocages,
+} from '../lib/blocagesValhalla.js';
+import {
   optionsAuto,
   optionsBlocage,
   optionsPieton,
@@ -243,10 +248,18 @@ const routes: FastifyPluginAsync = async (app) => {
        * le calcul. Un signalement pose a cote de la chaussee, ou sur une route que le moteur ne
        * connait pas, priverait alors le conducteur d'itineraire — c'est pire que de lui en
        * donner un qui passe par la route barree. On refait donc le calcul sans les evitements. */
+      /* `evitementsAbandonnes` EST NEUF, ET IL REPARE UN DEFAUT DE MON PROPRE BRANCHEMENT.
+       * Quand ce repli a servi, les points du telephone sont de ceux que Valhalla ne sait pas
+       * rattacher a une route. La recherche de barrages sur le trace, juste apres, les
+       * remettait dans `exclude_locations` : le moteur refusait donc chaque tentative, et
+       * l'itineraire repartait marque << aucun detour possible >> alors qu'un detour existait.
+       * Un point illisible du telephone aurait ainsi desarme le contournement entier. */
+      let evitementsAbandonnes = false;
       if (!response.ok && input.avoid.length > 0) {
         const { exclude_locations: _dropped, ...withoutAvoid } = payload as Record<string, unknown>;
         try {
           response = await ask(withoutAvoid);
+          evitementsAbandonnes = response.ok;
         } catch {
           // On garde la reponse en echec d'origine : le message rendu plus bas reste le bon.
         }
@@ -260,7 +273,54 @@ const routes: FastifyPluginAsync = async (app) => {
         );
       }
 
-      return response.json();
+      const premiere: unknown = await response.json();
+
+      /* ================================================================================
+       * LE SERVEUR CHERCHE LUI-MEME LES ROUTES BARREES SUR LE TRACE — 15 DECEMBRE
+       * ================================================================================
+       *
+       * Document << Routes barrees et Valhalla >>, etape 3 : << S'il existe deja un endpoint qui
+       * appelle Valhalla : remplacer UNIQUEMENT l'appel a Valhalla par routeAvecBlocages(corps,
+       * pool), garder le reste inchange. >> C'est litteralement ce qui est fait ici : tout ce
+       * qui precede — les reprises, l'echeance courte du recalcul, le repli sans evitements —
+       * n'a pas bouge d'une ligne, et le premier itineraire est deja calcule.
+       *
+       * CE QUE CELA REPARE. Les points a eviter venaient du TELEPHONE, qui ne connait que les
+       * signalements d'un rayon de cinq kilometres autour du conducteur. Sur Tizi Ouzou ->
+       * Draa El Mizan, six routes barrees existent dans le corridor, la plus proche a neuf
+       * kilometres du depart : l'application en envoyait zero, et le trajet passait dessus.
+       * Mesure faite sur la base reelle le 15 decembre.
+       *
+       * `input.avoid` N'EST PAS REMPLACE MAIS COMPLETE. Ce que le telephone sait reste vrai — il
+       * connait le barrage que le conducteur vient a l'instant de signaler, avant meme que le
+       * serveur l'ait compte. Les deux listes partent ensemble dans `exclude_locations`.
+       *
+       * LE PIETON EST EPARGNE, comme pour `input.avoid` quelques lignes plus haut et pour la
+       * meme raison (point 5B du 21 novembre) : un barrage se franchit a pied, et une exclusion
+       * dure peut rendre le trajet introuvable a quelqu'un qui voulait traverser la rue. */
+      const resultat = await contournerLesBlocages({
+        premiere,
+        corps: payload as Record<string, unknown>,
+        dejaExclus: evitementsAbandonnes ? [] : input.avoid,
+        actif: blocagesActifs() && input.mode !== 'pedestrian',
+        appeler: async (corps) => {
+          const r = await ask(corps);
+          if (!r.ok) return null;
+          return (await r.json()) as unknown;
+        },
+        chercher: (wkt) => chercherBlocagesSurTrace(wkt),
+      });
+
+      /* DEUX CHAMPS AJOUTES A LA REPONSE, ET AUCUN RETIRE. Une application deja installee ne les
+       * lit pas et ne s'en porte pas plus mal ; celle d'apres pourra afficher << route barree
+       * signalee sur le trajet >> quand aucun detour n'existe. C'est le `blocage_ignore: true`
+       * du document, en camelCase comme le reste de cette API. */
+      if (resultat.evites.length === 0 && !resultat.ignore) return resultat.reponse;
+      return {
+        ...(resultat.reponse as Record<string, unknown>),
+        blocagesEvites: resultat.evites,
+        blocageIgnore: resultat.ignore,
+      };
     },
   );
 

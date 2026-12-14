@@ -314,7 +314,22 @@ verifier(
 console.log('\n============================================================');
 console.log('LA MECANIQUE EST BRANCHEE — ET C EST LA LECON DU 18 NOVEMBRE');
 console.log('============================================================');
-const api = lireApi('src', 'routes', 'reports.ts');
+/* ================================================================================
+ * DEUX FICHIERS LUS ENSEMBLE DEPUIS LE 15 DECEMBRE, ET C'EST UN DEPLACEMENT
+ * ================================================================================
+ *
+ * Les fragments SQL des blocages — le compte des temoins, le delai de reouverture, les reponses
+ * << praticable >>, la levee definitive — vivaient dans routes/reports.ts. Ils sont partis dans
+ * lib/blocagesSql.ts le jour ou le CALCUL D'ITINERAIRE a eu besoin de poser la meme question que
+ * la carte (document << Routes barrees et Valhalla >>). Rien n'a ete reecrit : les lignes ont
+ * change de fichier.
+ *
+ * CES QUATRE CONTROLES SONT DEVENUS ROUGES CE JOUR-LA, et ils avaient raison de l'etre : ils
+ * cherchaient leurs motifs a une adresse ou ils n'etaient plus. On lit donc les DEUX fichiers
+ * bout a bout — ce qui est prouve ne change pas d'un pouce, et le controle ne depend plus de
+ * l'endroit ou la ligne est rangee. */
+const api =
+  lireApi('src', 'routes', 'reports.ts') + '\n' + lireApi('src', 'lib', 'blocagesSql.ts');
 const migration = lireApi('db', 'migrations', '0015_blocage_probation.sql');
 const ecran = readFileSync(join(__dirname, '..', 'app', 'index.tsx'), 'utf8');
 const carte = lire('src', 'components', 'ReportVoteCard.tsx');
