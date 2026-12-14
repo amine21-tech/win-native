@@ -1089,19 +1089,13 @@ export default function MapScreen() {
    * elle etait praticable. Le faire disparaitre d'un coup aurait donne une route rendue a la
    * circulation sans que personne l'ait verifiee. */
   const avoidPoints = useCallback(() => {
-    const maintenant = new Date();
     const retenus = liveReportsRef.current.filter(
       (r) =>
         r.kind === 'flood' ||
         (bloqueLaRoute(r.kind) &&
           blocageConfirme(r.temoins) &&
           exclutLesItineraires(
-            phaseBlocage({
-              kind: r.kind,
-              bloqueLe: r.bloqueLe,
-              oui: r.praticableOui ?? 0,
-              maintenant,
-            }),
+            phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 }),
           )),
     );
     return {
@@ -1809,18 +1803,11 @@ ${t(`report.badge_${report.kind}`)}`,
    */
   useEffect(() => {
     if (!position || votingReport || questionReport) return;
-    const maintenant = new Date();
     for (const r of liveReports) {
       if (!bloqueLaRoute(r.kind)) continue;
-      const phase = phaseBlocage({
-        kind: r.kind,
-        bloqueLe: r.bloqueLe,
-        oui: r.praticableOui ?? 0,
-        maintenant,
-      });
+      const phase = phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 });
       const poser = doitPoserLaQuestion({
         phase,
-        reponses: r.praticableTotal ?? 0,
         dejaRepondu: praticableVusRef.current.has(r.id),
         distanceM: haversine(position.lat, position.lon, r.lat, r.lon),
       });
@@ -1947,18 +1934,12 @@ ${t(`report.badge_${report.kind}`)}`,
     /* LE RECALCUL PROACTIF SUIT LA MEME REGLE QUE L'EVITEMENT (point H, phase 2) : detourner
      * un conducteur a cause d'un segment qu'on vient de rouvrir provisoirement serait le priver
      * du passage ET de la question. Les deux endroits lisent donc la meme fonction. */
-    const maintenantBlocage = new Date();
     const bloquants = liveReports.filter(
       (r) =>
         bloqueLaRoute(r.kind) &&
         blocageConfirme(r.temoins) &&
         exclutLesItineraires(
-          phaseBlocage({
-            kind: r.kind,
-            bloqueLe: r.bloqueLe,
-            oui: r.praticableOui ?? 0,
-            maintenant: maintenantBlocage,
-          }),
+          phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 }),
         ),
     );
     if (bloquants.length === 0) return;

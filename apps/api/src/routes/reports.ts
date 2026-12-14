@@ -8,7 +8,6 @@ import {
   PERMANENT_KINDS,
   phaseBlocage,
   praticableInput,
-  QUESTIONS_PAR_EVENEMENT,
   seuilDegagement,
   TEMPORARY_TTL_MINUTES,
   voteReportInput,
@@ -17,7 +16,6 @@ import {
 } from '@win/shared';
 import {
   degageSql,
-  delaiSql,
   ouiSql,
   temoinsColumn,
   totalSql,
@@ -335,17 +333,30 @@ const routes: FastifyPluginAsync = async (app) => {
       const report = await loadReport(req.params.id);
       if (!report) throw notFound("Ce signalement n'existe plus.");
 
+      /* ================================================================================
+       * ON ACCEPTE LA REPONSE TANT QUE LE SEGMENT EST BLOQUE — 14 DECEMBRE
+       * ================================================================================
+       *
+       * Cette route refusait toute reponse hors de la << reouverture provisoire >>, c'est-a-dire
+       * avant le septieme ou le trentieme jour. La regle tranchee le 14 decembre l'ouvre des la
+       * confirmation : << La route sera fermée à chaque fois quand quelqu'un essaie de passer par
+       * là. On va afficher une alerte pour confirmer. >> Il n'y a plus de fenetre a attendre.
+       *
+       * LE PLAFOND DE DEUX REPONSES PAR EVENEMENT A DISPARU AVEC ELLE. Il appliquait << les 2
+       * prochains utilisateurs >> du 22 novembre ; garder ce plafond aurait voulu dire qu'apres
+       * deux conducteurs qui repondent << toujours fermee >>, plus personne ne pourrait jamais
+       * dire qu'elle a rouvert — la route serait fermee pour toujours par deux reponses justes.
+       *
+       * CE QUI PROTEGE ENCORE LE COMPTE : l'index unique de report_praticable, juste en dessous.
+       * Un appareil repond une fois par signalement, jamais deux — << maximum 1 question par
+       * utilisateur par evenement — jamais de relance >>, qui est dans son document du
+       * 22 novembre et qui reste vrai. */
       const phase = phaseBlocage({
-        kind: report.kind as ReportKind,
         bloqueLe: report.bloqueLe,
         oui: report.praticableOui ?? 0,
-        maintenant: new Date(),
       });
-      if (phase !== 'probation') {
-        throw conflict('hors_probation', "Ce segment n'est pas en reouverture provisoire.");
-      }
-      if ((report.praticableTotal ?? 0) >= QUESTIONS_PAR_EVENEMENT) {
-        throw conflict('deja_repondu', 'Deux conducteurs ont deja repondu.');
+      if (phase !== 'bloque') {
+        throw conflict('deja_degage', "Ce segment n'est plus signale comme ferme.");
       }
 
       const inserted = (await db.execute(sql`

@@ -1,12 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  JOURS_SANS_ISSUE,
-  JOURS_TRAVAUX,
-  OUI_POUR_DEBLOQUER,
-  PREUVE_PASSAGE_M,
-  PROBATION_HEURES,
-  RAYON_TEMOIN_M,
-} from '@win/shared';
+import { OUI_POUR_DEBLOQUER, PREUVE_PASSAGE_M, RAYON_TEMOIN_M } from '@win/shared';
 
 /**
  * ================================================================================
@@ -117,31 +110,33 @@ export const temoinsColumn = sql`
 `;
 
 /**
- * LE DELAI AVANT REOUVERTURE PROVISOIRE : sept jours pour des travaux, trente pour un chemin
- * sans issue. Les deux nombres viennent de `probation.ts`, interpoles ici : il n'y a donc PAS
- * deux verites, une en SQL et une en TypeScript, meme si la phrase est ecrite deux fois.
- *
  * ================================================================================
  * LE TRANSTYPAGE N'EST PAS UNE PRECAUTION DE STYLE : SANS LUI, LA CARTE EST VIDE
  * ================================================================================
  *
- * Cette ligne s'ecrivait sans `::double precision`, et elle a casse TOUT L'AFFICHAGE DES
- * SIGNALEMENTS pendant neuf jours. C'est le << les symboles n'apparaissent pas comme avant >>
- * du client, et voici la chaine complete, parce qu'elle est instructive.
+ * A LIRE AVANT D'AJOUTER UN FRAGMENT A CE FICHIER. L'avertissement a perdu son exemple le
+ * 14 decembre — la ligne fautive a disparu avec la levee a l'ancienneté — mais le piege, lui,
+ * est intact pour la prochaine ligne qu'on ecrira ici. La voici telle qu'elle etait :
+ *
+ *     ((CASE WHEN r.kind = 'works' THEN ${JOURS_TRAVAUX}::double precision
+ *            ELSE ${JOURS_SANS_ISSUE}::double precision END) * interval '1 day')
+ *
+ * Elle s'ecrivait sans `::double precision`, et elle a casse TOUT L'AFFICHAGE DES SIGNALEMENTS
+ * pendant neuf jours. C'est le << les symboles n'apparaissent pas comme avant >> du client, et
+ * voici la chaine complete, parce qu'elle est instructive.
  *
  * CE QUI SE PASSE. Une valeur interpolee dans un gabarit `sql` de drizzle n'est pas ecrite dans
  * la requete : elle part comme PARAMETRE, et PostgreSQL la recoit de type `unknown`. Pour un
  * operateur dont une seule operande est `unknown`, PostgreSQL suppose qu'elle a le type de
- * l'autre — il cherche donc ici `interval * interval`, qui n'existe pas, et refuse la requete
- * entiere avec le code 42883. Un `7` ecrit en clair aurait fonctionne ; le meme 7 passe en
- * parametre ne fonctionne pas. C'est la difference que je n'avais pas vue.
+ * l'autre — il cherchait donc ici `interval * interval`, qui n'existe pas, et refusait la
+ * requete entiere avec le code 42883. Un `7` ecrit en clair aurait fonctionne ; le meme 7 passe
+ * en parametre ne fonctionne pas. C'est la difference que je n'avais pas vue.
  *
- * CE QUE CELA A COUTE. `degageSql`, juste en dessous, est dans le WHERE de GET /reports/nearby —
- * la SEULE route par laquelle l'application charge les symboles. Elle repondait donc 500 a
- * chaque appel, pour tout le monde, partout. Le depot et les votes, eux, n'en dependent pas :
- * la base a continue de se remplir normalement (cinquante-et-un dos d'ane, vingt-trois trous,
- * deux radars) pendant que la carte restait vide. Une panne totale deguisee en absence de
- * donnees.
+ * CE QUE CELA A COUTE. `degageSql`, plus bas, est dans le WHERE de GET /reports/nearby — la
+ * SEULE route par laquelle l'application charge les symboles. Elle repondait donc 500 a chaque
+ * appel, pour tout le monde, partout. Le depot et les votes, eux, n'en dependent pas : la base a
+ * continue de se remplir normalement (cinquante-et-un dos d'ane, vingt-trois trous, deux radars)
+ * pendant que la carte restait vide. Une panne totale deguisee en absence de donnees.
  *
  * ET POURQUOI ELLE A SURVECU A MA PROPRE VERIFICATION. J'ai interroge la route en direct et lu
  * le resultat avec un defaut a liste vide (`data.get('items', [])`). Le corps d'erreur ne porte
@@ -149,14 +144,10 @@ export const temoinsColumn = sql`
  * conclu que la base etait vide. C'est pour cela que verifier-serveur-en-ligne.py exige
  * desormais le CODE HTTP avant de regarder le corps.
  *
- * `::double precision` et non `::int` : l'operateur existant est `double precision * interval`.
- * Un entier y arriverait par conversion implicite, mais autant nommer le type que l'operateur
- * demande — c'est precisement l'approximation qui a produit la panne.
+ * LA REGLE QUI EN RESTE : tout parametre interpole qui touche un operateur — et non une simple
+ * comparaison — doit nommer son type. `verifier-sql-parametres.py` balaie tout apps/api/src pour
+ * le verifier, sans reseau ni base.
  */
-export const delaiSql = sql`
-  ((CASE WHEN r.kind = 'works' THEN ${JOURS_TRAVAUX}::double precision
-         ELSE ${JOURS_SANS_ISSUE}::double precision END) * interval '1 day')
-`;
 
 /** Les reponses << praticable >> recues DEPUIS la confirmation en cours (voir bloque_le). */
 export const ouiSql = sql`
@@ -169,21 +160,22 @@ export const totalSql = sql`
 `;
 
 /**
- * CE BLOCAGE EST-IL DEFINITIVEMENT LEVE ? — point H du correctif v2, phase 2.
+ * CE BLOCAGE EST-IL LEVE ? — point H du correctif v2, revu le 14 decembre.
  *
- * Deux reponses << oui >>, ou quarante-huit heures de reouverture provisoire sans reponse. Le
- * reste de la phase 2 — bloque, probation — est decide par `phaseBlocage` en TypeScript, la ou
- * on peut l'eprouver ; ici on n'a besoin que de ce seul booleen, parce qu'un signalement leve
- * doit quitter la carte DES LA LECTURE, sans attendre qu'un conducteur passe par la.
+ * UNE SEULE REPONSE << ELLE EST OUVERTE >>, et rien d'autre — regle tranchee le 14 decembre :
+ * << à partir de l'utilisateur qui veut mentionner qu'il est ouvert, là on va la mettre à jour
+ * comme quoi il est ouvert >>. On n'a besoin ici que de ce seul booleen, parce qu'un signalement
+ * leve doit quitter la carte DES LA LECTURE, sans attendre qu'un conducteur passe par la.
  *
- * C'EST CE QUI REMPLACE LA TACHE PLANIFIEE du document (`scheduleUnlockCheck`). Un serveur qui
- * reveille un minuteur sept jours plus tard oublie tout ce qui s'est passe pendant un
- * redemarrage ; une date en base, relue a chaque requete, n'oublie rien.
+ * CE QUI A DISPARU DE CETTE EXPRESSION : la levee par le temps. Elle lisait
+ * `now() >= r.bloque_le + delai + 48 h`, et c'est ce qui rouvrait une route reellement barree
+ * dont personne ne repassait — le silence y valait << c'est degage >>. Desormais le silence ne
+ * decide plus rien : seule une reponse rouvre.
+ *
+ * IL N'Y A TOUJOURS AUCUNE TACHE PLANIFIEE, et c'est encore plus vrai qu'avant : il n'y a meme
+ * plus de date a surveiller. L'etat d'un blocage ne depend que des reponses recues.
  */
 export const degageSql = sql`
-  (r.bloque_le IS NOT NULL
-   AND (${ouiSql} >= ${OUI_POUR_DEBLOQUER}::int
-        OR now() >= r.bloque_le + ${delaiSql}
-                  + (${PROBATION_HEURES}::double precision * interval '1 hour')))
+  (r.bloque_le IS NOT NULL AND ${ouiSql} >= ${OUI_POUR_DEBLOQUER}::int)
 `;
 

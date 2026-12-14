@@ -349,18 +349,29 @@ console.log('\n============================================================');
 console.log('NE RIEN CASSER');
 console.log('============================================================');
 /* ================================================================================
- * LA PROBATION DOIT RESTER ROUTABLE — ET C'EST CE QUE LA VUE DU DOCUMENT AURAIT CASSE
+ * L'ITINERAIRE ET LA CARTE LISENT LA MEME PHASE — ET CE CONTROLE A CHANGE DE SENS
  * ================================================================================
  *
- * Sa vue SQL exclut tout blocage a deux temoins, sans regarder la phase. Or depuis le point H
- * du correctif v2, un blocage confirme est provisoirement ROUVERT au bout de 7 ou 30 jours,
- * justement pour que deux conducteurs y repassent et repondent << praticable ? >>. L'exclure
- * pendant cette fenetre, c'est faire qu'aucun conducteur n'y passe, donc qu'aucun ne reponde,
- * donc que la route reste coupee pour toujours. La phase 2 serait morte en silence. */
+ * IL DISAIT HIER << un blocage en PROBATION reste routable >>, parce que le point H du
+ * 22 novembre rouvrait provisoirement un segment au bout de 7 ou 30 jours. Le 14 decembre a
+ * supprime cette fenetre : une route barree le reste jusqu'a ce qu'un conducteur qui passe dise
+ * qu'elle est ouverte. Ce qu'il faut prouver ici n'est donc plus l'inverse de ce qu'il disait,
+ * mais la meme chose sous un autre nom : LE CALCUL D'ITINERAIRE NE JUGE PAS TOUT SEUL.
+ *
+ * La vue SQL du document tranchait en SQL (<< >= 2 voteurs >>, point). Ici la requete ramene les
+ * elements et le jugement est rendu par les fonctions partagees — les memes que la carte et que
+ * l'application. C'est ce qui garantit qu'un signalement rouvert par un temoin cesse de
+ * detourner au meme instant partout, et qu'un conducteur ne voie jamais un symbole << route
+ * barree >> sur un trajet qui passe dessus, ni un detour sans raison visible. */
 verifier(
-  'un blocage en PROBATION reste routable (phase 2 du point H)',
+  'le detour lit la phase par les fonctions partagees, pas par une regle a lui',
   /exclutLesItineraires\(/.test(MODULE) && /phaseBlocage\(\{/.test(MODULE),
-  'sans cela, plus personne ne passe, plus personne ne repond, et la route ne rouvre jamais',
+  'la carte, l application et l itineraire comptent les temoins de la meme facon',
+);
+verifier(
+  'et il ne regarde plus l heure qu il est pour decider',
+  !/maintenant/.test(MODULE),
+  'depuis le 14 decembre, aucun delai ne rouvre un segment : le silence ne decide plus rien',
 );
 verifier(
   'le jugement est rendu en TypeScript, pas tranche dans la requete',

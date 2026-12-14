@@ -99,33 +99,38 @@ verifier(
     'un seul suffit a faire repondre 500 a la route entiere',
 )
 
-# ET LA LIGNE QUI A CASSE LA CARTE EST NOMMEMENT TRANSTYPEE, pour que le correctif ne reparte
-# pas au premier remaniement de ce fichier.
-# LES DEUX FICHIERS, BOUT A BOUT — les fragments SQL des blocages ont quitte routes/reports.ts
-# pour lib/blocagesSql.ts le 15 decembre, quand le calcul d'itineraire s'est mis a poser la meme
-# question que la carte. Ces trois controles cherchaient leurs motifs a l'ancienne adresse et
-# sont devenus rouges ; ce qu'ils prouvent n'a pas bouge, seule l'adresse a change.
+# LA LIGNE QUI A CASSE LA CARTE N'EXISTE PLUS — ET L'AVERTISSEMENT, LUI, DOIT RESTER.
+#
+# Elle a disparu le 14 decembre avec la levee a l'anciennete : plus aucun delai n'est ajoute a
+# `bloque_le`, donc plus aucun parametre ne touche un `interval` dans ces deux fichiers. Les
+# trois controles qui la nommaient sont devenus faux de deux facons a la fois — l'un prouvait
+# desormais le COMMENTAIRE qui cite la ligne morte, l'autre cherchait une expression supprimee.
+#
+# CE QUI LES REMPLACE. Le balayage ci-dessus reste la vraie garantie : il lit tout apps/api/src
+# et attrapera la prochaine ligne fautive, ou qu'elle naisse. Ici on verifie seulement que le
+# recit de la panne n'a pas ete emporte avec le code, parce que c'est lui qui previendra celui
+# qui ecrira la prochaine.
 reports = (
     io.open(os.path.join(RACINE, 'routes', 'reports.ts'), encoding='utf-8').read()
     + '\n'
     + io.open(os.path.join(RACINE, 'lib', 'blocagesSql.ts'), encoding='utf-8').read()
 )
+code = re.sub(r'/\*[\s\S]*?\*/', ' ', reports)
 print('')
 print('LA LIGNE QUI A VIDE LA CARTE PENDANT NEUF JOURS')
 verifier(
-    'le delai de reouverture transtype ses deux branches',
-    "${JOURS_TRAVAUX}::double precision" in reports
-    and "${JOURS_SANS_ISSUE}::double precision" in reports,
-    'le CASE rendait `unknown`, et `unknown * interval` n existe pas',
+    'plus aucun delai n est ajoute a bloque_le',
+    'bloque_le +' not in code,
+    'c etait la seule expression ou un parametre rencontrait un interval, et elle est partie',
 )
 verifier(
-    'les heures de probation sont transtypees aussi',
-    "${PROBATION_HEURES}::double precision * interval '1 hour'" in reports,
-    'la seconde moitie de la meme expression',
+    "mais le recit de la panne est toujours la, pour la prochaine ligne",
+    '42883' in reports and 'double precision' in reports,
+    'un avertissement efface est un avertissement qui ne sert plus',
 )
 verifier(
     'et le seuil de deblocage est un entier declare',
-    "${OUI_POUR_DEBLOQUER}::int" in reports,
+    "${OUI_POUR_DEBLOQUER}::int" in code,
     'il est compare a un count(*)::int : autant le dire',
 )
 

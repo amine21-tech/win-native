@@ -111,7 +111,6 @@ type LigneBase = {
 export async function chercherBlocagesSurTrace(
   wkt: string,
   rayonM: number = RAYON_TRACE_M,
-  maintenant: Date = new Date(),
 ): Promise<BlocageSurTrace[]> {
   /* ================================================================================
    * LA BASE EST IMPORTEE ICI, A L'APPEL, ET NON EN TETE DE FICHIER
@@ -156,10 +155,8 @@ export async function chercherBlocagesSurTrace(
         blocageConfirme(l.temoins) &&
         exclutLesItineraires(
           phaseBlocage({
-            kind: l.kind,
             bloqueLe: l.bloqueLe,
             oui: l.praticableOui ?? 0,
-            maintenant,
           }),
         ),
     )

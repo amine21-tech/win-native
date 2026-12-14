@@ -1,112 +1,109 @@
 /**
- * ROUTES SANS ISSUE ET TRAVAUX : BLOCAGE AUTOMATIQUE, PUIS LEVEE AUTOMATIQUE.
+ * ROUTES BARREES : BLOCAGE AUTOMATIQUE, ET LEVEE PAR UN TEMOIN QUI PASSE.
  *
- * Point H du correctif v2 (22 novembre), et c'est le seul point du document qui ajoute une
- * MECANIQUE entiere plutot qu'une correction. Le texte, en entier :
+ * ================================================================================
+ * LA REGLE TRANCHEE LE 14 DECEMBRE, PAR LUI, ET MOT POUR MOT
+ * ================================================================================
  *
- *   PHASE 1 — Blocage automatique
- *     « 2 utilisateurs DIFFERENTS signalent le meme segment (chemin sans issue / travaux).
- *     Condition : chaque utilisateur a depasse le segment de 10 m (preuve qu'il l'a vecu).
- *     Apres 2 signalements -> segment bloque automatiquement pour TOUS les utilisateurs.
- *     Recalcul d'itineraire automatique pour tout utilisateur route via ce segment. »
+ *   « La route sera fermée à chaque fois quand quelqu'un essaie de passer par là. On va
+ *   afficher une alerte pour confirmer est-ce que cette rue est toujours fermée ou elle est
+ *   ouverte. Donc à partir de l'utilisateur qui veut mentionner qu'il est ouvert, là on va la
+ *   mettre à jour comme quoi il est ouvert. »
  *
- *   PHASE 2 — Levee automatique (sans dependre des reporters)
- *     « Les 2 reporters originaux ne sont PAS notifies — ils ne repasseront peut-etre jamais
- *     par la. Apres 7 jours (travaux) ou 30 jours (chemin sans issue) -> segment provisoirement
- *     rouvert. Les 2 prochains utilisateurs qui empruntent ce segment recoivent la question en
- *     temps reel : "Cette route est-elle praticable ?" Oui / Non. 2 x Oui -> segment
- *     definitivement debloque. 1 x Non -> re-bloque, delai repart. Pas de reponse apres 48 h ->
- *     debloque automatiquement. Maximum 1 question par utilisateur par evenement — jamais de
- *     relance. »
+ * TROIS CHOSES, ET ELLES REMPLACENT LA PHASE 2 DU POINT H :
  *
- * LA PHASE 1 EXISTAIT DEJA AUX TROIS QUARTS, et il faut le dire avant d'ajouter quoi que ce
- * soit : depuis le 28 octobre, deux temoins independants (TEMOINS_BLOCAGE) confirment un
- * signalement << route barree >> et le segment sort de tous les calculs d'itineraire ; depuis le
- * 11 novembre, tout conducteur route par la recalcule en silence. Ce qui manquait a la phase 1
- * est la PREUVE DES 10 METRES, et elle seule.
+ *   1. LA ROUTE RESTE FERMEE. Pas de reouverture au bout de sept ou trente jours, pas de levee
+ *      automatique au bout de quarante-huit heures. Elle reste exclue des itineraires tant que
+ *      personne n'est venu dire le contraire.
+ *   2. ON DEMANDE A QUI PASSE, DES LE PREMIER JOUR. L'alerte n'attend plus un delai : tout
+ *      conducteur qui arrive a moins de soixante metres recoit la question, une fois.
+ *   3. UNE SEULE REPONSE << ELLE EST OUVERTE >> LA ROUVRE, pour tout le monde, tout de suite.
  *
- * LA PHASE 2 EST ENTIEREMENT NOUVELLE. Jusqu'ici un blocage confirme restait jusqu'a ce que
- * deux conducteurs votent << plus la >>. Une route rouverte dont personne ne repasse — c'est le
- * cas d'un cul-de-sac, par definition — restait donc coupee indefiniment.
+ * ================================================================================
+ * POURQUOI LE TEMPS DISPARAIT DE CE FICHIER
+ * ================================================================================
  *
- * TOUT SE CALCULE A LA LECTURE, SANS TACHE PLANIFIEE, et ce n'est pas une economie de moyens :
- * c'est la regle de ce serveur depuis le premier jour (<< les signalements temporaires expires
- * sont exclus a la lecture plutot que supprimes par une tache de fond : rien a planifier, rien a
- * oublier >>, routes/reports.ts). Une tache qui tourne toutes les heures sur le VPS serait une
- * piece de plus a surveiller, et un blocage leve avec une heure de retard serait invisible.
- * Ici, l'etat d'un blocage est une FONCTION de sa date et des reponses recues.
+ * LE POINT H DU 22 NOVEMBRE DISAIT L'INVERSE : « Apres 7 jours (travaux) ou 30 jours (chemin
+ * sans issue) -> segment provisoirement rouvert. [...] Pas de reponse apres 48 h -> debloque
+ * automatiquement. » Cette mecanique avait une consequence qu'il a vue sur le terrain : une
+ * route reellement barree, et que personne n'emprunte parce qu'elle est barree, ne recevait
+ * aucune reponse — donc elle etait rouverte au bout de trente jours plus quarante-huit heures,
+ * par le silence, et disparaissait de la carte. En Algerie, dit-il, « des fois ça reste pendant
+ * des années ». Le silence etait lu comme << c'est degage >> alors qu'il voulait dire
+ * << personne n'est passe >>.
  *
- * CE FICHIER NE SAIT RIEN DE REACT NI DE POSTGRES : c'est ce qui permet de rejouer les six
- * situations de la phase 2 dans un terminal, et c'est la lecon du 18 novembre — une regle
- * ecrite dans une requete SQL ne peut pas etre eprouvee avant la mise en ligne.
+ * LE SILENCE NE DECIDE PLUS RIEN. C'est tout le changement. Il faut un conducteur, sur place,
+ * pour qu'un blocage tombe.
+ *
+ * CE QUI DISPARAIT AVEC LUI : JOURS_TRAVAUX, JOURS_SANS_ISSUE, PROBATION_HEURES,
+ * `joursReouverture`, `debutProbation`, l'etat `probation` et le plafond de deux questions par
+ * evenement. Ces constantes ne sont pas gardees << au cas ou >> : une constante que plus
+ * personne ne lit ferait croire au prochain lecteur que la levee a l'ancienneté existe encore.
+ *
+ * CE QUI RESTE INTACT : la phase 1 entiere — deux temoins independants, la preuve des dix
+ * metres, le recalcul pour tous — et la regle << une seule question par appareil et par
+ * signalement, jamais de relance >>, qui est dans son document du 22 novembre et qui reste
+ * vraie.
+ *
+ * CE FICHIER NE SAIT RIEN DE REACT NI DE POSTGRES : c'est ce qui permet de rejouer la regle
+ * dans un terminal, et c'est la lecon du 18 novembre — une regle ecrite dans une requete SQL ne
+ * peut pas etre eprouvee avant la mise en ligne.
  */
-import type { ReportKind } from './constants.js';
 
 /**
- * Jours de blocage avant reouverture provisoire, pour des TRAVAUX.
+ * Reponses << elle est ouverte >> qui rouvrent le segment.
  *
- * Sept, du document. Un chantier de voirie algerien dure rarement moins d'une semaine et
- * rarement plus d'un mois ; sept jours est le moment ou il vaut la peine d'aller voir.
- */
-export const JOURS_TRAVAUX = 7;
-
-/**
- * Jours de blocage avant reouverture provisoire, pour un CHEMIN SANS ISSUE ou une route barree.
+ * UNE SEULE, tranche le 14 decembre : « à partir de l'utilisateur qui veut mentionner qu'il est
+ * ouvert, là on va la mettre à jour comme quoi il est ouvert ». C'est le meme chiffre que le
+ * vote << a disparu >> (VOTES_DEGAGEMENT), et la meme logique : fermer demande deux temoins,
+ * rouvrir en demande un.
  *
- * Trente, du document. Un cul-de-sac ne se rouvre pas tout seul : le delai est long parce que
- * l'information a de bonnes chances d'etre encore vraie. Mais il n'est pas infini, parce qu'un
- * portail ouvert, une route achevee ou un signalement errone existent aussi.
+ * L'ASYMETRIE EST VOULUE ET ELLE A UN COUT, qu'il faut nommer : le lendemain du jour ou deux
+ * temoins ont ferme une route, un seul conducteur qui passe a soixante metres peut la rouvrir
+ * d'une touche. Le garde-fou n'est pas le nombre, c'est la PRESENCE — seul quelqu'un qui est
+ * la, maintenant, voit l'alerte.
  */
-export const JOURS_SANS_ISSUE = 30;
-
-/** Heures de reouverture provisoire sans reponse au bout desquelles on debloque. */
-export const PROBATION_HEURES = 48;
-
-/** Reponses << oui, c'est praticable >> qui debloquent definitivement. */
-export const OUI_POUR_DEBLOQUER = 2;
-
-/** Nombre maximal de conducteurs a qui l'on pose la question, par evenement. */
-export const QUESTIONS_PAR_EVENEMENT = 2;
+export const OUI_POUR_DEBLOQUER = 1;
 
 /**
  * Metres a depasser au-dela du point pour que le signalement compte comme VECU.
  *
- * Dix, du document : << chaque utilisateur a depasse le segment de 10 m (preuve qu'il l'a
- * vecu) >>. C'est le meme ordre de grandeur que MANOEUVRE_RATEE_M, et pour une raison voisine :
- * dix metres de route parcourus ne s'expliquent pas par l'imprecision du GPS, alors que dix
- * metres d'ecart lateral, si.
+ * Dix, du document du 22 novembre : << chaque utilisateur a depasse le segment de 10 m (preuve
+ * qu'il l'a vecu) >>. C'est le meme ordre de grandeur que MANOEUVRE_RATEE_M, et pour une raison
+ * voisine : dix metres de route parcourus ne s'expliquent pas par l'imprecision du GPS, alors
+ * que dix metres d'ecart lateral, si.
  *
  * CE QUE CELA ECARTE : le signalement depose depuis un fauteuil, ou depuis la voiture arretee
  * trois cents metres avant, par quelqu'un qui croit savoir. Ce que cela n'ecarte pas : le
  * mensonge d'un conducteur qui a reellement roule la. Rien ne l'ecarte, et c'est pour cela que
- * le seuil des deux temoins reste.
+ * le seuil des deux temoins reste a la fermeture.
  */
 export const PREUVE_PASSAGE_M = 10;
 
 /**
- * Rayon, en metres, dans lequel on considere qu'un conducteur EMPRUNTE le segment.
+ * Rayon, en metres, dans lequel on considere qu'un conducteur ESSAIE DE PASSER PAR LA.
  *
  * Soixante metres : assez pour attraper un conducteur qui passe a vitesse normale entre deux
  * mesures GPS (a 50 km/h, une seconde fait quatorze metres), assez peu pour ne pas interroger
  * celui qui roule sur la route parallele. En dessous de quarante, un passage a 90 km/h pourrait
  * ne jamais produire une seule mesure a l'interieur du cercle.
+ *
+ * C'EST LE SEUL GARDE-FOU QUI RESTE A LA REOUVERTURE, depuis qu'une seule reponse suffit : on
+ * ne demande pas a quelqu'un de loin si la route est ouverte, parce qu'il ne peut pas le voir.
  */
 export const RAYON_QUESTION_M = 60;
 
-/** Jours de blocage avant reouverture provisoire, selon le type de signalement. */
-export function joursReouverture(kind: ReportKind): number {
-  return kind === 'works' ? JOURS_TRAVAUX : JOURS_SANS_ISSUE;
-}
-
 /**
- * Les trois etats d'un blocage confirme.
+ * Les deux etats d'un blocage confirme.
  *
- *   `bloque`    — exclu des itineraires, comme avant le point H.
- *   `probation` — provisoirement rouvert : les itineraires repassent par la, et les deux
- *                 prochains conducteurs recoivent la question.
- *   `degage`    — definitivement rouvert : le signalement quitte la carte.
+ *   `bloque` — exclu des itineraires. C'est l'etat normal, et il dure.
+ *   `degage` — rouvert par un temoin : le signalement quitte la carte.
+ *
+ * IL Y EN AVAIT TROIS JUSQU'AU 14 DECEMBRE. `probation` — << provisoirement rouvert >> — a
+ * disparu avec la levee a l'ancienneté : plus rien ne rouvre une route sans qu'un conducteur
+ * l'ait dit.
  */
-export type PhaseBlocage = 'bloque' | 'probation' | 'degage';
+export type PhaseBlocage = 'bloque' | 'degage';
 
 /** Date souple : l'API rend des chaines, les tests manipulent des Date. */
 export type DateSouple = Date | string | number | null | undefined;
@@ -117,55 +114,37 @@ function enDate(valeur: DateSouple): Date | null {
   return Number.isFinite(d.getTime()) ? d : null;
 }
 
-const JOUR_MS = 24 * 60 * 60 * 1000;
-
 /**
  * OU EN EST UN BLOCAGE CONFIRME ?
  *
- * `bloqueLe` est l'instant ou le deuxieme temoin l'a confirme — et, apres un << non >>, celui
- * ou le delai a REPARTI. C'est ainsi que << 1 x Non -> re-bloque, delai repart >> est exprime :
- * non pas par un compteur de refus, mais en remettant la date de depart a l'instant du refus.
- * Une seule valeur porte donc tout l'etat, et il n'y a pas deux chemins pour la meme situation.
+ * `bloqueLe` est l'instant ou le deuxieme temoin l'a confirme — et, apres une reponse
+ * << toujours fermee >>, celui ou le compte est REPARTI. C'est ainsi que << 1 x Non -> re-bloque
+ * >> s'ecrit : non pas par un compteur de refus, mais en remettant la date de depart a l'instant
+ * du refus, ce qui remet a zero le nombre de << oui >> posterieurs a cette date.
  *
- * `oui` est le nombre de reponses << praticable >> recues DEPUIS cette date (c'est la requete
- * qui s'en charge : les reponses anterieures appartiennent au cycle precedent).
+ * `oui` est le nombre de reponses << elle est ouverte >> recues DEPUIS cette date (c'est la
+ * requete qui s'en charge : les reponses anterieures appartiennent au cycle precedent).
  *
  * `bloqueLe` absent veut dire << pas encore confirme >> : on repond `bloque`, qui est l'etat
  * qu'avait ce signalement avant le point H. Il n'est de toute facon pas exclu des itineraires
  * tant que ses deux temoins ne sont pas la.
+ *
+ * CETTE FONCTION NE REGARDE PLUS L'HEURE QU'IL EST, et c'est la le changement du 14 decembre.
+ * Elle ne prend donc plus ni `kind` ni `maintenant` : les retirer de la signature n'est pas du
+ * rangement, c'est ce qui a oblige le compilateur a me montrer les six endroits qui croyaient
+ * encore qu'un blocage s'eteint tout seul.
  */
-export function phaseBlocage(args: {
-  kind: ReportKind;
-  bloqueLe: DateSouple;
-  oui: number;
-  maintenant: Date;
-}): PhaseBlocage {
-  const depart = enDate(args.bloqueLe);
-  if (!depart) return 'bloque';
-  if (args.oui >= OUI_POUR_DEBLOQUER) return 'degage';
-
-  const debutProbation = depart.getTime() + joursReouverture(args.kind) * JOUR_MS;
-  const t = args.maintenant.getTime();
-  if (t < debutProbation) return 'bloque';
-  /* << Pas de reponse apres 48 h -> debloque automatiquement. >> Les quarante-huit heures
-   * courent depuis la REOUVERTURE PROVISOIRE, et non depuis la premiere question posee : sinon
-   * un segment que personne n'emprunte n'aurait jamais de premiere question, et resterait en
-   * probation pour toujours — exactement le defaut que la phase 2 corrige. */
-  if (t >= debutProbation + PROBATION_HEURES * 60 * 60 * 1000) return 'degage';
-  return 'probation';
-}
-
-/** Instant de la reouverture provisoire, ou `null` si le blocage n'est pas confirme. */
-export function debutProbation(kind: ReportKind, bloqueLe: DateSouple): Date | null {
-  const depart = enDate(bloqueLe);
-  return depart ? new Date(depart.getTime() + joursReouverture(kind) * JOUR_MS) : null;
+export function phaseBlocage(args: { bloqueLe: DateSouple; oui: number }): PhaseBlocage {
+  if (!enDate(args.bloqueLe)) return 'bloque';
+  return args.oui >= OUI_POUR_DEBLOQUER ? 'degage' : 'bloque';
 }
 
 /**
  * CE SIGNALEMENT SORT-IL LES ITINERAIRES DE SON SEGMENT ?
  *
- * Seul l'etat `bloque` exclut. << Segment provisoirement rouvert >> veut dire que les trajets y
- * repassent : c'est la condition meme pour que deux conducteurs l'empruntent et repondent.
+ * Tant qu'il est `bloque`, oui — et c'est desormais pour toute sa duree de vie, puisque plus
+ * aucun delai ne le fait passer dans un autre etat. << La route sera fermée à chaque fois quand
+ * quelqu'un essaie de passer par là. >>
  */
 export function exclutLesItineraires(phase: PhaseBlocage): boolean {
   return phase === 'bloque';
@@ -174,25 +153,28 @@ export function exclutLesItineraires(phase: PhaseBlocage): boolean {
 /**
  * FAUT-IL POSER LA QUESTION A CE CONDUCTEUR, MAINTENANT ?
  *
- * Quatre conditions, et chacune vient du document :
+ * Trois conditions :
  *
- *   - le segment est en reouverture provisoire ;
- *   - on n'a pas deja recu les deux reponses attendues (<< les 2 prochains utilisateurs >>) ;
+ *   - le segment est bloque (il n'y a plus de delai a attendre : << à chaque fois quand
+ *     quelqu'un essaie de passer par là >>) ;
  *   - cet appareil n'a jamais repondu sur ce signalement (<< maximum 1 question par utilisateur
- *     par evenement — jamais de relance >>). L'appareil le sait localement, et le serveur le
- *     sait aussi par son index unique : les deux, parce que le premier evite d'afficher et le
- *     second evite de compter ;
- *   - le conducteur EMPRUNTE le segment, c'est-a-dire qu'il en est a moins de soixante metres
- *     (<< au moment du passage >>).
+ *     par evenement — jamais de relance >>, 22 novembre). L'appareil le sait localement, et le
+ *     serveur le sait aussi par son index unique : les deux, parce que le premier evite
+ *     d'afficher et le second evite de compter ;
+ *   - le conducteur ESSAIE DE PASSER PAR LA, c'est-a-dire qu'il en est a moins de soixante
+ *     metres. Quelqu'un qui est a neuf kilometres ne peut pas voir si la rue est ouverte.
+ *
+ * LE PLAFOND DE DEUX QUESTIONS PAR EVENEMENT A DISPARU, et c'est voulu : << les 2 prochains
+ * utilisateurs >> du 22 novembre contredit << à chaque fois quand quelqu'un essaie de passer >>.
+ * Si les deux premiers conducteurs interroges ne repondent pas, le troisieme doit pouvoir
+ * repondre — sans quoi la route serait fermee pour toujours par deux silences.
  */
 export function doitPoserLaQuestion(args: {
   phase: PhaseBlocage;
-  reponses: number;
   dejaRepondu: boolean;
   distanceM: number | null | undefined;
 }): boolean {
-  if (args.phase !== 'probation') return false;
-  if (args.reponses >= QUESTIONS_PAR_EVENEMENT) return false;
+  if (args.phase !== 'bloque') return false;
   if (args.dejaRepondu) return false;
   return typeof args.distanceM === 'number' && args.distanceM <= RAYON_QUESTION_M;
 }
