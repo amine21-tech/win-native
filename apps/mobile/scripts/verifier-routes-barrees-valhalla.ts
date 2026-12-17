@@ -44,7 +44,7 @@ import {
   ligneWkt,
   MAX_EXCLUS,
   MAX_PASSES,
-  nouveauxBlocages,
+  petitPolygone,
   RAYON_TRACE_M,
   traceDeLaReponse,
 } from '../../api/src/lib/blocagesTrace';
@@ -145,10 +145,20 @@ verifier(
   ]) === 'SRID=4326;LINESTRING(3.9 36.6,4 36.7)',
   'inverses, les barrages seraient cherches en Somalie',
 );
+/* LE PETIT CARRE — deuxieme cran, quand l'exclusion du point ne mord pas. */
 verifier(
-  'un barrage deja exclu ne revient pas dans la passe suivante',
-  nouveauxBlocages([{ id: 'a' }, { id: 'b' }], [{ id: 'a' }]).length === 1,
-  "sans cela, un barrage incontournable viderait les trois passes a redemander la meme chose",
+  'le carre autour d un point fait bien dix metres de demi-cote',
+  (() => {
+    const anneau = petitPolygone([3.9, 36.6]);
+    if (anneau.length !== 5) return false;
+    const premier = anneau[0];
+    const dernier = anneau[4];
+    if (!premier || !dernier) return false;
+    const ferme = premier[0] === dernier[0] && premier[1] === dernier[1];
+    const hauteurM = ((anneau[2]?.[1] ?? 0) - (anneau[0]?.[1] ?? 0)) * 111_320;
+    return ferme && Math.abs(hauteurM - 20) < 1;
+  })(),
+  'ferme, et vingt metres de cote : assez pour couper la route, trop peu pour emporter le detour',
 );
 
 console.log('\n============================================================');
@@ -163,7 +173,17 @@ const reponseDe = (nom: string): unknown => ({ trip: { legs: [{ shape: nom }], n
 const nomDuTrace = (r: unknown): string =>
   (r as { trip?: { nom?: string } } | null)?.trip?.nom ?? '';
 
-const barrage = (id: string): BlocageSurTrace => ({ id, lat: 36.6, lon: 3.9, kind: 'block' });
+/* LE POINT SIGNALE EST A DOUZE METRES DE LA ROUTE, comme dans la vraie vie : c'est l'ecart
+ * qu'un signalement depose depuis la voiture presente, et c'est lui qui a fait echouer la
+ * premiere version. La projection, elle, est sur le trace. */
+const barrage = (id: string): BlocageSurTrace => ({
+  id,
+  lat: 36.600108,
+  lon: 3.9,
+  latTrace: 36.6,
+  lonTrace: 3.9,
+  kind: 'block',
+});
 
 async function scenario(args: {
   readonly traces: readonly string[];
@@ -172,14 +192,16 @@ async function scenario(args: {
   readonly baseEnPanne?: boolean;
 }) {
   let appels = 0;
+  const envois: Record<string, unknown>[] = [];
   return {
     resultat: await contournerLesBlocages({
       premiere: reponseDe(args.traces[0] ?? 'A'),
       corps: { locations: [] },
       dejaExclus: [],
       actif: args.actif ?? true,
-      appeler: async () => {
+      appeler: async (corps) => {
         appels += 1;
+        envois.push(corps);
         const suivant = args.traces[appels];
         return suivant === undefined ? null : reponseDe(suivant);
       },
@@ -198,6 +220,9 @@ async function scenario(args: {
     get appels() {
       return appels;
     },
+    get envois() {
+      return envois;
+    },
   };
 }
 
@@ -208,6 +233,23 @@ const TRACE_C = '_izlhA~pvjiD_ulLnnqC_mqNvxq`@';
 
 {
   const s = await scenario({ traces: [TRACE_A, TRACE_B], surLeTrace: { [TRACE_A]: ['b1'] } });
+  /* ================================================================================
+   * C'EST LA PROJECTION QUI PART A VALHALLA, ET NON LE POINT SIGNALE
+   * ================================================================================
+   *
+   * Mesure du 17 decembre sur le serveur : en excluant les points signales, l'itineraire faisait
+   * 41,1 km et les deux barrages restaient a 12,5 m et 13,7 m du trace ; en excluant leurs
+   * projections, 45,9 km et 1,9 km d'ecart. Un point depose a douze metres de la chaussee se
+   * rattache a la contre-allee, et la nationale reste ouverte. */
+  verifier(
+    'ON EXCLUT LA PROJECTION SUR LE TRACE, PAS LE POINT SIGNALE',
+    (() => {
+      const premier = s.envois[0] as { exclude_locations?: { lat: number }[] } | undefined;
+      const envoye = premier?.exclude_locations?.[0]?.lat;
+      return envoye === 36.6;
+    })(),
+    `envoye : ${JSON.stringify((s.envois[0] as Record<string, unknown>)?.['exclude_locations'])} — le point signale serait 36.600108`,
+  );
   verifier(
     '1. un barrage sur le trace : l itineraire est recalcule en l excluant',
     nomDuTrace(s.resultat.reponse) === TRACE_B &&
@@ -285,17 +327,44 @@ const TRACE_C = '_izlhA~pvjiD_ulLnnqC_mqNvxq`@';
   );
 }
 {
-  /* LE TRACE NE BOUGE PAS ET LE BARRAGE RESTE : la boucle doit s'arreter, pas tourner trois
-   * fois pour rien. C'est `nouveauxBlocages` qui l'arrete, et c'est le seul endroit ou on peut
-   * le voir. */
+  /* ================================================================================
+   * LE DEFAUT DU 15 DECEMBRE, REJOUE — ET C'EST LE CONTROLE QUI COMPTE LE PLUS ICI
+   * ================================================================================
+   *
+   * Valhalla rend un trace qui passe ENCORE sur le barrage qu'on vient de lui demander
+   * d'eviter. La premiere version s'arretait la en declarant l'itineraire propre, parce que la
+   * passe suivante ne trouvait << rien de nouveau >>. En production, cela a donne deux barrages
+   * annonces evites sur un trajet qui passait a douze metres d'eux. */
   const s = await scenario({
     traces: [TRACE_A, TRACE_A, TRACE_A, TRACE_A],
     surLeTrace: { [TRACE_A]: ['b1'] },
   });
   verifier(
-    'un barrage qui revient sur le meme trace n use pas les trois passes',
-    s.appels === 1 && s.resultat.evites.length === 1,
-    `${s.appels} appel(s) : la boucle s arrete des qu il n y a plus de NOUVEAU barrage`,
+    "UN BARRAGE QUI RESTE SUR LE TRACE N'EST JAMAIS ANNONCE COMME EVITE",
+    s.resultat.ignore === true,
+    'hier ce meme scenario repondait ignore: false, sur un trajet qui passait dessus',
+  );
+  verifier(
+    'et on a tente le point PUIS le carre avant de l admettre',
+    s.appels === 2,
+    `${s.appels} appel(s) : premier cran l exclusion du point, second le polygone`,
+  );
+  verifier(
+    'la boucle ne tourne pas indefiniment pour autant',
+    s.appels <= MAX_PASSES,
+  );
+}
+{
+  /* CELUI QUI CEDE AU POLYGONE : le trace ne bouge pas apres l'exclusion du point, puis change
+   * quand on pose le carre. C'est le cas que l'etape 5 du document decrit. */
+  const s = await scenario({
+    traces: [TRACE_A, TRACE_A, TRACE_B],
+    surLeTrace: { [TRACE_A]: ['b1'] },
+  });
+  verifier(
+    'un barrage que le point n evite pas est evite par le carre',
+    nomDuTrace(s.resultat.reponse) === TRACE_B && s.resultat.ignore === false,
+    `${s.appels} appel(s), trace final ${nomDuTrace(s.resultat.reponse) === TRACE_B ? 'change' : 'inchange'}`,
   );
 }
 
@@ -308,9 +377,17 @@ verifier(
   'plus petit que les 35 m de l annonce vocale : exclure a tort coute un detour a tout le monde',
 );
 verifier(
-  'trois passes, et quarante exclusions au plus',
+  'trois recalculs au plus, et quarante exclusions',
   MAX_PASSES === 3 && MAX_EXCLUS === 40,
   'Valhalla en accepte cinquante par defaut (service_limits.max_exclude_locations)',
+);
+verifier(
+  'le trace rendu a toujours ete relu APRES le dernier calcul',
+  /if \(trouves\.length === 0\) break;/.test(MODULE) &&
+    /La SEULE SORTIE PAR LE HAUT|LA SEULE SORTIE PAR LE HAUT/.test(
+      lire('..', 'api', 'src', 'lib', 'blocagesValhalla.ts'),
+    ),
+  'sans quoi le dernier itineraire sortirait sans que personne ait verifie qu il est propre',
 );
 
 console.log('\n============================================================');
@@ -423,7 +500,7 @@ if (fautes > 0) {
   console.log(`A CORRIGER : ${fautes} verification(s) en echec.`);
   process.exit(1);
 }
-console.log('Le serveur cherche les routes barrees sur le trace, et Valhalla les contourne.');
+console.log('Le serveur cherche les routes barrees sur le trace, et verifie que Valhalla les a lachees.');
 }
 
 void principal();

@@ -172,16 +172,39 @@ export function ligneWkt(points: readonly PointLonLat[]): string | null {
 }
 
 /**
- * LES NOUVEAUX BLOCAGES D'UNE PASSE : ceux qu'on n'avait pas encore exclus.
+ * UN PETIT CARRE AUTOUR D'UN POINT, POUR `exclude_polygons`.
  *
- * C'est la condition d'arret de la boucle. Sans elle, un barrage que Valhalla ne parvient pas a
- * contourner — parce qu'il n'y a pas d'autre route — serait retrouve a chaque passe sur le meme
- * trace, et les trois passes se videraient a redemander la meme chose.
+ * ================================================================================
+ * POURQUOI UN POLYGONE APRES UN POINT, ET NON A LA PLACE
+ * ================================================================================
+ *
+ * Etape 5 du document : << si le blocage n'est evite que dans un sens, utiliser exclude_polygons
+ * avec un petit polygone (demi-cote 10 m) >>. Il avait raison de la prevoir, et voici ce qui la
+ * rend necessaire, mesure sur le serveur le 17 decembre.
+ *
+ * `exclude_locations` RATTACHE LE POINT A UNE ARETE, ET CHOISIT LAQUELLE. Une contre-allee, un
+ * trottoir, le sens oppose, une voie de desserte : s'il se rattache a l'une d'elles, la
+ * nationale reste ouverte et l'itineraire ne bouge pas d'un metre. Un polygone, lui, retire
+ * TOUTES les aretes qui le traversent, dans les deux sens, quelle que soit la voie.
+ *
+ * DIX METRES, ET CENTRE SUR LA PROJECTION. Le carre est pose sur le point du TRACE le plus
+ * proche du barrage, pas sur le point signale : centre sur un signalement depose a douze metres
+ * de la chaussee, un carre de dix metres de demi-cote ne toucherait meme pas la route. Et il
+ * reste petit pour ne pas emporter le detour avec le barrage — un polygone trop large rendrait
+ * le trajet introuvable, et le conducteur n'aurait plus d'itineraire du tout.
  */
-export function nouveauxBlocages<T extends { id: string }>(
-  trouves: readonly T[],
-  dejaExclus: readonly { id: string }[],
-): T[] {
-  const connus = new Set(dejaExclus.map((b) => b.id));
-  return trouves.filter((b) => !connus.has(b.id));
+export function petitPolygone(
+  point: PointLonLat,
+  demiCoteM = 10,
+): PointLonLat[] {
+  const [lon, lat] = point;
+  const dLat = demiCoteM / 111_320;
+  const dLon = demiCoteM / (111_320 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
+  return [
+    [lon - dLon, lat - dLat],
+    [lon + dLon, lat - dLat],
+    [lon + dLon, lat + dLat],
+    [lon - dLon, lat + dLat],
+    [lon - dLon, lat - dLat],
+  ];
 }

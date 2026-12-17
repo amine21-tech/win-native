@@ -6,7 +6,7 @@ import {
   ligneWkt,
   MAX_EXCLUS,
   MAX_PASSES,
-  nouveauxBlocages,
+  petitPolygone,
   RAYON_TRACE_M,
   traceDeLaReponse,
 } from './blocagesTrace.js';
@@ -66,11 +66,37 @@ export function blocagesActifs(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['WIN_BLOCAGES_ON'] !== '0';
 }
 
-/** Un barrage retenu : ce que Valhalla a besoin de savoir, et de quoi le tracer dans les logs. */
+/**
+ * UN BARRAGE RETENU — ET DEUX POINTS, PAS UN.
+ *
+ * `lat`/`lon` est le point SIGNALE, celui que la carte affiche et que le conducteur a depose.
+ * `latTrace`/`lonTrace` est sa PROJECTION sur le trace : le point de la route le plus proche.
+ *
+ * ================================================================================
+ * C'EST LA PROJECTION QU'ON DONNE A VALHALLA, ET VOICI LA MESURE QUI L'IMPOSE
+ * ================================================================================
+ *
+ * Le 17 decembre, sur le serveur en production, Tizi Ouzou -> Draa El Mizan :
+ *
+ *   en excluant les POINTS SIGNALES : 41,1 km, et les deux barrages restent a 12,5 m et 13,7 m
+ *                                     du trace rendu. L'itineraire passe dessus.
+ *   en excluant leurs PROJECTIONS   : 45,9 km, et les deux barrages sont a 1,9 km du trace.
+ *
+ * POURQUOI. Un signalement est depose depuis la voiture : son point tombe a une dizaine de
+ * metres de l'axe de la chaussee. `exclude_locations` rattache ce point a l'arete la plus
+ * proche — une contre-allee, un trottoir, le sens oppose — et la route que l'itineraire emprunte
+ * reste ouverte. La projection, elle, est par construction SUR cette arete-la.
+ *
+ * ET C'EST POURQUOI LE PREMIER ESSAI MENTAIT. Le serveur annoncait `blocagesEvites: [deux ids]`
+ * et `blocageIgnore: false` sur un itineraire qui passait droit sur les deux barrages. Un
+ * resultat faux annonce comme bon : pire qu'une panne, parce que rien ne le signale.
+ */
 export type BlocageSurTrace = {
   readonly id: string;
   readonly lat: number;
   readonly lon: number;
+  readonly latTrace: number;
+  readonly lonTrace: number;
   readonly kind: ReportKind;
 };
 
@@ -79,6 +105,8 @@ type LigneBase = {
   kind: ReportKind;
   lat: number;
   lon: number;
+  latTrace: number;
+  lonTrace: number;
   temoins: number | null;
   bloqueLe: string | null;
   praticableOui: number | null;
@@ -134,6 +162,11 @@ export async function chercherBlocagesSurTrace(
            r.kind,
            ST_Y(r.geom::geometry) AS lat,
            ST_X(r.geom::geometry) AS lon,
+           /* LA PROJECTION DU BARRAGE SUR LE TRACE — c'est elle qu'on exclura, et non le point
+            * signale : voir la mesure du 17 decembre en tete de BlocageSurTrace. PostGIS la
+            * calcule en geometrie plane, ce qui est exact a cette echelle (vingt-cinq metres). */
+           ST_Y(ST_ClosestPoint(ST_GeogFromText(${wkt})::geometry, r.geom::geometry)) AS "latTrace",
+           ST_X(ST_ClosestPoint(ST_GeogFromText(${wkt})::geometry, r.geom::geometry)) AS "lonTrace",
            ${temoinsColumn} AS "temoins",
            r.bloque_le AS "bloqueLe",
            CASE WHEN r.bloque_le IS NULL THEN 0 ELSE
@@ -160,7 +193,14 @@ export async function chercherBlocagesSurTrace(
           }),
         ),
     )
-    .map((l) => ({ id: l.id, lat: Number(l.lat), lon: Number(l.lon), kind: l.kind }));
+    .map((l) => ({
+      id: l.id,
+      lat: Number(l.lat),
+      lon: Number(l.lon),
+      latTrace: Number(l.latTrace),
+      lonTrace: Number(l.lonTrace),
+      kind: l.kind,
+    }));
 }
 
 /** Ce que la route doit savoir du resultat, en plus de la reponse Valhalla elle-meme. */
@@ -174,17 +214,33 @@ export type ResultatBlocages = {
 };
 
 /**
- * LA BOUCLE : calculer, chercher, exclure, recommencer.
+ * LA BOUCLE : calculer, chercher, exclure, VERIFIER, recommencer.
  *
  * `appeler` et `chercher` sont INJECTES. Ce n'est pas de la souplesse pour la souplesse : c'est
- * ce qui permet au verificateur de rejouer les six situations du document — detour simple,
- * detour en deux passes, interrupteur eteint, aucun chemin, base en panne, erreur Valhalla —
- * avec un faux Valhalla et une fausse base, dans un terminal, sans deployer. Le document le dit
- * lui-meme : << Module deja verifie avec un faux Valhalla [...] : il peut etre repris tel quel. >>
+ * ce qui permet au verificateur de rejouer chaque situation — detour simple, detour en deux
+ * passes, barrage que Valhalla refuse de lacher, interrupteur eteint, aucun chemin, base en
+ * panne, erreur Valhalla — avec un faux Valhalla et une fausse base, dans un terminal.
  *
- * `premiere` EST DEJA CALCULEE QUAND ON ENTRE ICI. La route a deja son itineraire normal, avec
- * ses reprises, son echeance courte en recalcul et son repli sans evitements : tout ce travail
- * reste a sa place, et ce module ne refait pas le premier appel. Il ne fait que la suite.
+ * ================================================================================
+ * << VERIFIER >> EST NOUVEAU, ET C'EST CE QUI MANQUAIT LE 15 DECEMBRE
+ * ================================================================================
+ *
+ * La premiere version s'arretait des qu'une passe ne trouvait plus de barrage NOUVEAU. Or
+ * lorsque Valhalla rend un trace qui passe encore sur le barrage qu'on vient de lui demander
+ * d'eviter, la passe suivante retrouve le MEME — donc << rien de nouveau >> — donc la boucle
+ * s'arretait en declarant l'itineraire propre. C'est exactement ce qui s'est produit en
+ * production : deux barrages annonces evites, et un trajet qui passait a douze metres d'eux.
+ *
+ * MAINTENANT UN BARRAGE QUI REVIENT FAIT MONTER D'UN CRAN plutot que terminer la boucle :
+ *
+ *   1er cran — on exclut sa PROJECTION sur le trace (`exclude_locations`) ;
+ *   2e cran  — on pose un petit carre de dix metres autour (`exclude_polygons`), qui retire
+ *              toutes les aretes qui le traversent, dans les deux sens ;
+ *   plus rien — on rend l'itineraire normal en le marquant `blocageIgnore`.
+ *
+ * ET LE TRACE RENDU EST TOUJOURS CELUI QU'UNE RECHERCHE A VALIDE : la boucle ne sort par le haut
+ * que lorsqu'une recherche faite APRES le dernier calcul ne trouve plus rien. Cela coute une
+ * requete de plus quand il y a un barrage, et aucune quand il n'y en a pas.
  */
 export async function contournerLesBlocages(args: {
   readonly premiere: unknown;
@@ -197,34 +253,67 @@ export async function contournerLesBlocages(args: {
   const sansRien = { reponse: args.premiere, evites: [], ignore: false } as const;
   if (!args.actif) return sansRien;
 
-  const exclus: BlocageSurTrace[] = [];
+  /** Les barrages qu'on demande a Valhalla d'eviter, et a quel cran on en est pour chacun. */
+  const exclus = new Map<string, { b: BlocageSurTrace; polygone: boolean }>();
+  const ids = () => [...exclus.keys()];
   let meilleure = args.premiere;
 
   try {
-    for (let passe = 0; passe < MAX_PASSES; passe += 1) {
+    for (let calculs = 0; ; ) {
       const wkt = ligneWkt(allegerTrace(traceDeLaReponse(meilleure)));
       if (!wkt) break;
 
       const trouves = await args.chercher(wkt);
-      const nouveaux = nouveauxBlocages(trouves, exclus);
-      if (nouveaux.length === 0) break;
+      /* LA SEULE SORTIE PAR LE HAUT : plus aucun barrage sur le trace qu'on s'apprete a rendre. */
+      if (trouves.length === 0) break;
 
-      for (const b of nouveaux) if (exclus.length < MAX_EXCLUS) exclus.push(b);
+      if (calculs >= MAX_PASSES) {
+        return { reponse: meilleure, evites: ids(), ignore: true };
+      }
 
+      let progres = false;
+      for (const b of trouves) {
+        const deja = exclus.get(b.id);
+        if (!deja) {
+          if (exclus.size < MAX_EXCLUS) {
+            exclus.set(b.id, { b, polygone: false });
+            progres = true;
+          }
+        } else if (!deja.polygone) {
+          /* IL EST REVENU SUR LE TRACE MALGRE L'EXCLUSION DE SON POINT : on passe au carre. */
+          exclus.set(b.id, { b: deja.b, polygone: true });
+          progres = true;
+        }
+        /* deja au polygone et toujours la : on ne sait plus rien tenter pour celui-ci. */
+      }
+      /* AUCUN CRAN A MONTER veut dire qu'un barrage resiste a tout ce qu'on sait faire. On rend
+       * le trace en l'annoncant pour ce qu'il est, plutot que de tourner trois fois pour rien. */
+      if (!progres) return { reponse: meilleure, evites: ids(), ignore: true };
+
+      const points = [...exclus.values()].filter((e) => !e.polygone);
+      const carres = [...exclus.values()].filter((e) => e.polygone);
       const tentative = await args.appeler({
         ...args.corps,
         exclude_locations: [
           ...args.dejaExclus.map((p) => ({ lat: p.lat, lon: p.lon })),
-          ...exclus.map((b) => ({ lat: b.lat, lon: b.lon })),
+          ...points.map((e) => ({ lat: e.b.latTrace, lon: e.b.lonTrace })),
         ],
+        ...(carres.length > 0
+          ? {
+              exclude_polygons: carres.map((e) =>
+                petitPolygone([e.b.lonTrace, e.b.latTrace]).map(([lon, lat]) => [lon, lat]),
+              ),
+            }
+          : {}),
       });
+      calculs += 1;
 
       /* << Pas d'autre chemin : si le blocage rend tout itineraire impossible, on renvoie
        * l'itineraire normal avec blocage_ignore: true. >> On rend la PREMIERE reponse et non la
        * derniere bonne : c'est celle qui part de la position reelle du conducteur, et c'est
        * elle qu'il aurait eue sans cette fonction. */
       if (!(tentative as { trip?: unknown } | null)?.trip) {
-        return { reponse: args.premiere, evites: exclus.map((b) => b.id), ignore: true };
+        return { reponse: args.premiere, evites: ids(), ignore: true };
       }
       meilleure = tentative;
     }
@@ -235,5 +324,5 @@ export async function contournerLesBlocages(args: {
     return sansRien;
   }
 
-  return { reponse: meilleure, evites: exclus.map((b) => b.id), ignore: false };
+  return { reponse: meilleure, evites: ids(), ignore: false };
 }
