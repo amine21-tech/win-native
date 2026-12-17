@@ -30,6 +30,9 @@ import { join } from 'node:path';
 import {
   CLES_DERIJA,
   CLES_DERIJA_MANQUANTES,
+  MORCEAUX_MIN_SANS_OUVERTURE,
+  OUVERTURE_FACULTATIVE,
+  clipsAJouer,
   clipsComplets,
 } from '../src/speech/voixDzRegles';
 import { CLES_VOIX, clipDistance, clipManoeuvre, type CleVoix } from '../src/speech/voixKabRegles';
@@ -352,8 +355,101 @@ verifier(
   'une synthese ou un clip deja lances continueraient sinon',
 );
 verifier(
-  'elle ne joue QUE des clips, et seulement s ils sont tous la',
-  /if \(clips && clipsComplets\(clips\)\) jouerClipsDz\(clips\);/.test(CORPS_DZ),
+  'elle ne joue QUE des clips, et seulement ceux que la regle autorise',
+  /const aJouer = clips \? clipsAJouer\(clips\) : null;/.test(CORPS_DZ) &&
+    /if \(aJouer\) jouerClipsDz\(aJouer\);/.test(CORPS_DZ),
+);
+
+/* --------------------------------------------------------------------------------
+ * << ON VA LES UTILISER COMME CA DIRECTEMENT >> - LA DECISION DU 17 DECEMBRE
+ * --------------------------------------------------------------------------------
+ *
+ * LES NOMBRES SONT ECRITS EN TOUTES LETTRES ET NE SONT PAS LUS DANS LE CODE : onze types de
+ * signalement portent un clip, NEUF d'entre eux sont enregistres, DEUX ne le sont pas (bouchon
+ * et trou). Un verificateur qui recompterait a partir du code serait vrai par construction.
+ */
+console.log('\\n  La decision du 17 decembre : l annonce parle sans son << attention >>');
+
+const DISTANCE_TEMOIN: CleVoix = 'd300m';
+const TYPES_AVEC_CLIP: CleVoix[] = [
+  'accident', 'bouchon', 'travaux', 'radar', 'barrage',
+  'dosDane', 'trou', 'objet', 'inondation', 'incendie', 'routeBloquee',
+];
+const ONZE = 11;
+const NEUF = 9;
+const DEUX = 2;
+
+/* Le verificateur ne croit pas sa propre liste : il la confronte a celle du code. */
+const BLOC_CLIPS = ALERTES.slice(
+  ALERTES.indexOf('const CLIPS_SIGNALEMENT'),
+  ALERTES.indexOf('};', ALERTES.indexOf('const CLIPS_SIGNALEMENT')),
+);
+const CLIPS_DU_CODE = new Set(
+  [...BLOC_CLIPS.matchAll(/^\s*[a-z]+: '([A-Za-z]+)',/gm)].map((m) => m[1]),
+);
+verifier(
+  'les onze clips de signalement du code sont bien ceux que ce controle nomme',
+  CLIPS_DU_CODE.size === ONZE &&
+    TYPES_AVEC_CLIP.length === ONZE &&
+    TYPES_AVEC_CLIP.every((c) => CLIPS_DU_CODE.has(c)),
+  'sinon la liste ci-dessus aurait vieilli sans qu on le voie',
+);
+
+const parlent = TYPES_AVEC_CLIP.filter(
+  (t) => clipsAJouer(['attention', DISTANCE_TEMOIN, t]) !== null,
+);
+verifier(
+  'neuf des onze signalisations parlent desormais',
+  parlent.length === NEUF,
+  parlent.length !== NEUF ? `il y en a ${parlent.length}` : '',
+);
+verifier(
+  'et les deux muettes sont bien bouchon et trou',
+  TYPES_AVEC_CLIP.filter((t) => clipsAJouer(['attention', DISTANCE_TEMOIN, t]) === null)
+    .join(',') === 'bouchon,trou',
+  'ce sont les deux enregistrements que le locuteur n a jamais livres',
+);
+verifier(
+  'l annonce jouee est bien la distance PUIS le type, sans le mot d ouverture',
+  JSON.stringify(clipsAJouer(['attention', 'd300m', 'barrage'])) ===
+    JSON.stringify(['d300m', 'barrage']),
+);
+verifier(
+  'une annonce SANS distance se tait, comme le voulait le 7 novembre',
+  clipsAJouer(['attention', 'barrage']) === null,
+  'le clip du type arriverait seul et se confondrait avec un nom de lieu cherche',
+);
+verifier(
+  'seule l ouverture peut tomber : tout autre morceau manquant tue la phrase',
+  clipsAJouer([DISTANCE_TEMOIN, 'bouchon']) === null &&
+    clipsAJouer(['attention', DISTANCE_TEMOIN, 'bouchon']) === null &&
+    clipsAJouer(['attention', DISTANCE_TEMOIN, 'cleQuiNExistePas' as CleVoix]) === null,
+  'bouchon n est pas enregistre : rien ne justifie de dire la distance toute seule',
+);
+verifier(
+  'ce n est pas << le premier morceau >> qui tombe, c est CE mot-la',
+  clipsAJouer(['bouchon', DISTANCE_TEMOIN, 'barrage']) === null,
+  'un autre manquant en tete ne s efface pas : lui, on ne sait pas s il etait facultatif',
+);
+verifier(
+  'une phrase complete n est pas touchee',
+  JSON.stringify(clipsAJouer(['d300m', 'tournerDroite'])) ===
+    JSON.stringify(['d300m', 'tournerDroite']),
+);
+verifier(
+  'rien a dire reste rien a dire',
+  clipsAJouer([]) === null && clipsAJouer(['attention']) === null,
+);
+verifier(
+  'la regle ne s applique qu a un mot d ouverture ABSENT des enregistrements',
+  !clipsComplets([OUVERTURE_FACULTATIVE]) && clipsComplets([DISTANCE_TEMOIN, 'barrage']),
+  'c est ce qui la fera disparaitre d elle-meme quand attention.wav arrivera',
+);
+verifier(
+  'le jour ou attention sera enregistre, la phrase entiere reviendra sans retouche',
+  clipsAJouer(['d300m', 'barrage', 'd300m']) !== null &&
+    MORCEAUX_MIN_SANS_OUVERTURE === DEUX,
+  'le premier test de la fonction rend la liste telle quelle des que tout est enregistre',
 );
 verifier(
   'et elle sort SANS JAMAIS appeler Speech.speak',
@@ -503,7 +599,7 @@ verifier(
 );
 verifier(
   'la table ne decide rien : elle re-exporte la regle',
-  /export \{ clipsComplets \} from '\.\/voixDzRegles';/.test(TABLE),
+  /export \{ clipsComplets, clipsAJouer \} from '\.\/voixDzRegles';/.test(TABLE),
 );
 /* SANS LES COMMENTAIRES, et ce n'est pas un detail : l'en-tete de voixDzRegles.ts EXPLIQUE
  * qu'il n'importe ni react-native ni aucun `require`. Lire le fichier brut faisait donc

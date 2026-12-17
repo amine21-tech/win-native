@@ -1,6 +1,6 @@
 import * as Speech from 'expo-speech';
 import { arreterClips, jouerClips, type CleVoix } from './voixKab';
-import { clipsComplets, jouerClipsDz } from './voixDz';
+import { clipsAJouer, jouerClipsDz } from './voixDz';
 import type { Language } from '../shared';
 import { storage, StorageKeys } from '../store/storage';
 
@@ -275,7 +275,11 @@ export function speakGuidance(
   if (langueApp === 'dz') {
     Speech.stop();
     arreterClips();
-    if (clips && clipsComplets(clips)) jouerClipsDz(clips);
+    /* `clipsAJouer` DECIDE, ET IL PEUT RACCOURCIR L'ANNONCE : depuis le 17 decembre, une
+     * phrase a qui il ne manque que son << attention >> est jouee sans lui plutot que tue.
+     * Voir voixDzRegles.ts pour la limite exacte. */
+    const aJouer = clips ? clipsAJouer(clips) : null;
+    if (aJouer) jouerClipsDz(aJouer);
     return;
   }
   if (!text) return;

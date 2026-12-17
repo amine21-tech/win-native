@@ -71,10 +71,10 @@ LES_ABSENTES = [
         'attention',
         'Attention',
         None,
-        "LE MOT LE PLUS IMPORTANT DE LA LISTE. Il ouvre TOUS les signalements : "
-        "« attention, dans 300 mètres, dos d'âne ». Sans lui, aucune de ces annonces "
-        "n'est dite, même quand les deux autres morceaux sont enregistrés. "
-        "Ton SUSPENDU, la phrase ne fait que commencer.",
+        "OUVRE TOUS LES SIGNALEMENTS : « attention, dans 300 mètres, dos d'âne ». "
+        "Depuis le 17 décembre l'application s'en passe plutôt que de se taire — elle dit "
+        "« dans 300 mètres, dos d'âne ». Ce fichier rend donc à l'alerte son mot d'alarme, "
+        "mais il ne bloque plus rien. Ton SUSPENDU, la phrase ne fait que commencer.",
     ),
     (
         'bouchon',
@@ -312,16 +312,24 @@ secours ; l'absence de son est préférable à une voix robot qui casse l'identi
 WIN&nbsp;DZ ». Le tamazight suit la même règle depuis le 7 novembre.</p>
 
 <div class="callout">
-  <span class="t">Le mot « attention » est la ligne la plus rentable du tableau</span>
-  Il ouvre tous les signalements. Tant qu'il manque, « attention, dans 300 mètres, dos d'âne »
-  ne dit <em>rien du tout</em>, alors que « dans 300 mètres » et « dos d'âne » sont tous deux
-  enregistrés. Un seul fichier rend la parole à neuf alertes.
+  <span class="t">Deux fichiers seulement font encore taire une alerte</span>
+  <strong>bouchon</strong> et <strong>trou</strong>. Les neuf autres signalisations parlent
+  depuis le 17&nbsp;décembre : l'application a cessé d'exiger le mot « attention » pour ouvrir
+  l'annonce et dit « dans 300 mètres, dos d'âne ». « Attention » reste souhaité &mdash; c'est
+  lui qui donne à l'alerte son ton d'alarme &mdash; mais il n'empêche plus personne de parler.
 </div>
 
 <p><strong>Une phrase n'est jamais dite à moitié.</strong> Une annonce est faite de deux ou
 trois clips joués à la suite ; s'il en manque un, l'annonce <em>entière</em> se tait, y compris
 les morceaux déjà enregistrés. Une demi-phrase est pire qu'un silence : elle laisse le
 conducteur attendre une consigne qui ne viendra pas.</p>
+
+<p><strong>Une seule exception, décidée le 17 décembre :</strong> le mot d'ouverture
+« attention ». L'annonce garde sa distance et son type &mdash; « dans 300 mètres, barrage »
+&mdash; parce que cette phrase-là reste complète et ne peut se confondre avec rien. La règle
+s'annule d'elle-même le jour où le fichier arrive : la phrase entière revient sans qu'on touche
+à l'application. En revanche une annonce privée de sa <em>distance</em> se tait toujours : « barrage »
+tout seul ressemblerait au nom d'un lieu que l'on cherche.</p>
 
 <p class="note">Six manœuvres restent muettes : « serrez à droite », « serrez à gauche », la
 bretelle sans côté, « insérez-vous », et les deux du ferry. Aucune ne concerne un virage

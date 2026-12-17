@@ -80,3 +80,40 @@ const ENREGISTREES: ReadonlySet<string> = new Set(CLES_DERIJA);
 export function clipsComplets(cles: readonly CleVoix[]): boolean {
   return cles.length > 0 && cles.every((c) => ENREGISTREES.has(c));
 }
+
+/**
+ * ================================================================================
+ * << ON VA LES UTILISER COMME CA DIRECTEMENT >> — 17 DECEMBRE
+ * ================================================================================
+ *
+ * Le client a tranche apres avoir lu le diagnostic : les signalisations doivent parler
+ * MAINTENANT, sans attendre `attention.wav`. L'annonce perd son mot d'ouverture et garde tout
+ * le reste — << dans trois cents metres, barrage >> au lieu du silence.
+ *
+ * CE N'EST PAS UN RENONCEMENT A LA REGLE DU 8 DECEMBRE. Ce qui etait interdit ce jour-la, c'est
+ * qu'une voix humaine devienne robot en cours de phrase ; ici la locutrice dit chaque morceau
+ * d'un bout a l'autre et aucune synthese ne vient boucher le trou. On ne remplace pas le mot
+ * manquant : on dit ce qui existe.
+ *
+ * LA CRAINTE DU 7 NOVEMBRE RESTE HONOREE, ET C'EST ELLE QUI FIXE LA LIMITE. << Attention >>
+ * ouvrait l'annonce pour que le clip du type n'arrive pas seul et ne se confonde pas avec le nom
+ * d'un lieu qu'on cherche — c'est le meme mot enregistre deux fois dans deux contextes. On ne le
+ * retire donc QUE s'il reste au moins deux morceaux derriere lui : une distance, puis le type.
+ * << Dans trois cents metres, barrage >> ne ressemble a aucun resultat de recherche ; << barrage >>
+ * tout seul, si. Une annonce privee de sa distance se tait comme avant.
+ *
+ * ELLE SE REPARE TOUTE SEULE. Le jour ou `attention` passe de CLES_DERIJA_MANQUANTES a
+ * CLES_DERIJA, le premier test rend vrai et la phrase entiere revient, sans qu'on retouche ni ce
+ * fichier ni voice.ts. Il n'y a rien a se rappeler de defaire.
+ */
+export const OUVERTURE_FACULTATIVE: CleVoix = 'attention';
+export const MORCEAUX_MIN_SANS_OUVERTURE = 2;
+
+export function clipsAJouer(cles: readonly CleVoix[]): CleVoix[] | null {
+  if (clipsComplets(cles)) return [...cles];
+  if (cles[0] !== OUVERTURE_FACULTATIVE) return null;
+  const reste = cles.slice(1);
+  if (reste.length < MORCEAUX_MIN_SANS_OUVERTURE) return null;
+  return clipsComplets(reste) ? reste : null;
+}
+

@@ -159,7 +159,7 @@ export const CLIPS_DZ: Record<(typeof CLES_DERIJA)[number], number> = {
  * `require` arrete le typecheck ici meme. Le sens inverse — un `require` sans cle dans la
  * liste — est tenu par verifier-voix-derija.py, qui compare les deux aux fichiers du disque.
  */
-export { clipsComplets } from './voixDzRegles';
+export { clipsComplets, clipsAJouer } from './voixDzRegles';
 
 /** Joue une suite de clips DERIJA, en coupant ce qui parlait. */
 export function jouerClipsDz(cles: readonly CleVoix[]): void {
