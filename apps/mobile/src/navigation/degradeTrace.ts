@@ -33,7 +33,58 @@ export const COUPURE = 0.0008;
  * CONSTANTE a l'ecran, la ou une distance fixe serait invisible sur un long trajet et
  * envahissante sur un court.
  */
-export const QUEUE_COMETE = 0.05;
+export const QUEUE_COMETE_M = 150;
+
+/**
+ * ================================================================================
+ * CENT CINQUANTE METRES, ET NON PLUS CINQ POUR CENT — document de decembre 2026
+ * ================================================================================
+ *
+ * << Longueur de la queue : environ 150 m derriere la fleche (valeur unique, facile a
+ * modifier). >> Le client tranche ainsi la question que le commentaire ci-dessus laissait
+ * ouverte depuis le 3 novembre, et il la tranche contre la fraction.
+ *
+ * CE QUE LES CINQ POUR CENT DONNAIENT VRAIMENT, et c'est ce qui a du le decider : sur son
+ * trajet d'essai, Tizi Ouzou -> Draa El Mizan, quarante et un kilometres font DEUX
+ * KILOMETRES de trainee. A l'ecran, la carte suivant la voiture, cela ne ressemble plus a une
+ * comete mais a une route verte qui ne finit jamais derriere soi.
+ *
+ * LE RAISONNEMENT DU 3 NOVEMBRE N'ETAIT PAS FAUX, IL ETAIT INCOMPLET. Une fraction donne bien
+ * une trainee de longueur constante A L'ECRAN — mais seulement si le zoom suit la longueur du
+ * TRAJET, ce qu'il ne fait pas : il suit la VITESSE. A 60 km/h on voit deux cents metres de
+ * route, que le trajet fasse deux kilometres ou trois cents.
+ *
+ * ================================================================================
+ * POURQUOI UN PLANCHER, ET POURQUOI IL NE SE VERRA JAMAIS EN ALGERIE
+ * ================================================================================
+ *
+ * Le degrade n'est pas dessine point par point : MapLibre l'echantillonne dans une texture,
+ * dont la largeur est calculee a partir de la longueur de la ligne et bornee par le materiel.
+ * Une trainee trop courte par rapport au trajet tomberait entre deux echantillons et
+ * dispararaitrait — sans message, comme toujours avec cette couche.
+ *
+ * JE N'AI PAS PU ETABLIR LA RESOLUTION EXACTE DU SDK ANDROID depuis ce depot : le wrapper
+ * React Native ne fait que transmettre la propriete au moteur natif, et la valeur vit dans du
+ * C++ qui n'y est pas. Plutot que de parier dessus, le plancher rend la question sans objet :
+ * la trainee ne descend jamais sous un millieme du trajet.
+ *
+ * IL NE MORD QU'AU-DELA DE CENT CINQUANTE KILOMETRES. En deca — c'est-a-dire sur tous les
+ * trajets de l'application, Alger-Bejaia compris — la trainee fait exactement les cent
+ * cinquante metres demandes. Sur trois cents kilometres elle en fait trois cents, ce qui reste
+ * une comete et non une route verte.
+ */
+export const QUEUE_PLANCHER = 0.001;
+
+/**
+ * La queue, en fraction du trajet, pour un trajet de `longueurM` metres.
+ *
+ * Zero pour une longueur inconnue ou nulle : sans longueur il n'y a pas de fraction a calculer,
+ * et une trainee de longueur zero est exactement ce qu'on veut avant le premier metre parcouru.
+ */
+export function queueComete(longueurM: number): number {
+  if (!Number.isFinite(longueurM) || longueurM <= 0) return 0;
+  return Math.min(1, Math.max(QUEUE_COMETE_M / longueurM, QUEUE_PLANCHER));
+}
 
 /**
  * Opacite maximale de la trainee, juste derriere le vehicule.
@@ -116,7 +167,17 @@ export function paliersDuTrace(
   bandes: BandeTrafic[],
   /** Applique une opacite a une couleur. Reçoit 0 pour transparent, 1 pour opaque. */
   teinter: (couleur: string, opacite: number) => string,
+  /**
+   * Longueur totale du trajet, en metres — la queue fait 150 m, et 150 m ne se dit en
+   * `line-progress` que si l'on sait sur quelle longueur on les compte.
+   *
+   * Parametre OBLIGATOIRE, et non optionnel avec une valeur par defaut : un appel qui
+   * l'oublierait doit refuser de compiler plutot que de rendre une trainee de longueur fausse
+   * que personne ne verrait avant le volant.
+   */
+  longueurM: number,
 ): Paliers {
+  const queue = queueComete(longueurM);
   /**
    * OPACITE DE LA TRAINEE A LA POSITION x.
    *
@@ -127,10 +188,10 @@ export function paliersDuTrace(
    */
   const opaciteEn = (x: number): number => {
     if (x > fait) return 1;
-    const debutQueue = fait - QUEUE_COMETE;
+    const debutQueue = fait - queue;
     if (x <= debutQueue) return 0;
-    if (QUEUE_COMETE <= 0) return OPACITE_QUEUE;
-    return ((x - debutQueue) / QUEUE_COMETE) * OPACITE_QUEUE;
+    if (queue <= 0) return OPACITE_QUEUE;
+    return ((x - debutQueue) / queue) * OPACITE_QUEUE;
   };
 
   const couleurEn = (x: number): string => {
@@ -144,7 +205,7 @@ export function paliersDuTrace(
     /* LES TROIS BORNES DE LA COMETE : la fin du transparent, la tete de la trainee, et le
      * premier point devant le vehicule. Sans la premiere, MapLibre interpolerait depuis le
      * debut du trajet et la trainee ferait toute la longueur de la route. */
-    bornes.add(fait - QUEUE_COMETE);
+    bornes.add(fait - queue);
     bornes.add(fait);
     bornes.add(fait + COUPURE);
   }

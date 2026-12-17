@@ -20,10 +20,22 @@ import { resolve } from 'node:path';
 import {
   OPACITE_QUEUE,
   paliersDuTrace,
-  QUEUE_COMETE,
+  QUEUE_COMETE_M,
+  QUEUE_PLANCHER,
+  queueComete,
   rgba,
   type BandeTrafic,
 } from '../src/navigation/degradeTrace';
+
+/**
+ * TROIS KILOMETRES, ET CE N'EST PAS UN NOMBRE AU HASARD.
+ *
+ * La queue fait cent cinquante metres ; sur trois kilometres, cela fait exactement cinq pour
+ * cent du trajet — la fraction qui etait codee en dur jusqu'au 17 decembre. Tous les controles
+ * geometriques ci-dessous gardent donc les memes nombres qu'hier, et ce qu'ils prouvent n'a pas
+ * bouge : seule la facon de dire la longueur a change.
+ */
+const LONGUEUR_M = 3000;
 
 /* On encode l'opacite dans la couleur pour pouvoir la relire : le vrai `teinter` rend du
  * rgba(), illisible a l'oeil dans un test. */
@@ -88,7 +100,7 @@ const CAS: Cas[] = [
 let fautes = 0;
 
 for (const cas of CAS) {
-  const paliers = paliersDuTrace('#PARCOURU', '#AVANT', cas.fait, cas.bandes, attenuer);
+  const paliers = paliersDuTrace('#PARCOURU', '#AVANT', cas.fait, cas.bandes, attenuer, LONGUEUR_M);
 
   const positions: number[] = [];
   for (let i = 0; i < paliers.length; i += 2) positions.push(paliers[i] as number);
@@ -151,7 +163,7 @@ function comete(nom: string, ok: boolean, detail = '') {
 }
 
 const FAIT = 0.5;
-const paliersComete = paliersDuTrace('#VERT', '#VERT', FAIT, [], attenuer);
+const paliersComete = paliersDuTrace('#VERT', '#VERT', FAIT, [], attenuer, LONGUEUR_M);
 const lus: { x: number; opacite: number }[] = [];
 for (let i = 0; i < paliersComete.length; i += 2) {
   const x = paliersComete[i] as number;
@@ -184,13 +196,13 @@ comete(
 comete(
   'elle ne couvre pas tout le trajet',
   (lus.find((l) => l.x > 0 && l.opacite === 0)?.x ?? 0) > 0,
-  `queue de ${QUEUE_COMETE * 100} % du trajet`,
+  `queue de ${QUEUE_COMETE_M} m sur ${LONGUEUR_M} m de trajet`,
 );
 
 /* AU DEPART, LA QUEUE DEBORDERAIT AVANT LE DEBUT DU TRAJET. La borne negative doit etre
  * ramenee a 0 sans casser la croissance des paliers — c'est le cas limite qui ferait rejeter
  * la couche entiere. */
-const auDepart = paliersDuTrace('#VERT', '#VERT', 0.01, [], attenuer);
+const auDepart = paliersDuTrace('#VERT', '#VERT', 0.01, [], attenuer, LONGUEUR_M);
 comete(
   'juste apres le depart, les paliers restent valides',
   auDepart.filter((_, i) => i % 2 === 0).every((x, i, t) => i === 0 || (x as number) > (t[i - 1] as number)),
@@ -269,7 +281,7 @@ for (const [mode, c] of Object.entries(TRACE)) {
 }
 
 for (const [mode, c] of Object.entries(TRACE)) {
-  const paliers = paliersDuTrace(c.parcouru, c.main, 0.5, [], rgba);
+  const paliers = paliersDuTrace(c.parcouru, c.main, 0.5, [], rgba, LONGUEUR_M);
   const couleurs: string[] = [];
   for (let i = 1; i < paliers.length; i += 2) couleurs.push(paliers[i] as string);
 
@@ -347,6 +359,71 @@ couleur(
   aEclate,
   'c est la faute exacte commise le 3 novembre',
 );
+
+/* ==================================================================
+ * LA QUEUE FAIT CENT CINQUANTE METRES, ET NON UNE FRACTION DU TRAJET
+ * ================================================================== */
+console.log('\nLA LONGUEUR DE LA QUEUE — document de decembre 2026');
+
+/* LES NOMBRES SONT ECRITS EN TOUTES LETTRES, PAS LUS DANS LE CODE. Comparer la constante a
+ * elle-meme ne prouverait rien : cent cinquante metres et un millieme viennent du document et
+ * du raisonnement ecrit en tete de degradeTrace.ts. */
+comete(
+  'la queue est une DISTANCE, et elle vaut 150 m',
+  QUEUE_COMETE_M === 150,
+  'la fraction de cinq pour cent du 3 novembre donnait deux kilometres sur Tizi Ouzou - Draa El Mizan',
+);
+comete(
+  'sur le trajet d essai du client, 41 km, elle fait bien 150 m',
+  Math.abs(queueComete(41_000) * 41_000 - 150) < 0.5,
+  `${(queueComete(41_000) * 41_000).toFixed(1)} m — c etait 2 050 m avec la fraction`,
+);
+comete(
+  'sur deux kilometres aussi',
+  Math.abs(queueComete(2_000) * 2_000 - 150) < 0.5,
+  'une distance fixe ne depend pas de la longueur du trajet : c est tout l objet du changement',
+);
+comete(
+  'le plancher ne mord qu au-dela de cent cinquante kilometres',
+  queueComete(149_000) * 149_000 < 151 && queueComete(300_000) === QUEUE_PLANCHER,
+  'en deca — tous les trajets de l application — la trainee fait exactement 150 m',
+);
+/* LA REGLE PEUT ETRE JUSTE ET NE RIEN CHANGER : il suffit que l'ecran ne lui passe pas la
+ * longueur du trajet. Le test de mutation du 17 decembre a remplace `longueurTrace` par un zero
+ * dans app/index.tsx, et les six controles ci-dessus sont restes verts — la trainee avait
+ * disparu de l'ecran, et la regle etait pourtant parfaite. */
+comete(
+  'l ecran passe bien la longueur du trajet a la regle',
+  /bandesTrafic,\s*longueurTrace,/.test(ecran),
+  'sinon la queue vaut zero et il n y a plus de comete du tout',
+);
+comete(
+  'et cette longueur est celle de l itineraire, pas un nombre en dur',
+  /const longueurTrace = useMemo\(\(\) => \{[\s\S]{0,220}cumulativeM;[\s\S]{0,160}\}, \[nav\.route\]\);/.test(ecran),
+  'le dernier element des distances cumulees : aucun calcul, une lecture',
+);
+comete(
+  'une longueur inconnue ou nulle donne une queue nulle, et non une division par zero',
+  queueComete(0) === 0 && queueComete(Number.NaN) === 0 && queueComete(-5) === 0,
+  'avant le premier metre parcouru, il n y a rien a estomper',
+);
+comete(
+  'la queue ne depasse jamais le trajet entier',
+  queueComete(50) === 1,
+  'cinquante metres de trajet : la trainee ne peut pas en faire cent cinquante',
+);
+{
+  /* LE CAS QUI COMPTE VRAIMENT : les paliers doivent rester STRICTEMENT croissants avec une
+   * queue minuscule. C'est le defaut qui ferait rejeter la couche entiere par MapLibre et
+   * disparaitre le trace — sans message, comme toujours. */
+  const long = paliersDuTrace('#VERT', '#VERT', 0.5, [], attenuer, 300_000);
+  const xs = long.filter((_, i) => i % 2 === 0) as number[];
+  comete(
+    'sur trois cents kilometres, les paliers croissent encore strictement',
+    xs.every((x, i) => i === 0 || x > xs[i - 1]!),
+    JSON.stringify(xs),
+  );
+}
 
 console.log(
   fautesCouleur === 0

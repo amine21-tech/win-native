@@ -38,7 +38,7 @@ import {
   MAXSPEED_RASE_MIN,
   seuilClignotementM,
 } from '../src/navigation/grandAxe';
-import { OPACITE_QUEUE, QUEUE_COMETE } from '../src/navigation/degradeTrace';
+import { OPACITE_QUEUE, QUEUE_COMETE_M, queueComete } from '../src/navigation/degradeTrace';
 import { CLIGNOTEMENT_MIN, CLIGNOTEMENT_MS } from '../src/navigation/clignotement';
 import { TAILLE_PASTILLE } from '../src/navigation/tailleColonne';
 import {
@@ -289,8 +289,9 @@ verifier(
 );
 verifier(
   "<< s'efface progressivement vers l'arriere : opacite 100 % -> 0 % >>",
-  QUEUE_COMETE > 0,
-  `la trainee fait ${QUEUE_COMETE * 100} % du trajet, SA valeur du 3 novembre`,
+  QUEUE_COMETE_M > 0 && queueComete(3000) > 0,
+  `la trainee fait ${QUEUE_COMETE_M} m : sa valeur du 3 novembre, cinq pour cent du trajet, a`
+    + ' cede le 17 decembre a celle de son document de decembre',
 );
 verifier(
   '<< Trace A VENIR : vert plein, intensite maximale — inchange >>',

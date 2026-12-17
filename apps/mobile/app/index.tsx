@@ -341,12 +341,13 @@ function degradeTrace(
   avant: string,
   fait: number,
   bandes: BandeTrafic[],
+  longueurM: number,
 ): LineGradient {
   /* Le calcul des paliers vit dans src/navigation/degradeTrace.ts, HORS de cet ecran, pour
    * pouvoir etre eprouve sans telephone : voir scripts/verifier-degrade.ts, qui verifie sur
    * treize cas limites qu'aucun palier ne cesse de croitre. Un seul palier fautif fait rejeter
    * la couche entiere par MapLibre et le trace disparait en silence. */
-  const paliers = paliersDuTrace(parcouru, avant, fait, bandes, (c, o) => rgba(c, o));
+  const paliers = paliersDuTrace(parcouru, avant, fait, bandes, (c, o) => rgba(c, o), longueurM);
   return ['interpolate', ['linear'], ['line-progress'], ...paliers] as LineGradient;
 }
 
@@ -1486,6 +1487,18 @@ ${t(`report.badge_${report.kind}`)}`,
    * session de navigation, la longueur totale est le dernier element du tableau de distances
    * cumulees, prepare une seule fois a la reception de l'itineraire.
    */
+  /**
+   * Longueur totale du trajet, en metres.
+   *
+   * La queue de comete fait CENT CINQUANTE METRES depuis le document de decembre, et une
+   * distance ne se convertit en `line-progress` que rapportee a cette longueur. Elle est le
+   * dernier element des distances cumulees — aucun calcul, une lecture.
+   */
+  const longueurTrace = useMemo(() => {
+    const cumul = nav.route?.cumulativeM;
+    return cumul?.[cumul.length - 1] ?? 0;
+  }, [nav.route]);
+
   const avanceFraction = useMemo(() => {
     if (!navigating || !nav.route || !nav.progress) return 0;
     const cumul = nav.route.cumulativeM;
@@ -2843,6 +2856,7 @@ ${t(`report.badge_${report.kind}`)}`,
                       routeColors.main,
                       avanceFraction,
                       bandesTrafic,
+                      longueurTrace,
                     ),
                     'line-width': ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
                   }

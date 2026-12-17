@@ -550,22 +550,31 @@ export function useNavigationSession(params: {
      * LA BOUCLE GERE LE CAS, RARE, ou une mise a jour GPS saute plusieurs manoeuvres tres
      * rapprochees d'un coup. En avancant, on repart d'une memoire vierge : le plus pres
      * qu'on ait ete du virage qu'on vient de prendre ne doit rien dire du suivant. */
+    /* LE CAP ET LA VITESSE DU MOMENT, lus ici et nulle part ailleurs dans cet effet.
+     *
+     * Le document de decembre fait du CAP le deuxieme critere d'engagement — << ou son cap a
+     * change d'au moins 35 degres au niveau du virage >> — et la VITESSE son garde-fou : a
+     * l'arret, le cap rendu par Android est du bruit, et s'arreter au feu juste avant le
+     * carrefour doit laisser les fleches clignoter. */
+    const speedMps = getSpeedRef.current?.() ?? 0;
+    const capDeg = getHeadingRef.current?.() ?? null;
+    const mouvement = { capDeg, vitesseMps: speedMps };
+
     let idx = maneuverIndexRef.current;
     let engagement = engagementRef.current;
     while (true) {
       const next = currentRoute.maneuvers[idx + 1];
       if (!next) break;
       const distanceAuPoint = haversine(position.lat, position.lon, next.point[1], next.point[0]);
-      engagement = prochainEtatEngagement(engagement, idx + 1, distanceAuPoint);
+      engagement = prochainEtatEngagement(engagement, idx + 1, distanceAuPoint, capDeg);
       const passedByProgress = located.segmentIndex >= next.shapeIndex;
-      if (!virageEngage(engagement, distanceAuPoint) && !passedByProgress) break;
+      if (!virageEngage(engagement, distanceAuPoint, mouvement) && !passedByProgress) break;
       idx += 1;
       engagement = ENGAGEMENT_NEUF;
     }
     engagementRef.current = engagement;
     if (idx !== maneuverIndexRef.current) setManeuverIndex(idx);
 
-    const speedMps = getSpeedRef.current?.() ?? 0;
     const band = deviationBand(speedMps);
     // La tolerance s'ouvre avec la precision annoncee : un GPS qui s'avoue a 80 m pres ne
     // permet pas d'affirmer qu'un vehicule a quitte sa route. C'est elle qui rend les seuils
