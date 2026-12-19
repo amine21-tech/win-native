@@ -62,6 +62,26 @@ jobs:
       - name: Rien ne recouvre rien dans la navigation
         run: python3 -I apps/mobile/scripts/verifier-chevauchements.py
 
+      # ET LES DEUX REGLES DE LA v190, pour la meme raison que les deux controles ci-dessus :
+      # elles tombent en panne SANS RIEN DIRE. Une queue de comete qui s'estompe mais ne
+      # s'amincit plus, c'est la v188 — le client l'a vue, pas nous. Un refus de code deplace de
+      # trois lignes apres l'effacement, et la porte est grande ouverte alors que l'ecran se
+      # comporte exactement comme avant.
+      #
+      # CES ETAPES SONT POSEES AVANT JAVA ET GRADLE, ET CE N'EST PAS UN DETAIL : un echec coute
+      # ici une minute, et quarante de l'autre cote.
+      #
+      # LA VERSION DE tsx EST FIGEE, et volontairement la meme que celle du serveur
+      # (apps/api/package.json). `npx` sans numero installerait la derniere publiee, c'est-a-dire
+      # du code que personne n'a relu, le jour ou elle sort. Les deux scripts ne lisent que des
+      # fichiers du depot et n'importent rien d'exterieur : aucune installation de dependances
+      # n'est donc necessaire avant eux.
+      - name: La queue de comete s amincit vraiment
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-queue-comete.ts
+
+      - name: Supprimer une adresse demande le code a quatre chiffres
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-code-suppression.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:
