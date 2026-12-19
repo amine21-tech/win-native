@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { radius, spacing } from '../theme';
 
 /**
@@ -40,12 +41,42 @@ type Props = {
   /** Titre de la boite. Par defaut : « Supprimer ? ». */
   titre?: string;
   busy?: boolean;
+  /**
+   * CODE A 4 CHIFFRES — point 3 du document de decembre 2026. Quand il est demande, la boite
+   * affiche quatre cases et << Supprimer >> reste grise tant que les quatre chiffres ne sont
+   * pas saisis. Le code est verifie par le SERVEUR, jamais ici.
+   */
+  avecCode?: boolean;
+  /** Message du serveur a afficher en rouge (code incorrect, essais restants, blocage). */
+  erreur?: string | null;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (code?: string) => void;
 };
 
-export function ConfirmDeleteSheet({ visible, nom, titre, busy = false, onCancel, onConfirm }: Props) {
+export function ConfirmDeleteSheet({
+  visible,
+  nom,
+  titre,
+  busy = false,
+  avecCode = false,
+  erreur = null,
+  onCancel,
+  onConfirm,
+}: Props) {
   const { t } = useTranslation();
+  const [code, setCode] = useState('');
+  const champ = useRef<TextInput>(null);
+
+  /* Chaque ouverture repart d'un code vide ; un code refuse est efface pour la saisie suivante. */
+  useEffect(() => {
+    if (!visible) setCode('');
+  }, [visible]);
+  useEffect(() => {
+    if (erreur) setCode('');
+  }, [erreur]);
+
+  const codeComplet = code.length === 4;
+  const bloque = busy || (avecCode && !codeComplet);
 
   /* Le Modal reste monte et c'est `visible` qui commande : l'arracher de l'arbre alors qu'il
    * est affiche fige Android puis ferme l'application — defaut rencontre le 24 octobre sur
@@ -71,6 +102,41 @@ export function ConfirmDeleteSheet({ visible, nom, titre, busy = false, onCancel
             {nom.length > NOM_MAX ? `${nom.slice(0, NOM_MAX)}…` : nom}
           </Text>
 
+          {avecCode ? (
+            <View style={styles.zoneCode}>
+              <Text style={styles.codeTitre}>{t('place.deleteCodeTitle')}</Text>
+              <Text style={styles.codeAide}>{t('place.deleteCodeHint')}</Text>
+              {/* Les quatre cases ne sont qu'un affichage : la saisie passe par un champ
+                  invisible, clavier numerique, chiffres jamais affiches en clair. */}
+              <Pressable style={styles.cases} onPress={() => champ.current?.focus()}>
+                {[0, 1, 2, 3].map((i) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.caseCode,
+                      { borderColor: erreur ? ROUGE : VERT },
+                    ]}
+                  >
+                    {i < code.length ? <View style={styles.point} /> : null}
+                  </View>
+                ))}
+              </Pressable>
+              <TextInput
+                ref={champ}
+                value={code}
+                onChangeText={(v) => setCode(v.replace(/[^0-9]/g, '').slice(0, 4))}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+                autoFocus
+                editable={!busy}
+                style={styles.champCache}
+                accessibilityLabel={t('place.deleteCodeTitle')}
+              />
+              {erreur ? <Text style={styles.codeErreur}>{erreur}</Text> : null}
+            </View>
+          ) : null}
+
           <View style={styles.actions}>
             <Pressable
               onPress={onCancel}
@@ -85,10 +151,13 @@ export function ConfirmDeleteSheet({ visible, nom, titre, busy = false, onCancel
             </Pressable>
 
             <Pressable
-              onPress={onConfirm}
-              disabled={busy}
+              onPress={() => onConfirm(avecCode ? code : undefined)}
+              disabled={bloque}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.supprimer, { opacity: pressed || busy ? 0.75 : 1 }]}
+              style={({ pressed }) => [
+                styles.supprimer,
+                { opacity: busy || pressed ? 0.75 : bloque ? 0.45 : 1 },
+              ]}
             >
               {busy ? (
                 <ActivityIndicator color="#fff" />
@@ -167,4 +236,20 @@ const styles = StyleSheet.create({
     fontWeight: '800' as const,
     textTransform: 'uppercase',
   },
+  zoneCode: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
+  codeTitre: { color: TEXTE, fontSize: 15, fontWeight: '700' as const },
+  codeAide: { color: '#4B5563', fontSize: 12, textAlign: 'center' },
+  cases: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  caseCode: {
+    width: 44,
+    height: 52,
+    borderWidth: 2,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: FOND,
+  },
+  point: { width: 14, height: 14, borderRadius: 7, backgroundColor: TEXTE },
+  champCache: { position: 'absolute', opacity: 0, width: 1, height: 1 },
+  codeErreur: { color: ROUGE, fontSize: 12, fontWeight: '700' as const, textAlign: 'center' },
 });

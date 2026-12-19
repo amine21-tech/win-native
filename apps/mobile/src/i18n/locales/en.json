@@ -262,7 +262,12 @@
     "rateThis": "Rate this place",
     "yourRating": "Your rating: {{n}}/5",
     "rateStars": "Give {{n}} out of 5 stars",
-    "rateFailed": "The review could not be saved. Try again."
+    "rateFailed": "The review could not be saved. Try again.",
+    "deleteCodeTitle": "Deletion code",
+    "deleteCodeHint": "Enter the 4-digit code to delete this address.",
+    "deleteCodeWrong": "Wrong code ({{count}} attempts left)",
+    "deleteCodeWrongShort": "Wrong code",
+    "deleteCodeBlocked": "Too many attempts. Try again in 15 minutes."
   },
   "categories": {
     "groups": {

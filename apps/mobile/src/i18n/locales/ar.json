@@ -262,7 +262,12 @@
     "rateThis": "أعطِ علامة",
     "yourRating": "علامتك: {{n}}/5",
     "rateStars": "أعطِ {{n}} من 5 نجوم",
-    "rateFailed": "لم يتم حفظ الرأي. أعد المحاولة."
+    "rateFailed": "لم يتم حفظ الرأي. أعد المحاولة.",
+    "deleteCodeTitle": "رمز الحذف",
+    "deleteCodeHint": "أدخل الرمز المكوّن من 4 أرقام لحذف هذا العنوان.",
+    "deleteCodeWrong": "رمز خاطئ ({{count}} محاولات متبقية)",
+    "deleteCodeWrongShort": "رمز خاطئ",
+    "deleteCodeBlocked": "محاولات كثيرة. أعد المحاولة بعد 15 دقيقة."
   },
   "categories": {
     "groups": {

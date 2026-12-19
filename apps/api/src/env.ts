@@ -130,6 +130,15 @@ const schema = z.object({
   CONTRIBUTOR_CODE: z.string().min(4).default('0000'),
 
   /**
+   * CODE DE SUPPRESSION D'UNE ADRESSE (VIP ou normale) — point 3 du document de decembre 2026.
+   *
+   * Quatre chiffres, 0000 au depart. Le serveur seul le connait : l'application envoie ce que
+   * la personne a tape, et c'est ici qu'on compare. Il se change sur le serveur sans republier
+   * l'application — conseille des la mise en service, 0000 etant le premier code qu'on essaie.
+   */
+  DELETE_CODE: z.string().regex(/^[0-9]{4}$/).default('0000'),
+
+  /**
    * BOITE D'ENVOI DES COURRIELS — relance des annonces d'emploi, 11 decembre.
    *
    * Forme attendue : `smtps://utilisateur:motdepasse@smtp.exemple.com:465`, ou `smtp://...:587`

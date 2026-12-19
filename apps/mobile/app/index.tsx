@@ -40,6 +40,7 @@ import { NavigationOverlay } from '../src/components/NavigationOverlay';
 import { useLocalSearchParams } from 'expo-router';
 import {
   paliersDuTrace,
+  QUEUE_COMETE_M,
   rgba,
   type BandeTrafic as BandeTraficPartagee,
 } from '../src/navigation/degradeTrace';
@@ -347,8 +348,85 @@ function degradeTrace(
    * pouvoir etre eprouve sans telephone : voir scripts/verifier-degrade.ts, qui verifie sur
    * treize cas limites qu'aucun palier ne cesse de croitre. Un seul palier fautif fait rejeter
    * la couche entiere par MapLibre et le trace disparait en silence. */
-  const paliers = paliersDuTrace(parcouru, avant, fait, bandes, (c, o) => rgba(c, o), longueurM);
+  const paliers = paliersDuTrace(parcouru, avant, fait, bandes, (c, o) => rgba(c, o), longueurM, true);
   return ['interpolate', ['linear'], ['line-progress'], ...paliers] as LineGradient;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Queue de comete amincie — document de decembre 2026, point 2               */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * LA QUEUE DE COMETE, DESSINEE EN TRONÇONS.
+ *
+ * << La ligne verte continue derriere la fleche, puis s'amincit et s'estompe progressivement
+ * jusqu'a disparaitre. >> Le `line-gradient` du trace sait estomper, pas amincir : la queue est
+ * donc une petite source a part, coupee en QUEUE_TRONCONS morceaux d'epaisseur et d'opacite
+ * decroissantes. Elle ne fait que 150 m : la recalculer a chaque point GPS ne coute rien, la ou
+ * redecouper le trace entier couterait cher.
+ *
+ * Valeurs du document : 150 m (QUEUE_COMETE_M, degradeTrace.ts), opacite de ~100 % a ~10 %,
+ * epaisseur du trace au niveau de la fleche jusqu'au tiers au bout, bout arrondi, memes couleurs
+ * que le trace et sa bordure.
+ */
+const QUEUE_TRONCONS = 8;
+const QUEUE_OPACITE_FIN = 0.1;
+const QUEUE_EPAISSEUR_FIN = 1 / 3;
+
+/** Epaisseur selon le zoom, multipliee par la propriete `f` de chaque tronçon. */
+function ROUTE_WIDTH_QUEUE(widths: [number, number, number, number, number]): LineWidth {
+  const f = ['get', 'f'];
+  return [
+    'interpolate', ['linear'], ['zoom'],
+    7, ['*', widths[0], f],
+    10, ['*', widths[1], f],
+    13, ['*', widths[2], f],
+    15, ['*', widths[3], f],
+    18, ['*', widths[4], f],
+  ] as unknown as LineWidth;
+}
+
+/** Portion du trace entre deux distances depuis le depart, sommets intermediaires compris. */
+function portionDuTrace(route: Route, deM: number, aM: number): [number, number][] {
+  const { cumulativeM, geometry } = route;
+  const debut = pointAtDistance(route, deM);
+  const fin = pointAtDistance(route, aM);
+  if (!debut || !fin) return [];
+  const points: [number, number][] = [debut];
+  for (let i = 0; i < geometry.length; i += 1) {
+    const d = cumulativeM[i] ?? 0;
+    if (d > deM && d < aM) points.push(geometry[i] as [number, number]);
+  }
+  points.push(fin);
+  return points;
+}
+
+/**
+ * Les tronçons de la queue, du plus proche de la fleche (i = 0, plein) au bout (estompe).
+ * Au depart la queue est plus courte ; apres un recalcul elle repart de zero, puisque la
+ * distance parcourue sur le nouvel itineraire repart de zero.
+ */
+function tronconsQueue(route: Route, parcouruM: number): GeoJSON.FeatureCollection {
+  const vide: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+  const longueur = Math.min(QUEUE_COMETE_M, parcouruM);
+  if (longueur < 1) return vide;
+  const pas = longueur / QUEUE_TRONCONS;
+  const features: GeoJSON.Feature[] = [];
+  for (let i = 0; i < QUEUE_TRONCONS; i += 1) {
+    const coords = portionDuTrace(route, parcouruM - (i + 1) * pas, parcouruM - i * pas);
+    if (coords.length < 2) continue;
+    const t = (i + 0.5) / QUEUE_TRONCONS;
+    features.push({
+      type: 'Feature',
+      properties: {
+        o: 1 - (1 - QUEUE_OPACITE_FIN) * t,
+        f: 1 - (1 - QUEUE_EPAISSEUR_FIN) * t,
+        bout: i === QUEUE_TRONCONS - 1,
+      },
+      geometry: { type: 'LineString', coordinates: coords },
+    });
+  }
+  return { type: 'FeatureCollection', features };
 }
 
 /** Point du trace situe a `metres` du depart, mesure LE LONG de la route et non a vol
@@ -1506,6 +1584,14 @@ ${t(`report.badge_${report.kind}`)}`,
     if (total <= 0) return 0;
     return Math.min(1, Math.max(0, traveledMeters(nav.route, nav.progress) / total));
   }, [navigating, nav.route, nav.progress]);
+
+  /* Queue de comete amincie (point 2, decembre 2026) : 150 m derriere la fleche, recalcules a
+   * chaque position — la meme que celle qui coupe le trace, pour qu'il n'y ait ni trou ni
+   * chevauchement au niveau du vehicule. Vide hors guidage et en fin de navigation. */
+  const queueCometeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (!navigating || !nav.route) return { type: 'FeatureCollection', features: [] };
+    return tronconsQueue(nav.route, avanceSurTraceM);
+  }, [navigating, nav.route, avanceSurTraceM]);
 
   /**
    * Bandes de trafic a teinter sur le trace (point 6 du client, 27 octobre).
@@ -2735,6 +2821,71 @@ ${t(`report.badge_${report.kind}`)}`,
             guidage — c'est un calcul de plus a l'arrivee du trace, inutile sur un apercu.
             La cle porte donc aussi ce mode : passer de l'apercu au guidage refait les couches
             proprement plutot que de changer leur nature en place. */}
+        {/* QUEUE DE COMETE AMINCIE — document de decembre 2026, point 2. Montee AVANT le trace
+            pour passer dessous, et sous les symboles et la fleche (meme ancrage). Bordure puis
+            ligne ; les tronçons interieurs ont un bout plat pour ne pas se superposer, le
+            dernier un bout arrondi. */}
+        {navigating ? (
+          <GeoJSONSource
+            key={`queue-${routeAnchorId ?? 'dessus'}`}
+            id="route-queue"
+            data={queueCometeGeoJson}
+          >
+            <Layer
+              id="route-queue-casing"
+              type="line"
+              source="route-queue"
+              beforeId={routeAnchorId}
+              filter={['!=', ['get', 'bout'], true]}
+              layout={{ 'line-cap': 'butt', 'line-join': 'round' }}
+              paint={{
+                'line-color': routeColors.casing,
+                'line-opacity': ['get', 'o'],
+                'line-width': ROUTE_WIDTH_QUEUE([2.5, 4, 8.5, 12, 16.5]),
+              }}
+            />
+            <Layer
+              id="route-queue-casing-bout"
+              type="line"
+              source="route-queue"
+              beforeId={routeAnchorId}
+              filter={['==', ['get', 'bout'], true]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': routeColors.casing,
+                'line-opacity': ['get', 'o'],
+                'line-width': ROUTE_WIDTH_QUEUE([2.5, 4, 8.5, 12, 16.5]),
+              }}
+            />
+            <Layer
+              id="route-queue-ligne"
+              type="line"
+              source="route-queue"
+              beforeId={routeAnchorId}
+              filter={['!=', ['get', 'bout'], true]}
+              layout={{ 'line-cap': 'butt', 'line-join': 'round' }}
+              paint={{
+                'line-color': routeColors.parcouru,
+                'line-opacity': ['get', 'o'],
+                'line-width': ROUTE_WIDTH_QUEUE([1.5, 2.5, 6, 9, 13]),
+              }}
+            />
+            <Layer
+              id="route-queue-ligne-bout"
+              type="line"
+              source="route-queue"
+              beforeId={routeAnchorId}
+              filter={['==', ['get', 'bout'], true]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': routeColors.parcouru,
+                'line-opacity': ['get', 'o'],
+                'line-width': ROUTE_WIDTH_QUEUE([1.5, 2.5, 6, 9, 13]),
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
+
         <GeoJSONSource
           key={`${routeAnchorId ?? 'dessus'}-${navigating ? 'guidage' : 'apercu'}`}
           id="route"
@@ -2772,9 +2923,11 @@ ${t(`report.badge_${report.kind}`)}`,
             paint={
               navigating
                 ? {
+                    /* Transparent derriere le vehicule : la queue de comete, dessinee a part,
+                       porte sa propre bordure (point 2, decembre 2026). */
                     'line-gradient': degradeDeProgression(
-                      rgba(routeColors.halo, OPACITE_PARCOURU),
-                      rgba(routeColors.halo, OPACITE_PARCOURU),
+                      rgba(routeColors.halo, 0),
+                      rgba(routeColors.halo, 0),
                       routeColors.halo,
                       avanceFraction,
                       traineFraction,
@@ -2802,9 +2955,11 @@ ${t(`report.badge_${report.kind}`)}`,
             paint={
               navigating
                 ? {
+                    /* Transparent derriere le vehicule : la queue de comete, dessinee a part,
+                       porte sa propre bordure (point 2, decembre 2026). */
                     'line-gradient': degradeDeProgression(
-                      rgba(routeColors.casing, OPACITE_PARCOURU),
-                      rgba(routeColors.casing, OPACITE_PARCOURU),
+                      rgba(routeColors.casing, 0),
+                      rgba(routeColors.casing, 0),
                       routeColors.casing,
                       avanceFraction,
                       traineFraction,

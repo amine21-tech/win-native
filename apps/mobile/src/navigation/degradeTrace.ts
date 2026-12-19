@@ -176,8 +176,17 @@ export function paliersDuTrace(
    * que personne ne verrait avant le volant.
    */
   longueurM: number,
+  /**
+   * SANS QUEUE DANS LE DEGRADE — document de decembre 2026, point 2.
+   *
+   * La queue de comete doit s'AMINCIR, et `line-gradient` ne sait faire varier que la couleur et
+   * la transparence, jamais l'epaisseur. Elle est donc dessinee a part, en tronçons (voir
+   * `queueCometeGeoJson` dans app/index.tsx). Avec `true`, ce degrade rend le trace parcouru
+   * transparent des le vehicule ; devant, rien ne change. Par defaut : l'ancien comportement.
+   */
+  sansQueue = false,
 ): Paliers {
-  const queue = queueComete(longueurM);
+  const queue = sansQueue ? 0 : queueComete(longueurM);
   /**
    * OPACITE DE LA TRAINEE A LA POSITION x.
    *
@@ -188,6 +197,8 @@ export function paliersDuTrace(
    */
   const opaciteEn = (x: number): number => {
     if (x > fait) return 1;
+    /* Sans queue et avant le premier metre : rien n'est encore parcouru, tout est plein. */
+    if (sansQueue && fait <= 0) return 1;
     const debutQueue = fait - queue;
     if (x <= debutQueue) return 0;
     if (queue <= 0) return OPACITE_QUEUE;

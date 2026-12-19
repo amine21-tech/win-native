@@ -262,7 +262,12 @@
     "rateThis": "Donner une note",
     "yourRating": "Votre note : {{n}}/5",
     "rateStars": "Donner {{n}} etoiles sur 5",
-    "rateFailed": "L'avis n'a pas pu etre enregistre. Reessayez."
+    "rateFailed": "L'avis n'a pas pu etre enregistre. Reessayez.",
+    "deleteCodeTitle": "Code de suppression",
+    "deleteCodeHint": "Saisissez le code à 4 chiffres pour supprimer cette adresse.",
+    "deleteCodeWrong": "Code incorrect ({{count}} essais restants)",
+    "deleteCodeWrongShort": "Code incorrect",
+    "deleteCodeBlocked": "Trop d'essais. Réessayez dans 15 minutes."
   },
   "categories": {
     "groups": {

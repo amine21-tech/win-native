@@ -232,6 +232,9 @@ async function etatFiche(placeId: string): Promise<unknown | null> {
   return rows[0] ?? null;
 }
 
+/** Mauvais codes de suppression toleres en 15 minutes avant blocage (point 3, decembre 2026). */
+const ESSAIS_SUPPRESSION_MAX = 5;
+
 const VIP_RATE_LIMIT = {
   rateLimit: { max: 5, timeWindow: '10 minutes', keyGenerator: (req: { ip: string }) => req.ip },
 };
@@ -835,6 +838,44 @@ const routes: FastifyPluginAsync = async (app) => {
     '/places/:id/mine',
     { preHandler: [app.requireDevice] },
     async (req) => {
+      /* CODE A 4 CHIFFRES OBLIGATOIRE — point 3 du document de decembre 2026.
+       *
+       * Jusqu'ici, un simple appui sur << Supprimer >> retirait n'importe quelle adresse, VIP ou
+       * normale. Le serveur exige desormais le code de suppression (DELETE_CODE, 0000 au depart).
+       * Il est lu dans le corps (`code`) ou dans l'en-tete `x-code-suppression`.
+       *
+       * Limite : 5 mauvais codes en 15 minutes, par appareil OU par adresse IP, bloquent les
+       * essais pendant 15 minutes. Chaque essai, reussi ou non, est garde dans
+       * `essais_suppression`. L'administrateur garde sa propre route (DELETE /places/:id), sans
+       * code. */
+      const corps = (req.body ?? {}) as { code?: unknown };
+      const enTete = req.headers['x-code-suppression'];
+      const code = String(corps.code ?? (Array.isArray(enTete) ? enTete[0] : enTete) ?? '');
+
+      const echecs = (await db.execute(sql`
+        SELECT count(*)::int AS n FROM essais_suppression
+        WHERE reussi = false
+          AND cree_le > now() - interval '15 minutes'
+          AND (device_id = ${req.deviceId!} OR ip = ${req.ip})
+      `)) as unknown as { n: number }[];
+      const nEchecs = echecs[0]?.n ?? 0;
+      if (nEchecs >= ESSAIS_SUPPRESSION_MAX) {
+        throw new HttpError(429, 'trop_d_essais', 'Trop de codes incorrects. Reessayez dans 15 minutes.', {
+          essaisRestants: 0,
+        });
+      }
+
+      const codeBon = /^[0-9]{4}$/.test(code) && codeMatches(code, env.DELETE_CODE);
+      await db.execute(sql`
+        INSERT INTO essais_suppression (place_id, device_id, ip, reussi)
+        VALUES (${req.params.id}::uuid, ${req.deviceId!}, ${req.ip}, ${codeBon})
+      `);
+      if (!codeBon) {
+        throw new HttpError(403, 'code_incorrect', 'Code incorrect.', {
+          essaisRestants: Math.max(0, ESSAIS_SUPPRESSION_MAX - nEchecs - 1),
+        });
+      }
+
       /* RETIRER UNE FICHE EST OUVERT A TOUS — meme decision que pour la correction ci-dessus.
        *
        * La suppression est LOGIQUE (`deleted_at`), jamais destructive : la fiche disparait de

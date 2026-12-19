@@ -262,7 +262,12 @@
     "rateThis": "عطي نوطة",
     "yourRating": "نوطتك: {{n}}/5",
     "rateStars": "عطي {{n}} من 5 نجوم",
-    "rateFailed": "الراي ما تسجّلش. عاود."
+    "rateFailed": "الراي ما تسجّلش. عاود.",
+    "deleteCodeTitle": "Code ta3 l'mas7",
+    "deleteCodeHint": "Dakhel le code ta3 4 ar9am bach tmasa7 had l'adresse.",
+    "deleteCodeWrong": "Code ghalet ({{count}} mo7awalat ba9yin)",
+    "deleteCodeWrongShort": "Code ghalet",
+    "deleteCodeBlocked": "Bezzaf mo7awalat. 3awed men ba3d 15 d9i9a."
   },
   "categories": {
     "groups": {

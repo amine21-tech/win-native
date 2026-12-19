@@ -262,7 +262,12 @@
     "rateThis": "Efk tazmilt",
     "yourRating": "Tazmilt-ik: {{n}}/5",
     "rateStars": "Efk {{n}} seg 5 yitran",
-    "rateFailed": "Tiktiwin ur tettwakles ara. Ɛreḍ tikkelt-nniḍen."
+    "rateFailed": "Tiktiwin ur tettwakles ara. Ɛreḍ tikkelt-nniḍen.",
+    "deleteCodeTitle": "Tangalt n tukksa",
+    "deleteCodeHint": "Sekcem tangalt n 4 n wuṭṭunen akken ad tekkseḍ tansa-a.",
+    "deleteCodeWrong": "Tangalt ur tṣeḥḥa ara ({{count}} n yeɛraḍen i d-yegran)",
+    "deleteCodeWrongShort": "Tangalt ur tṣeḥḥa ara",
+    "deleteCodeBlocked": "Aṭas n yeɛraḍen. Ɛreḍ tikkelt-nniḍen deg 15 n tesdatin."
   },
   "categories": {
     "groups": {

@@ -2,9 +2,11 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, ApiError, uploadPhoto } from '../api/client';
 import { photoSource } from '../place/placePhoto';
+import { messageErreurCode, supprimerAdresse } from '../place/suppression';
+import { ConfirmDeleteSheet } from './ConfirmDeleteSheet';
 import { clearSearchCache } from '../search/usePlaceSearch';
 import { PLACE_CATEGORIES, type PlaceCategory } from '../shared';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -104,6 +106,9 @@ export function MyPlaceSheet({ visible, photoUrl, place, onClose, onSaved, onDel
   const contactsInitiaux = useRef({ phoneMobile: '', whatsapp: '', viber: '', email: '' });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** Boite de suppression avec code a 4 chiffres (point 3, decembre 2026). */
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [erreurCode, setErreurCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /* Photo choisie pendant cette modification, pas encore envoyee. Tant qu'elle vaut `null`,
    * la fiche garde la sienne : on ne REMPLACE que si l'utilisateur en a designe une autre. */
@@ -245,25 +250,34 @@ export function MyPlaceSheet({ visible, photoUrl, place, onClose, onSaved, onDel
   /* « Quand on essaie de modifier, on donne la main a supprimer » : les deux gestes vont
    * ensemble. Celui qui ouvre cet ecran pour corriger une fiche fausse decide souvent, une
    * fois devant, qu'elle ne vaut pas d'etre corrigee. La confirmation dit ce qu'elle efface. */
+  /* La confirmation passe par la meme boite que la fiche de lieu, avec le code a 4 chiffres :
+   * sans le bon code, le serveur ne supprime rien (point 3, decembre 2026). */
   const askDelete = () => {
     if (!place) return;
-    Alert.alert(t('place.deleteConfirmTitle'), t('place.deleteConfirm'), [
-      { text: t('addPlace.cancel'), style: 'cancel' },
-      {
-        text: t('place.deletePlace'),
-        style: 'destructive',
-        onPress: () => {
-          setDeleting(true);
-          void api(`/places/${place.id}/mine`, { method: 'DELETE' })
-            .then(() => {
-              clearSearchCache();
-              onDeleted();
-            })
-            .catch(() => setError(t('errors.unknown')))
-            .finally(() => setDeleting(false));
-        },
-      },
-    ]);
+    setErreurCode(null);
+    setDeleteOpen(true);
+  };
+
+  const confirmerSuppression = (code?: string) => {
+    if (!place) return;
+    setDeleting(true);
+    setErreurCode(null);
+    void supprimerAdresse(place.id, code ?? '')
+      .then(() => {
+        setDeleteOpen(false);
+        clearSearchCache();
+        onDeleted();
+      })
+      .catch((e: unknown) => {
+        const message = messageErreurCode(e, t);
+        if (message) {
+          setErreurCode(message);
+          return;
+        }
+        setDeleteOpen(false);
+        setError(t('errors.unknown'));
+      })
+      .finally(() => setDeleting(false));
   };
 
   if (!place) return null;
@@ -489,6 +503,20 @@ export function MyPlaceSheet({ visible, photoUrl, place, onClose, onSaved, onDel
           </ScrollView>
         </View>
       </View>
+
+      {/* Suppression avec code a 4 chiffres — point 3, decembre 2026. */}
+      <ConfirmDeleteSheet
+        visible={deleteOpen}
+        nom={place.name}
+        busy={deleting}
+        avecCode
+        erreur={erreurCode}
+        onCancel={() => {
+          setDeleteOpen(false);
+          setErreurCode(null);
+        }}
+        onConfirm={confirmerSuppression}
+      />
     </Modal>
   );
 }

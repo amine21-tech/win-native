@@ -24,9 +24,10 @@ import { useMyPlaceIds, useRefreshMyPlaces } from '../place/useMyPlaces';
 import { ManagePlaceSheet } from './ManagePlaceSheet';
 import { MyPlaceSheet } from './MyPlaceSheet';
 import { ReportPhotoSheet } from './ReportPhotoSheet';
-import { ApiError, api } from '../api/client';
+import { ApiError } from '../api/client';
 import { clearSearchCache } from '../search/usePlaceSearch';
 import { ConfirmDeleteSheet } from './ConfirmDeleteSheet';
+import { messageErreurCode, supprimerAdresse } from '../place/suppression';
 import { GererFiche } from './GererFiche';
 import { usePlaces } from '../store/places';
 import { fonts, radius, spacing, typography, vip, type Palette } from '../theme';
@@ -179,6 +180,8 @@ export function PlaceSheet({
   const [photoReportOpen, setPhotoReportOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  /** Refus du code de suppression, affiche dans la boite (point 3, decembre 2026). */
+  const [erreurCode, setErreurCode] = useState<string | null>(null);
   /* LA PORTE DU CODE VIP — point B du 18 novembre. Elle remplace le mur : voir la note de
    * `expliquerDroit` et le composant VipActionSheet.
    *
@@ -276,14 +279,27 @@ export function PlaceSheet({
    * autres utilisateurs alors qu'on lui aurait dit qu'elle etait supprimee. Seul le cas
    * << elle n'est deja plus la >> est traite en succes ; le reste se dit.
    */
-  const confirmerSuppression = () => {
+  const confirmerSuppression = (code?: string) => {
+    const placeId = place.placeId;
+    if (!placeId) return;
     setDeleting(true);
-    void api(`/places/${place.placeId}/mine`, { method: 'DELETE' })
+    setErreurCode(null);
+    /* Le code a 4 chiffres part au serveur, qui seul le verifie. Un refus laisse la boite
+     * ouverte avec le message et les essais restants : rien n'est supprime. */
+    let refusCode = false;
+    void supprimerAdresse(placeId, code ?? '')
       .catch((e: unknown) => {
+        const message = messageErreurCode(e, t);
+        if (message) {
+          refusCode = true;
+          setErreurCode(message);
+          return;
+        }
         const dejaPartie = e instanceof ApiError && (e.status === 404 || e.status === 410);
         if (!dejaPartie) throw e;
       })
       .then(() => {
+        if (refusCode) return;
         clearSearchCache();
         /* Le lieu doit aussi quitter l'historique et les favoris DU TELEPHONE : la barre
          * de recherche les affiche, et sans cela la fiche supprimee reparaissait des
@@ -758,7 +774,12 @@ export function PlaceSheet({
         titre={place.isPartner ? t('place.deletePartnerQuestion') : undefined}
         nom={place.name}
         busy={deleting}
-        onCancel={() => setDeleteOpen(false)}
+        avecCode
+        erreur={erreurCode}
+        onCancel={() => {
+          setDeleteOpen(false);
+          setErreurCode(null);
+        }}
         onConfirm={confirmerSuppression}
       />
 
