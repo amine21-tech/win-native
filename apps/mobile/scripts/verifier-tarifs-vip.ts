@@ -318,10 +318,25 @@ verifier(
   'la regle des quinze metres est annoncee avant l enregistrement',
   /t\('vip\.regle15m'\)/.test(vip),
 );
+/* CE CONTROLE A CHANGE DE REGLE AVEC LA TRANCHE 2, et il faut le dire.
+ *
+ * En v192, le bouton « Commencer l'enregistrement » etait GRISE : le parcours qu'il devait
+ * ouvrir — position en direct, quinze metres, paiement, attente — n'existait pas encore, et un
+ * bouton actif qui ne mene nulle part se signale au client comme une panne. Le controle exigeait
+ * donc qu'il ne promette rien.
+ *
+ * En v193 le parcours existe. La regle devient l'inverse : le bouton doit MENER quelque part, et
+ * la feuille garde son etat grise pour le seul cas ou on la monterait sans le parcours. C'est la
+ * tranche 2 qui a rendu ce controle rouge, et c'est normal : il gardait une promesse qui a ete
+ * tenue. Le detail du parcours est eprouve par verifier-abonnement-vip.ts. */
 verifier(
-  "le bouton d'enregistrement ne promet pas ce qui n'est pas encore la",
-  /t\('vip\.bientot'\)/.test(vip) && !/onPress=\{[^}]*commencer/i.test(vip),
-  'il est grise et le dit, plutot que de mener nulle part',
+  "le bouton d'enregistrement mene au formulaire sur place",
+  /onPress=\{onCommencer\}/.test(vip),
+);
+verifier(
+  'et il reste grise si le parcours ne lui est pas fourni',
+  /t\('vip\.bientot'\)/.test(vip) && /\{onCommencer \? \(/.test(vip),
+  'une feuille montee sans parcours ne doit rien promettre',
 );
 verifier(
   "l'ecran des tarifs est dans l'espace d'administration",
