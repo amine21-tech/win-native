@@ -82,6 +82,14 @@ jobs:
       - name: Supprimer une adresse demande le code a quatre chiffres
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-code-suppression.ts
 
+      # AUCUN APK NE PART AVEC UN PRIX QUI VIENT DU TELEPHONE. Un montant envoye par
+      # l'application est un montant qu'un appareil modifie peut changer, et un montant ecrit
+      # dans l'application installee ne se corrige plus sans republier. Les deux defauts sont
+      # silencieux : rien ne plante, rien n'apparait au typecheck, et l'on ne s'en apercoit
+      # qu'en comptant la caisse.
+      - name: Le prix vient du serveur, et seul l administrateur le change
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-tarifs-vip.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

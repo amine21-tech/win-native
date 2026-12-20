@@ -826,8 +826,8 @@
     "priority": "أولوية",
     "orPrice": "أو {{prix}} دج {{duree}}",
     "highlighted": "مُبرَز",
-    "headerTitle": "WIN DZ - التشغيل",
-    "headerSub": "عروض عمل قريبة منك",
+    "headerTitle": "التشغيل و VIP",
+    "headerSub": "عروض عمل · إبراز",
     "locationActive": "الموقع مفعّل",
     "navigateTo": "الاتجاه إلى {{lieu}} — WIN DZ",
     "navigate": "الاتجاه — WIN DZ",
@@ -845,7 +845,8 @@
     "photoRemove": "حذف الصورة",
     "photosHint": "حتى {{max}} صور: المحل، الفريق، الورشة.",
     "photoPermission": "اسمح بالوصول إلى الصور لإضافة واحدة.",
-    "searchRadius": "نطاق البحث: {{km}} كم"
+    "searchRadius": "نطاق البحث: {{km}} كم",
+    "vipChip": "★ VIP"
   },
   "share": {
     "title": "موقع WIN DZ",
@@ -931,5 +932,44 @@
     "droite": "يمين",
     "serreeDroite": "يمين",
     "rabattement": "اندماج"
+  },
+  "emploiVip": {
+    "carteEmploiTitre": "التشغيل",
+    "carteEmploiSous": "عروض عمل",
+    "carteVipTitre": "VIP",
+    "carteVipSous": "إبراز محلّي"
+  },
+  "vip": {
+    "titre": "★ WIN VIP",
+    "sousTitre": "إبراز محلّي",
+    "prix": "{{montant}} دج",
+    "parAn": "في السنة",
+    "avantage1": "بطاقتك في المقدّمة حولك",
+    "avantage2": "فيديو تقديمي و3 صور",
+    "avantage3": "أزرار الاتصال والموقع والمسار",
+    "avantage4": "تذكير قبل نهاية السنة",
+    "commentCaMarche": "كيف يعمل",
+    "etape1": "سجّل محلّك، في عين المكان",
+    "etape2": "ادفع {{montant}} دج لمدة سنة",
+    "etape3": "تصادق WIN، تصبح بطاقتك VIP",
+    "regle15m": "يجب أن تكون في عين المكان، على أقل من 15 م من محلّك، لتسجيله.",
+    "commencer": "ابدأ التسجيل",
+    "bientot": "التسجيل في عين المكان يصل في التحديث القادم."
+  },
+  "tarifs": {
+    "titre": "الأسعار",
+    "sousTitre": "المبالغ الثلاثة، تُطبّق على الاشتراكات الجديدة",
+    "annonces": "عروض العمل",
+    "semaine": "في الأسبوع",
+    "mois": "في الشهر",
+    "annonceStandard": "إعلان عادي",
+    "adresseVip": "★ عنوان VIP",
+    "annee": "في السنة",
+    "ficheVip": "بطاقة WIN VIP",
+    "note": "المبلغ الجديد يُطبّق على الاشتراكات الجديدة. الإعلانات والاشتراكات المدفوعة تحتفظ بسعرها.",
+    "enregistrer": "احفظ وطبّق",
+    "enregistre": "تم حفظ الأسعار.",
+    "invalide": "كل مبلغ يجب أن يكون عددًا صحيحًا أكبر من الصفر.",
+    "derniere": "آخر تعديل: {{date}} · {{montant}} دج"
   }
 }

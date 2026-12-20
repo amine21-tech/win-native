@@ -12,3 +12,4 @@ export * from './routing';
 export * from './alertes';
 export * from './probation';
 export * from './wilayas';
+export * from './tarifs';

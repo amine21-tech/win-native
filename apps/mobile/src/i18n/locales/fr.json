@@ -826,8 +826,8 @@
     "priority": "PRIORITAIRE",
     "orPrice": "ou {{prix}} DA {{duree}}",
     "highlighted": "MIS EN AVANT",
-    "headerTitle": "Emploi - WIN DZ",
-    "headerSub": "Offres d'emploi près de vous",
+    "headerTitle": "Emploi & VIP",
+    "headerSub": "Annonces d'emploi · Mise en avant",
     "locationActive": "Localisation active",
     "navigateTo": "Naviguer vers {{lieu}} — WIN DZ",
     "navigate": "Naviguer — WIN DZ",
@@ -845,7 +845,8 @@
     "photoRemove": "Retirer la photo",
     "photosHint": "Jusqu’à {{max}} photos : le local, l’équipe, le chantier.",
     "photoPermission": "Autorisez l'accès aux photos pour en ajouter une.",
-    "searchRadius": "Rayon de recherche : {{km}} km"
+    "searchRadius": "Rayon de recherche : {{km}} km",
+    "vipChip": "★ VIP"
   },
   "share": {
     "title": "Position WIN DZ",
@@ -931,5 +932,44 @@
     "droite": "Droite",
     "serreeDroite": "Droite",
     "rabattement": "Insertion"
+  },
+  "emploiVip": {
+    "carteEmploiTitre": "Emploi",
+    "carteEmploiSous": "Annonces d'emploi",
+    "carteVipTitre": "VIP",
+    "carteVipSous": "Mettre mon commerce en avant"
+  },
+  "vip": {
+    "titre": "★ WIN VIP",
+    "sousTitre": "Mettre mon commerce en avant",
+    "prix": "{{montant}} DA",
+    "parAn": "par an",
+    "avantage1": "Votre fiche en priorité autour de vous",
+    "avantage2": "Vidéo de présentation et 3 photos",
+    "avantage3": "Boutons Appeler, Site web et Itinéraire",
+    "avantage4": "Rappel avant la fin de l'année",
+    "commentCaMarche": "Comment ça marche",
+    "etape1": "Enregistrez votre établissement, sur place",
+    "etape2": "Payez {{montant}} DA pour 1 an",
+    "etape3": "WIN valide, votre fiche passe en VIP",
+    "regle15m": "Vous devez être sur place, à moins de 15 m de votre établissement, pour l'enregistrer.",
+    "commencer": "Commencer l'enregistrement",
+    "bientot": "L'enregistrement sur place arrive dans la prochaine mise à jour."
+  },
+  "tarifs": {
+    "titre": "Tarifs",
+    "sousTitre": "Les trois montants, appliqués aux nouvelles souscriptions",
+    "annonces": "Annonces d'emploi",
+    "semaine": "À la semaine",
+    "mois": "Au mois",
+    "annonceStandard": "Annonce standard",
+    "adresseVip": "★ Adresse VIP",
+    "annee": "À l'année",
+    "ficheVip": "Fiche WIN VIP",
+    "note": "Le nouveau montant s'applique aux nouvelles souscriptions. Les abonnements et annonces déjà payés gardent leur prix.",
+    "enregistrer": "Enregistrer et appliquer",
+    "enregistre": "Tarifs enregistrés.",
+    "invalide": "Chaque montant doit être un nombre entier supérieur à zéro.",
+    "derniere": "Dernière modification : {{date}} · {{montant}} DA"
   }
 }

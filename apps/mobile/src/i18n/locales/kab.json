@@ -826,8 +826,8 @@
     "priority": "AMEZWARU",
     "orPrice": "neɣ {{prix}} DA {{duree}}",
     "highlighted": "YETTWASBEGGEN",
-    "headerTitle": "Axeddim - WIN DZ",
-    "headerSub": "Tilɣa n uxeddim ɣur-k",
+    "headerTitle": "Axeddim & VIP",
+    "headerSub": "Ilɣa n uxeddim · Asbeggen",
     "locationActive": "Asmagel yermed",
     "navigateTo": "Inig ɣer {{lieu}} — WIN DZ",
     "navigate": "Inig — WIN DZ",
@@ -845,7 +845,8 @@
     "photoRemove": "Kkes tawlaft",
     "photosHint": "Arma d {{max}} n tewlafin : axxam, tarbaɛt, acaḍi.",
     "photoPermission": "Serreḥ i unekcum ɣer tewlafin akken a ternuḍ yiwet.",
-    "searchRadius": "Azday n unadi: {{km}} km"
+    "searchRadius": "Azday n unadi: {{km}} km",
+    "vipChip": "★ VIP"
   },
   "share": {
     "title": "Adeg WIN DZ",
@@ -931,5 +932,44 @@
     "droite": "Ayfus",
     "serreeDroite": "Ayfus",
     "rabattement": "Akcam"
+  },
+  "emploiVip": {
+    "carteEmploiTitre": "Axeddim",
+    "carteEmploiSous": "Ilɣa n uxeddim",
+    "carteVipTitre": "VIP",
+    "carteVipSous": "Sbeggen taḥanut-iw"
+  },
+  "vip": {
+    "titre": "★ WIN VIP",
+    "sousTitre": "Sbeggen taḥanut-iw",
+    "prix": "{{montant}} DA",
+    "parAn": "i useggas",
+    "avantage1": "Takarḍa-k d tamezwarut ɣur-k",
+    "avantage2": "Tavidyut n uskan d 3 tewlafin",
+    "avantage3": "Tiqeffalin: Siwel, Asmel, Abrid",
+    "avantage4": "Asmekti uqbel tagara n useggas",
+    "commentCaMarche": "Amek i teddu",
+    "etape1": "Sekles taḥanut-ik, deg umkan",
+    "etape2": "Xelleṣ {{montant}} DA i useggas",
+    "etape3": "WIN tessenteḍ, takarḍa-k tuɣal d VIP",
+    "regle15m": "Ilaq ad tiliḍ deg umkan, ddaw 15 m n teḥanut-ik, akken ad tt-tesklseḍ.",
+    "commencer": "Bdu asekles",
+    "bientot": "Asekles deg umkan a d-yas deg uleqqem i d-iteddun."
+  },
+  "tarifs": {
+    "titre": "Ssuma",
+    "sousTitre": "Kraḍ n ssumat, i yimulab imaynuten",
+    "annonces": "Ilɣa n uxeddim",
+    "semaine": "I ddurt",
+    "mois": "I wayyur",
+    "annonceStandard": "Alɣu amagnu",
+    "adresseVip": "★ Tansa VIP",
+    "annee": "I useggas",
+    "ficheVip": "Takarḍa WIN VIP",
+    "note": "Ssuma tamaynut tetteddu i yimulab imaynuten. Ilɣa d yimulab i yettwaxelṣen ṭṭfen ssuma-nsen.",
+    "enregistrer": "Sekles syen snes",
+    "enregistre": "Ttwaskelsent ssumat.",
+    "invalide": "Yal ssuma ilaq ad tili d amḍan ummid ugar n ilem.",
+    "derniere": "Abeddel aneggaru: {{date}} · {{montant}} DA"
   }
 }

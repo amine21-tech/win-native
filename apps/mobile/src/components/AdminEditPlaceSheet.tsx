@@ -343,6 +343,9 @@ const ADMIN_COLORS: Palette = {
    * cinq precedents : ce panneau ne l'emploie pas, `Palette` l'exige. */
   gold700: '#7A4D00',
   goldBg: '#FFFAED',
+  /* Les deux teintes du module Emploi & VIP (decembre 2026), valeurs de jour elles aussi. */
+  vipOr: '#D4A017',
+  vipCreme: '#FFF6DC',
   openGreen: '#1A7A40',
   openBg: '#E5F5EC',
 };

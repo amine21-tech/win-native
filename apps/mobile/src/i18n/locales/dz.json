@@ -826,8 +826,8 @@
     "priority": "أولوية",
     "orPrice": "ولا {{prix}} دج {{duree}}",
     "highlighted": "مُبرَز",
-    "headerTitle": "WIN DZ - الخدمة",
-    "headerSub": "عروض خدمة قريبة منك",
+    "headerTitle": "الخدمة و VIP",
+    "headerSub": "إعلانات خدمة · إبراز",
     "locationActive": "الموقع خدّام",
     "navigateTo": "روح ل {{lieu}} — WIN DZ",
     "navigate": "روح — WIN DZ",
@@ -845,7 +845,8 @@
     "photoRemove": "نحي التصويرة",
     "photosHint": "حتى {{max}} تصاور: المحل، الفريق، الورشة.",
     "photoPermission": "اسمح بالوصول للتصاور باش تزيد وحدة.",
-    "searchRadius": "نطاق البحث: {{km}} كم"
+    "searchRadius": "نطاق البحث: {{km}} كم",
+    "vipChip": "★ VIP"
   },
   "share": {
     "title": "موقع WIN DZ",
@@ -931,5 +932,44 @@
     "droite": "ليمين",
     "serreeDroite": "ليمين",
     "rabattement": "دخول"
+  },
+  "emploiVip": {
+    "carteEmploiTitre": "الخدمة",
+    "carteEmploiSous": "إعلانات خدمة",
+    "carteVipTitre": "VIP",
+    "carteVipSous": "دير محلّك في القدّام"
+  },
+  "vip": {
+    "titre": "★ WIN VIP",
+    "sousTitre": "دير محلّك في القدّام",
+    "prix": "{{montant}} دج",
+    "parAn": "في العام",
+    "avantage1": "البطاقة تاعك في القدّام حوالِك",
+    "avantage2": "فيديو و3 تصاور",
+    "avantage3": "بوتونات: عيّط، الموقع، الطريق",
+    "avantage4": "تذكير قبل ما يسالي العام",
+    "commentCaMarche": "كيفاش يخدم",
+    "etape1": "سجّل المحلّ تاعك، وأنت فيه",
+    "etape2": "خلّص {{montant}} دج لعام",
+    "etape3": "WIN تصادق، البطاقة تولّي VIP",
+    "regle15m": "لازم تكون في المحلّ، أقل من 15 م، باش تسجّلو.",
+    "commencer": "ابدا التسجيل",
+    "bientot": "التسجيل في المحلّ يجي في التحديث الجاي."
+  },
+  "tarifs": {
+    "titre": "الأثمنة",
+    "sousTitre": "ثلاثة مبالغ، يخدموا مع الاشتراكات الجديدة",
+    "annonces": "إعلانات الخدمة",
+    "semaine": "في السيمانة",
+    "mois": "في الشهر",
+    "annonceStandard": "إعلان عادي",
+    "adresseVip": "★ عنوان VIP",
+    "annee": "في العام",
+    "ficheVip": "بطاقة WIN VIP",
+    "note": "الثمن الجديد يخدم مع الاشتراكات الجديدة. اللي خلّص من قبل يبقى بثمنو.",
+    "enregistrer": "احفظ وطبّق",
+    "enregistre": "تحفظوا الأثمنة.",
+    "invalide": "كل مبلغ لازم يكون رقم صحيح أكبر من صفر.",
+    "derniere": "آخر تبديل: {{date}} · {{montant}} دج"
   }
 }

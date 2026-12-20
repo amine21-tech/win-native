@@ -33,6 +33,7 @@ import { SectionSure } from '../src/components/SectionSure';
 import { AssistantPanel } from '../src/components/AssistantPanel';
 import { CategoryChips } from '../src/components/CategoryChips';
 import { JobsSheet } from '../src/components/JobsSheet';
+import { VipPresentationSheet } from '../src/components/VipPresentationSheet';
 import { PublishJobSheet } from '../src/components/PublishJobSheet';
 import { ConsentGate } from '../src/components/ConsentGate';
 import { Header } from '../src/components/Header';
@@ -786,6 +787,11 @@ export default function MapScreen() {
   /* Module Emploi : la liste des offres, et le formulaire de publication. Deux etats separes
    * parce que l'employeur revient a la liste apres avoir publie, et non a la carte. */
   const [jobsOpen, setJobsOpen] = useState(false);
+  /* PRESENTATION WIN VIP — ecran 3 du document de decembre 2026. Comme le formulaire de
+   * publication, elle FERME la liste avant de s'ouvrir : deux Modal empilees sur Android ne
+   * s'affichent pas toujours dans le bon ordre, et l'on ne lit pas les annonces pendant qu'on
+   * regarde ce que coute une adresse VIP. */
+  const [vipOpen, setVipOpen] = useState(false);
   const [publishJobOpen, setPublishJobOpen] = useState(false);
   /* Arret de la recitation, pilote depuis l'exterieur du panneau : le lecteur ne depend plus
    * d'aucun ecran (voir src/quran/player.ts). */
@@ -3728,6 +3734,10 @@ ${t(`report.badge_${report.kind}`)}`,
           setJobsOpen(false);
           setPublishJobOpen(true);
         }}
+        onVip={() => {
+          setJobsOpen(false);
+          setVipOpen(true);
+        }}
         onNavigate={(offre) => {
           /* « Itineraire » conduit a la fiche du lieu de l'offre, pas directement au guidage :
              le conducteur y retrouve la duree, le choix voiture/pied et le bouton de depart,
@@ -3742,6 +3752,16 @@ ${t(`report.badge_${report.kind}`)}`,
             source: 'nominatim',
           });
         }}
+      />
+      <VipPresentationSheet
+        visible={vipOpen}
+        /* On revient a la page Emploi & VIP, d'ou l'on vient : la fleche de retour doit ramener
+         * la ou le doigt a appuye, et non sur la carte. */
+        onClose={() => {
+          setVipOpen(false);
+          setJobsOpen(true);
+        }}
+        colors={colors}
       />
       <PublishJobSheet
         visible={publishJobOpen}

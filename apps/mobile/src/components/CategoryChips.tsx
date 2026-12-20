@@ -70,6 +70,20 @@ export function CategoryChips({ onPick, onEmploi, colors }: Props) {
             <Text style={[typography.caption, styles.grpLabel, { color: colors.text }]}>
               {t('jobs.shortTitle')}
             </Text>
+            {/* « ★ VIP » SOUS LE MOT EMPLOI — document de decembre 2026, ecran 1 :
+                << Le bouton « Emploi » de l'accueil devient « Emploi ★ VIP » (meme style, meme
+                icone). >>
+                Sur une deuxieme ligne et non a la suite : « Emploi ★ VIP » sur un seul rang
+                mesure pres du double du plus large des autres boutons de la rangee, et le
+                pousserait hors de l'ecran sur un telephone etroit. En dessous, le bouton garde
+                sa largeur et la mention se lit quand meme.
+                EN OR, ici, et c'est l'exception a la correction C5 du 31 octobre : celle-ci
+                visait le LIBELLE de la rubrique, qui devait rester lisible au soleil comme les
+                autres. Cette ligne-ci n'est pas un libelle mais une marque — elle doit se
+                distinguer, et elle n'est jamais seule a porter le sens. */}
+            <Text style={[typography.caption, styles.grpVip, { color: colors.gold500 }]}>
+              {t('jobs.vipChip')}
+            </Text>
           </Pressable>
         ) : null}
 
@@ -168,6 +182,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
+  grpVip: { fontWeight: '800', fontSize: 10, marginTop: -1 },
   emoji: { fontSize: 15 },
   grpLabel: { fontWeight: '700' as const },
 });

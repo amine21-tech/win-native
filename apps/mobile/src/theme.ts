@@ -45,6 +45,19 @@ export const palette = {
      * ce qui donne au filet un relief de metal plutot qu'une lueur uniforme. */
     gold700: '#7A4D00',
     goldBg: '#FFFAED',
+    /* LES DEUX TEINTES DU MODULE EMPLOI & VIP — document de decembre 2026, 3 bis :
+     *
+     *   << Le VIP se reconnait a un jaune dore (#D4A017) avec fond creme (#FFF6DC) et
+     *   l'etoile ★ ; l'annonce d'emploi reste verte. >>
+     *
+     * CE SONT DEUX TEINTES DE PLUS, ET NON UN REMPLACEMENT. `gold500` et `gold300` portent la
+     * fiche VIP et les badges partenaire depuis novembre ; les redefinir aurait repeint une
+     * dizaine d'ecrans que personne n'a demande de changer. Le dore du document est un peu plus
+     * clair que notre `gold500` et son creme un peu plus chaud que `goldBg` : l'ecart est
+     * faible, mais c'est exactement le genre d'ecart qui fait qu'une application ne semble pas
+     * d'une seule main quand les deux cartes sont cote a cote. */
+    vipOr: '#D4A017',
+    vipCreme: '#FFF6DC',
     openGreen: '#1A7A40',
     openBg: '#E5F5EC',
   },
@@ -80,6 +93,12 @@ export const palette = {
      * partie sombre du degrade, l'assombrir davantage le confondrait avec le fond. */
     gold700: '#7A4D00',
     goldBg: '#2A2416',
+    /* LE DORE NE CHANGE PAS LA NUIT — c'est la regle que la v83 applique a tous les ors, et
+     * celle que gold500, gold300 et gold700 suivent trois lignes plus haut. Le CREME, lui,
+     * s'assombrit : un fond #FFF6DC sur un ecran nocturne est une lampe de poche, et le texte
+     * sombre pose dessus deviendrait le seul endroit clair de l'ecran. */
+    vipOr: '#D4A017',
+    vipCreme: '#2E2718',
     openGreen: '#4FD188',
     openBg: '#13301F',
   },

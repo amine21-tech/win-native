@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, api, uploadPhoto } from '../api/client';
+import { useTarifs } from '../tarifs/useTarifs';
 import { radius, spacing } from '../theme';
 import { requeteGeocodage } from '../jobs/adresse';
 import { fetchPhoton } from '../search/geocode';
@@ -95,6 +96,21 @@ const PHOTOS_MAX = 5;
 
 export function PublishJobSheet({ visible, onClose, position }: Props) {
   const { t, i18n } = useTranslation();
+  /* LES PRIX VIENNENT DU SERVEUR — point 10 du document de decembre 2026. */
+  const { tarifs } = useTarifs();
+
+  /**
+   * LE PRIX AFFICHE, formule par formule.
+   *
+   * La formule standard suit les tarifs modifiables : c'est la seule en vente, et la seule dont
+   * le document parle. Les deux autres gardent le prix de leur table — elles ne sont plus
+   * proposees depuis le correctif v2, et leur montant ne figure dans aucun reglage.
+   *
+   * CE N'EST QU'UN AFFICHAGE. Le montant reellement du est calcule par le serveur a la
+   * creation de l'annonce : cet ecran ne lui envoie aucun prix, et n'en a jamais envoye.
+   */
+  const prixAffiche = (f: FormuleEmploi, d: DureeEmploi): number | null =>
+    f === 'standard' ? (d === 'semaine' ? tarifs.emploi_semaine : tarifs.emploi_mois) : prixEmploi(f, d);
   /* Le geocodeur rend ses libelles dans la langue de l'interface. */
   const lang = (i18n.language as Language) ?? 'fr';
   /* La barre systeme Android ne doit JAMAIS etre couverte : le client l'ecrit deux fois. */
@@ -319,7 +335,7 @@ export function PublishJobSheet({ visible, onClose, position }: Props) {
                   ce genre d'ecart ne se decouvre qu'au moment de payer. */}
               <Text style={styles.confirmeTexte}>
                 {t('jobs.sentBody', {
-                  prix: prixEmploi(formule, duree) ?? '—',
+                  prix: prixAffiche(formule, duree) ?? '—',
                   jours: joursEmploi(duree) ?? '—',
                 })}
               </Text>
@@ -415,13 +431,13 @@ export function PublishJobSheet({ visible, onClose, position }: Props) {
                       <Text style={styles.formuleDetail}>{t(`jobs.formulaDetail.${f}`)}</Text>
                       <Text style={styles.formuleAutre}>
                         {t('jobs.orPrice', {
-                          prix: prixEmploi(f, autre) ?? '—',
+                          prix: prixAffiche(f, autre) ?? '—',
                           duree: t(`jobs.durationShort.${autre}`),
                         })}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.tarifMontant}>{prixEmploi(f, duree) ?? '—'} DA</Text>
+                      <Text style={styles.tarifMontant}>{prixAffiche(f, duree) ?? '—'} DA</Text>
                       <Text style={styles.tarifUnite}>{t(`jobs.durationShort.${duree}`)}</Text>
                     </View>
 

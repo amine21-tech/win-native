@@ -14,6 +14,7 @@ import {
 } from '@win/shared';
 import { HttpError, notFound, parse } from '../lib/http.js';
 import { passerLesRelances } from '../lib/relanceAnnonces.js';
+import { lireTarifs, tarifAnnonce } from './tarifs.js';
 
 /**
  * MODULE EMPLOI — offres geolocalisees (point 11 du client, 27 octobre).
@@ -238,12 +239,26 @@ const routes: FastifyPluginAsync = async (app) => {
   app.post('/jobs', { preHandler: [app.requireDevice] }, async (req, reply) => {
     const input = parse(creationInput, req.body);
 
+    /* LE MONTANT EST DECIDE ICI, PAR LE SERVEUR — point 10 du document de decembre 2026 :
+     * << le serveur lit toujours le montant dans ces reglages : l'application ne l'envoie
+     * jamais, donc personne ne peut payer moins >>. Le formulaire n'a d'ailleurs aucun champ
+     * de prix : il n'y en a jamais eu, et il ne doit jamais y en avoir.
+     *
+     * Les deux anciennes formules gardent le prix de leur table : elles ne sont plus en vente
+     * depuis le correctif v2, et les trois tarifs modifiables ne parlent que de la standard. */
+    const tarifs = await lireTarifs();
+    const montantDa =
+      input.formule === 'standard'
+        ? tarifAnnonce(tarifs, input.duree)
+        : FORMULES_EMPLOI[input.formule][input.duree];
+
     const rows = (await db.execute(sql`
       INSERT INTO job_offers (
         sector, title, company, contract, salary, description,
         phone, whatsapp, viber, email, wilaya, geom,
         house_number, street, city, postcode,
-        formule, duree, payment_method, payment_ref, created_by, renouvelee_de
+        formule, duree, payment_method, payment_ref, created_by, renouvelee_de,
+        montant_da
       ) VALUES (
         ${input.sector}, ${input.title}, ${input.company ?? null}, ${input.contract},
         ${input.salary ?? null}, ${input.description ?? null},
@@ -254,7 +269,8 @@ const routes: FastifyPluginAsync = async (app) => {
         ${input.city ?? null}, ${input.postcode ?? null},
         ${input.formule}, ${input.duree},
         ${input.paymentMethod ?? null}, ${input.paymentRef ?? null}, ${req.deviceId!},
-        ${input.renouvelleDe ?? null}
+        ${input.renouvelleDe ?? null},
+        ${montantDa}
       )
       RETURNING id
     `)) as unknown as { id: string }[];
@@ -299,7 +315,10 @@ const routes: FastifyPluginAsync = async (app) => {
       status: 'pending',
       formule: input.formule,
       duree: input.duree,
-      priceDa: FORMULES_EMPLOI[input.formule][input.duree],
+      /* LE PRIX RENDU EST CELUI QUI VIENT D'ETRE GRAVE DANS L'ANNONCE, et non une relecture
+       * du tarif : entre les deux, l'administrateur pourrait l'avoir change, et l'employeur
+       * verrait alors a l'ecran un montant different de celui qu'il doit verser. */
+      priceDa: montantDa,
       durationDays: DUREES_EMPLOI[input.duree],
     });
   });
@@ -307,7 +326,7 @@ const routes: FastifyPluginAsync = async (app) => {
   /** Mes annonces : un employeur doit pouvoir suivre ce qu'il a publie et son etat. */
   app.get('/jobs/mine', { preHandler: [app.requireDevice] }, async (req) => {
     const rows = await db.execute(sql`
-      SELECT id, sector, title, status, formule, duree,
+      SELECT id, sector, title, status, formule, duree, montant_da AS "montantDa",
              created_at AS "createdAt", expires_at AS "expiresAt"
       FROM job_offers
       WHERE created_by = ${req.deviceId!}
@@ -333,7 +352,7 @@ const routes: FastifyPluginAsync = async (app) => {
     }
     const rows = await db.execute(sql`
       SELECT j.id, j.sector, j.title, j.company, j.phone, j.wilaya, j.status,
-             j.formule, j.duree,
+             j.formule, j.duree, j.montant_da AS "montantDa",
              j.payment_method AS "paymentMethod", j.payment_ref AS "paymentRef",
              j.created_at AS "createdAt", j.expires_at AS "expiresAt",
              j.email, j.suspended_at AS "suspendedAt", j.suspended_motif AS "suspendedMotif",

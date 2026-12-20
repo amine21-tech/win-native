@@ -826,8 +826,8 @@
     "priority": "PRIORITY",
     "orPrice": "or {{prix}} DA {{duree}}",
     "highlighted": "HIGHLIGHTED",
-    "headerTitle": "Jobs - WIN DZ",
-    "headerSub": "Job offers near you",
+    "headerTitle": "Jobs & VIP",
+    "headerSub": "Job ads · Featured listings",
     "locationActive": "Location active",
     "navigateTo": "Navigate to {{lieu}} — WIN DZ",
     "navigate": "Navigate — WIN DZ",
@@ -845,7 +845,8 @@
     "photoRemove": "Remove photo",
     "photosHint": "Up to {{max}} photos: the premises, the team, the site.",
     "photoPermission": "Allow access to photos to add one.",
-    "searchRadius": "Search radius: {{km}} km"
+    "searchRadius": "Search radius: {{km}} km",
+    "vipChip": "★ VIP"
   },
   "share": {
     "title": "WIN DZ position",
@@ -931,5 +932,44 @@
     "droite": "Right",
     "serreeDroite": "Right",
     "rabattement": "Merge"
+  },
+  "emploiVip": {
+    "carteEmploiTitre": "Jobs",
+    "carteEmploiSous": "Job ads",
+    "carteVipTitre": "VIP",
+    "carteVipSous": "Feature my business"
+  },
+  "vip": {
+    "titre": "★ WIN VIP",
+    "sousTitre": "Feature my business",
+    "prix": "{{montant}} DA",
+    "parAn": "per year",
+    "avantage1": "Your listing first around you",
+    "avantage2": "Presentation video and 3 photos",
+    "avantage3": "Call, Website and Directions buttons",
+    "avantage4": "Reminder before the year ends",
+    "commentCaMarche": "How it works",
+    "etape1": "Register your business, on site",
+    "etape2": "Pay {{montant}} DA for 1 year",
+    "etape3": "WIN approves, your listing becomes VIP",
+    "regle15m": "You must be on site, within 15 m of your business, to register it.",
+    "commencer": "Start registration",
+    "bientot": "On-site registration is coming in the next update."
+  },
+  "tarifs": {
+    "titre": "Prices",
+    "sousTitre": "The three amounts, applied to new subscriptions",
+    "annonces": "Job ads",
+    "semaine": "Per week",
+    "mois": "Per month",
+    "annonceStandard": "Standard ad",
+    "adresseVip": "★ VIP address",
+    "annee": "Per year",
+    "ficheVip": "WIN VIP listing",
+    "note": "The new amount applies to new subscriptions. Ads and subscriptions already paid keep their price.",
+    "enregistrer": "Save and apply",
+    "enregistre": "Prices saved.",
+    "invalide": "Each amount must be a whole number greater than zero.",
+    "derniere": "Last change: {{date}} · {{montant}} DA"
   }
 }

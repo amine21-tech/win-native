@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { dateDepuisServeur, formatDistance, type DureeEmploi, type FormuleEmploi } from '../shared';
 import { adresseLisible } from '../jobs/adresse';
+import { CartesEmploiVip } from './CartesEmploiVip';
 import { CurseurRayon, RAYON_MIN_KM } from './CurseurRayon';
 import { CarouselPhotos } from './vip/CarouselPhotos';
 import { radius, spacing } from '../theme';
@@ -148,6 +149,13 @@ type Props = {
   /** Lance la navigation WIN vers une offre. */
   onNavigate: (offre: JobOffer) => void;
   onPublish: () => void;
+  /**
+   * Ouvre la presentation WIN VIP — carte doree de l'ecran 2, document de decembre 2026.
+   *
+   * Facultative : tant qu'elle n'est pas fournie, l'ecran est exactement celui d'avant. C'est ce
+   * qui permet d'ajouter la bande des deux cartes sans qu'aucun appelant existant ne change.
+   */
+  onVip?: () => void;
 };
 
 const tel = (n: string) => void Linking.openURL(`tel:${n.replace(/\s+/g, '')}`);
@@ -157,7 +165,7 @@ const whatsapp = (n: string) => void Linking.openURL(`https://wa.me/${n.replace(
 const viber = (n: string) => void Linking.openURL(`viber://chat?number=${n.replace(/[^0-9]/g, '')}`);
 const mail = (a: string) => void Linking.openURL(`mailto:${a}`);
 
-export function JobsSheet({ visible, onClose, position, onNavigate, onPublish }: Props) {
+export function JobsSheet({ visible, onClose, position, onNavigate, onPublish, onVip }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [secteur, setSecteur] = useState<string | null>(null);
@@ -243,6 +251,11 @@ export function JobsSheet({ visible, onClose, position, onNavigate, onPublish }:
               <Text style={styles.boutonOrTexte}>{t('jobs.post')}</Text>
             </Pressable>
           </View>
+
+          {/* LES DEUX CARTES — ecran 2 du document « Emploi et VIP », decembre 2026. Elles ne
+              s'affichent pas dans « Mes annonces » : on y relit ce qu'on a publie, et la carte
+              doree y proposerait un parcours que l'on n'est pas venu chercher. */}
+          {!mesAnnonces && onVip ? <CartesEmploiVip onVip={onVip} /> : null}
 
           {/* SOUS-BANDEAU : le rayon a gauche, le nombre d'offres a droite. Il repond avant
               qu'on demande aux deux questions qu'on se pose en ouvrant : jusqu'ou cherche-t-on,

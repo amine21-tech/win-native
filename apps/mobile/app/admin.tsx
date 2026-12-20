@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, api } from '../src/api/client';
+import { useMajTarifs, useTarifs, type Tarifs } from '../src/tarifs/useTarifs';
 import {
   dateDepuisServeur,
   joursEmploi,
@@ -295,6 +296,14 @@ function Dashboard({
         <AdminStats token={token} colors={colors} />
       </SectionSure>
 
+      {/* LES TARIFS AVANT LES ANNONCES. C'est l'ordre dans lequel on s'en sert : on regle le
+          prix, puis on regarde ce qui s'est vendu. Et c'est la section que le fondateur vient
+          chercher — le document de decembre 2026 en fait son point 10 : << un ecran Tarifs dans
+          l'espace d'administration, trois montants modifiables >>. */}
+      <SectionSure nom={t('tarifs.titre')}>
+        <PanneauTarifs token={token} colors={colors} />
+      </SectionSure>
+
       <SectionSure nom={t('admin.jobsTitle')}>
         <JobOffers token={token} colors={colors} />
       </SectionSure>
@@ -317,6 +326,156 @@ function Dashboard({
 
       <Pressable onPress={onLogout} style={styles.logout}>
         <Text style={[typography.caption, { color: colors.textMuted }]}>{t('admin.logout')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * LES TROIS TARIFS, MODIFIABLES — ecran 10 du document « Emploi et VIP », decembre 2026.
+ *
+ *   << Annonces d'emploi : a la semaine, au mois. ★ Adresse VIP : a l'annee. Le nouveau montant
+ *   s'applique aux nouvelles souscriptions ; les abonnements et annonces deja payes gardent leur
+ *   prix. >>
+ *
+ * CE QUE CET ECRAN NE FAIT PAS, ET C'EST VOULU : il ne touche a rien de ce qui est deja vendu.
+ * Le serveur grave le montant dans l'annonce au moment de sa creation (`montant_da`), si bien
+ * qu'une hausse decidee ici ne reclame pas un dinar de plus a l'employeur qui a paye hier. La
+ * phrase sous les champs n'est donc pas une precaution de style : c'est ce que le code fait.
+ *
+ * LES CHAMPS SONT DES NOMBRES NUS, sans le mot « DA » dedans : l'administrateur tape 5000, pas
+ * « 5000 DA ». Le suffixe est affiche a cote, hors du champ, pour qu'un collage malheureux ne
+ * fasse jamais partir une lettre vers le serveur.
+ */
+function PanneauTarifs({ token, colors }: { token: string; colors: Palette }) {
+  const { t } = useTranslation();
+  const { tarifs, chargement, rafraichir } = useTarifs();
+  const majTarifs = useMajTarifs();
+
+  /* LES CHAMPS PARTENT DE CE QUE DIT LE SERVEUR, et s'y reajustent tant que l'administrateur
+   * n'a rien tape. Sans ce garde-fou, une relecture de `/tarifs` arrivee pendant la frappe
+   * ecraserait le montant en cours de saisie — le genre de defaut qui ne se voit qu'une fois
+   * sur dix et qui fait publier un prix faux. */
+  const [saisie, setSaisie] = useState<Record<keyof Tarifs, string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enregistre, setEnregistre] = useState(false);
+
+  const valeurs: Record<keyof Tarifs, string> = saisie ?? {
+    emploi_semaine: String(tarifs.emploi_semaine),
+    emploi_mois: String(tarifs.emploi_mois),
+    vip_annee: String(tarifs.vip_annee),
+  };
+
+  const poser = (cle: keyof Tarifs, texte: string) => {
+    setEnregistre(false);
+    /* Les chiffres seulement : sur Android, un clavier numerique laisse quand meme passer la
+     * virgule, le point et le signe moins selon le modele. */
+    setSaisie({ ...valeurs, [cle]: texte.replace(/[^0-9]/g, '') });
+  };
+
+  const montants = (): Tarifs | null => {
+    const lus = {
+      emploi_semaine: Number(valeurs.emploi_semaine),
+      emploi_mois: Number(valeurs.emploi_mois),
+      vip_annee: Number(valeurs.vip_annee),
+    };
+    const bon = (n: number) => Number.isInteger(n) && n > 0;
+    if (!bon(lus.emploi_semaine) || !bon(lus.emploi_mois) || !bon(lus.vip_annee)) return null;
+    return lus;
+  };
+
+  const enregistrer = async () => {
+    const lus = montants();
+    if (!lus) {
+      setErreur(t('tarifs.invalide'));
+      return;
+    }
+    setBusy(true);
+    setErreur(null);
+    try {
+      await majTarifs(lus, token);
+      await rafraichir();
+      setSaisie(null);
+      setEnregistre(true);
+    } catch (e) {
+      setErreur(messageEchec(e, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const champ = (cle: keyof Tarifs, libelle: string, sous: string) => (
+    <View style={styles.tarifLigne}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[typography.body, { color: colors.text, fontWeight: '700' }]}>{libelle}</Text>
+        <Text style={[typography.caption, { color: colors.textMuted }]}>{sous}</Text>
+      </View>
+      <TextInput
+        value={valeurs[cle]}
+        onChangeText={(v) => poser(cle, v)}
+        keyboardType="number-pad"
+        maxLength={7}
+        style={[
+          styles.input,
+          styles.tarifChamp,
+          { borderColor: colors.border, color: colors.text, backgroundColor: colors.surface },
+        ]}
+      />
+      <Text style={[typography.caption, { color: colors.textMuted }]}>DA</Text>
+    </View>
+  );
+
+  const modifie =
+    saisie !== null &&
+    (valeurs.emploi_semaine !== String(tarifs.emploi_semaine) ||
+      valeurs.emploi_mois !== String(tarifs.emploi_mois) ||
+      valeurs.vip_annee !== String(tarifs.vip_annee));
+
+  return (
+    <View style={{ marginTop: spacing.xl }}>
+      <Text style={[typography.heading, { color: colors.text }]}>{t('tarifs.titre')}</Text>
+      <Text style={[typography.caption, styles.hint, { color: colors.textMuted }]}>
+        {t('tarifs.sousTitre')}
+      </Text>
+
+      {chargement ? <ActivityIndicator color={colors.accent} /> : null}
+
+      <Text style={[typography.caption, { color: colors.accent, fontWeight: '800' }]}>
+        {t('tarifs.annonces')}
+      </Text>
+      {champ('emploi_semaine', t('tarifs.semaine'), t('tarifs.annonceStandard'))}
+      {champ('emploi_mois', t('tarifs.mois'), t('tarifs.annonceStandard'))}
+
+      {/* L'ADRESSE VIP A SON PROPRE CADRE DORE, et ce n'est pas un ornement : c'est l'autre
+          commerce de l'application, vendu a un autre public, et le fondateur ne doit jamais
+          hesiter une seconde sur le champ qu'il est en train de changer. */}
+      <View style={[styles.tarifVip, { backgroundColor: colors.vipCreme, borderColor: colors.vipOr }]}>
+        <Text style={[typography.caption, { color: colors.gold500, fontWeight: '800' }]}>
+          {t('tarifs.adresseVip')}
+        </Text>
+        {champ('vip_annee', t('tarifs.annee'), t('tarifs.ficheVip'))}
+      </View>
+
+      <Text style={[typography.caption, styles.hint, { color: colors.textMuted }]}>
+        {t('tarifs.note')}
+      </Text>
+
+      <LigneErreur message={erreur} colors={colors} />
+      {enregistre ? (
+        <Text style={[typography.caption, { color: colors.accent }]}>{t('tarifs.enregistre')}</Text>
+      ) : null}
+
+      <Pressable
+        onPress={() => void enregistrer()}
+        disabled={busy || !modifie}
+        style={[styles.btn, { backgroundColor: colors.accent, opacity: busy || !modifie ? 0.6 : 1 }]}
+      >
+        {busy ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.btnText}>{t('tarifs.enregistrer')}</Text>
+        )}
       </Pressable>
     </View>
   );
@@ -623,6 +782,13 @@ type JobOffer = {
   paymentRef: string | null;
   formule: FormuleEmploi;
   duree: DureeEmploi;
+  /**
+   * Le montant REELLEMENT paye, grave dans la ligne a la creation (migration 0019).
+   *
+   * `null` pour les annonces anterieures : elles n'en portent aucun, et l'ecran retombe alors
+   * sur le tarif de leur formule.
+   */
+  montantDa: number | null;
   createdAt: string;
   expiresAt: string | null;
   /* AJOUTS DU 12 DECEMBRE. `email` n'est pas la pour etre affichee : elle dit si l'annonce
@@ -789,7 +955,11 @@ function JobOffers({ token, colors }: { token: string; colors: Palette }) {
               attendre. Le lui faire chercher, c'est garantir qu'une annonce Premium sera
               activee contre un versement Essentiel. */}
           <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '800', marginTop: 4 }}>
-            {t(`jobs.formula.${o.formule}`)} · {prixEmploi(o.formule, o.duree) ?? '—'} DA ·{' '}
+            {/* LE MONTANT GRAVE DANS L'ANNONCE D'ABORD, et le tarif de la formule seulement
+                pour les annonces anterieures a la migration 0019, qui n'en portent aucun. Une
+                annonce payee mille dinars doit continuer a dire mille, meme apres une hausse :
+                c'est la regle de l'ecran Tarifs, et c'est ici qu'elle se verifie. */}
+            {t(`jobs.formula.${o.formule}`)} · {o.montantDa ?? prixEmploi(o.formule, o.duree) ?? '—'} DA ·{' '}
             {joursEmploi(o.duree) ?? '—'} {t('admin.jobsDays')}
           </Text>
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
@@ -1372,6 +1542,15 @@ const styles = StyleSheet.create({
   },
   // Assez grande pour trancher : une vignette de la taille d'une icone ne sert a rien ici.
   modPhoto: { width: '100%', height: 180, borderRadius: radius.sm, backgroundColor: '#0002' },
+  tarifLigne: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  // Large de six chiffres a chasse fixe : « 100000 » doit tenir sans que le champ s'etire.
+  tarifChamp: { width: 96, marginTop: 0, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  tarifVip: {
+    borderWidth: 1.5,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    marginTop: spacing.md,
+  },
   codeCreate: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   codeInput: { flex: 1, marginTop: 0 },
   codeCreateBtn: { borderRadius: radius.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
