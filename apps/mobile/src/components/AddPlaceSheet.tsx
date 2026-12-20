@@ -17,7 +17,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, uploadPhoto, uploadVideo } from '../api/client';
 import { clearSearchCache } from '../search/usePlaceSearch';
 import * as Location from 'expo-location';
-import { countryFromCoords, formatDistance, haversine, PLACE_CATEGORIES, type PlaceCategory } from '../shared';
+import {
+  countryFromCoords,
+  DISTANCE_MAX_VIP_M,
+  formatDistance,
+  haversine,
+  PLACE_CATEGORIES,
+  type PlaceCategory,
+} from '../shared';
 import { radius, spacing, typography, type Palette } from '../theme';
 
 type Coords = { lat: number; lon: number };
@@ -30,6 +37,21 @@ type Props = {
   /** Position de l'utilisateur et precision annoncee par le GPS, pour l'avertissement
    * ci-dessous. Absente tant qu'aucune mesure n'est arrivee. */
   userFix?: { lat: number; lon: number; accuracyM: number } | null;
+  /**
+   * MODE << SOUSCRIPTION WIN VIP >> — ecran 4 du document de decembre 2026.
+   *
+   * Le document demande << les memes champs que la fiche WIN VIP >>, et ces champs sont ceux-ci :
+   * nom, categorie, adresse, contacts, photos, video, horaires. Ecrire un second formulaire
+   * aurait voulu dire reecrire la reduction des photos, le televersement de la video, le refus
+   * des doublons a soixante metres et le controle de la precision du GPS — c'est-a-dire recopier
+   * mille lignes eprouvees pour obtenir, au mieux, la meme chose.
+   *
+   * Ce mode n'ajoute donc que ce qui manque : le bandeau des quinze metres, et un bouton qui
+   * mene au paiement au lieu de refermer la feuille.
+   */
+  vipPayant?: boolean;
+  /** Appele apres l'enregistrement, pour enchainer sur l'ecran de paiement (ecran 5). */
+  onVipSouscrire?: (infos: { placeId: string; nom: string; lat: number; lon: number }) => void;
 };
 
 /* Au-dela de cette precision annoncee, un releve « ici » n'a plus de sens.
@@ -197,7 +219,15 @@ const emptyForm = {
 };
 
 /** Formulaire « Ajouter un lieu », declenche par un appui long sur la carte (openAddPoint en v83). */
-export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Props) {
+export function AddPlaceSheet({
+  coords,
+  onClose,
+  onSaved,
+  colors,
+  userFix,
+  vipPayant = false,
+  onVipSouscrire,
+}: Props) {
   const { t } = useTranslation();
   const [form, setForm] = useState(emptyForm);
   /* L'ORIGINE EST GARDEE AVEC CHAQUE PHOTO, et pas seulement comptee : sans elle, retirer une
@@ -435,6 +465,17 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
     !!userFix && haversine(userFix.lat, userFix.lon, saveLat, saveLon) < REGISTERING_HERE_M;
   const gpsUnstable = registeringHere && userFix!.accuracyM > GPS_UNSTABLE_ACCURACY_M;
 
+  /* LA DISTANCE QUI DECIDE DE LA SOUSCRIPTION VIP.
+   *
+   * Mesuree entre la position du telephone et l'adresse retenue, par `haversine` — la meme
+   * fonction que le reste de l'application, et non une formule ecrite pour l'occasion.
+   *
+   * `null` tant qu'aucune position n'est arrivee : le bouton reste alors grise, car on ne peut
+   * pas affirmer qu'un commercant est devant sa porte quand on ignore ou il est. Le serveur
+   * refusera de toute facon — ce n'est pas l'ecran qui garde la regle, c'est lui. */
+  const distanceVipM = userFix ? Math.round(haversine(userFix.lat, userFix.lon, saveLat, saveLon)) : null;
+  const vipSurPlace = distanceVipM !== null && distanceVipM <= DISTANCE_MAX_VIP_M;
+
   /**
    * Double verification de l'emplacement, juste apres l'enregistrement.
    *
@@ -618,6 +659,21 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
 
       clearSearchCache();
       setSavedId(cree.id);
+
+      /* EN MODE VIP PAYANT, ON ENCHAINE SUR LE PAIEMENT.
+       *
+       * L'ecran de confirmation habituel — << verifiez l'emplacement >> — n'a pas de sens ici :
+       * le commercant est devant sa porte, c'est la condition meme qui vient d'etre verifiee a
+       * quinze metres pres. Lui demander de verifier serait lui demander de verifier qu'il est
+       * la ou il est.
+       *
+       * Un defaut de photo n'arrete pas l'enchainement : la fiche est en base, et une photo
+       * manquante s'ajoute plus tard depuis la fiche. Interrompre ici laisserait un
+       * etablissement enregistre sans abonnement, c'est-a-dire le pire des deux etats. */
+      if (vipPayant && onVipSouscrire) {
+        onVipSouscrire({ placeId: cree.id, nom: form.name.trim(), lat: saveLat, lon: saveLon });
+        return;
+      }
       // La verification part tout de suite, en arriere-plan : le temps que l'utilisateur lise
       // l'ecran de confirmation, la reponse est la.
       void verifyLocation(saveLat, saveLon);
@@ -653,7 +709,11 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
         <View style={[styles.box, { backgroundColor: colors.surface, paddingBottom: insets.bottom + spacing.md }]}>
           <View style={styles.head}>
             <Text style={[typography.heading, { color: colors.text }]}>
-              {vipCode ? `⭐ ${t('addPlace.vipTitle')}` : t('addPlace.title')}
+              {vipPayant
+                ? `★ ${t('addPlace.vipPayantTitle')}`
+                : vipCode
+                  ? `⭐ ${t('addPlace.vipTitle')}`
+                  : t('addPlace.title')}
             </Text>
             <Pressable onPress={onClose} hitSlop={12}>
               <Text style={{ color: colors.textMuted, fontSize: 18 }}>✕</Text>
@@ -1059,6 +1119,37 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
               </View>
             ) : null}
 
+            {/* LE BANDEAU DES QUINZE METRES — ecran 4 : << Position verifiee : vous etes a 8 m ✓ /
+                Limite autorisee : 15 m de l'adresse >>. Il est pose JUSTE AU-DESSUS du bouton,
+                et non en haut du formulaire : c'est au moment d'appuyer qu'on a besoin de savoir
+                pourquoi le bouton ne repond pas. */}
+            {vipPayant ? (
+              <View
+                style={[
+                  styles.verifyWarn,
+                  vipSurPlace
+                    ? { borderColor: colors.accent, backgroundColor: colors.accent + '12' }
+                    : { borderColor: colors.alert, backgroundColor: colors.alert + '12' },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.body,
+                    { color: vipSurPlace ? colors.accentDark : colors.alert, fontWeight: '700' },
+                  ]}
+                >
+                  {distanceVipM === null
+                    ? t('addPlace.vipSansPosition')
+                    : vipSurPlace
+                      ? `${t('addPlace.vipPositionOk', { m: distanceVipM })} ✓`
+                      : t('addPlace.vipTropLoin', { d: formatDistance(distanceVipM) })}
+                </Text>
+                <Text style={[typography.caption, { color: colors.text, marginTop: 6 }]}>
+                  {t('addPlace.vipLimite', { m: DISTANCE_MAX_VIP_M })}
+                </Text>
+              </View>
+            ) : null}
+
             {error ? <Text style={[typography.caption, { color: colors.danger, marginTop: spacing.sm }]}>{error}</Text> : null}
 
             <Pressable
@@ -1067,13 +1158,36 @@ export function AddPlaceSheet({ coords, onClose, onSaved, colors, userFix }: Pro
                  try/catch interdit aujourd'hui, mais qu'une modification future pourrait
                  reintroduire — le rejet partirait sans gestionnaire. On ferme la porte. */
               onPress={() => void submit()}
-              disabled={submitting || preparingPhoto}
+              /* LE BOUTON RESTE GRISE TANT QUE LA DISTANCE DEPASSE QUINZE METRES — ecran 4 du
+                 document, mot pour mot. Ce n'est pas la garde : le serveur refuse de toute
+                 facon, et c'est lui qui tient la regle. C'est la politesse — on n'envoie pas un
+                 commercant remplir douze champs pour lui opposer un refus a la fin. */
+              disabled={submitting || preparingPhoto || (vipPayant && !vipSurPlace)}
               style={[
                 styles.save,
-                { backgroundColor: vipCode ? colors.goldDeep : colors.accent, opacity: submitting || preparingPhoto ? 0.7 : 1 },
+                {
+                  backgroundColor: vipPayant
+                    ? vipSurPlace
+                      ? colors.goldDeep
+                      : colors.border
+                    : vipCode
+                      ? colors.goldDeep
+                      : colors.accent,
+                  opacity: submitting || preparingPhoto ? 0.7 : 1,
+                },
               ]}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>{vipCode ? t('addPlace.vipSave') : t('addPlace.save')}</Text>}
+              {submitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={[styles.saveText, vipPayant && !vipSurPlace ? { color: colors.textMuted } : null]}>
+                  {vipPayant
+                    ? t('addPlace.vipPayantSave')
+                    : vipCode
+                      ? t('addPlace.vipSave')
+                      : t('addPlace.save')}
+                </Text>
+              )}
             </Pressable>
           </ScrollView>
           )}

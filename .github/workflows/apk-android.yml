@@ -90,6 +90,14 @@ jobs:
       - name: Le prix vient du serveur, et seul l administrateur le change
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-tarifs-vip.ts
 
+      # AUCUN APK NE PART SI LA PRESENCE SUR PLACE N'EST PLUS MESUREE PAR LE SERVEUR. Un bouton
+      # grise au-dela de quinze metres ne protege rien : il suffit d'appeler la route pour
+      # enregistrer le commerce du voisin depuis son salon. L'etape garde aussi le refus qui ne
+      # punit pas la fiche — une adresse rendue invisible par un paiement non verifie serait
+      # perdue pour la carte, et personne ne reviendrait la saisir.
+      - name: La souscription VIP exige la presence, et un refus ne cache pas une adresse
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-abonnement-vip.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

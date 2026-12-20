@@ -8,6 +8,14 @@ import { radius, spacing, typography, type Palette } from '../theme';
 type Props = {
   visible: boolean;
   onClose: () => void;
+  /**
+   * « Commencer l'enregistrement » — ouvre le formulaire sur place (ecran 4).
+   *
+   * Il a ete grise pendant une version, parce que le parcours qu'il doit ouvrir n'existait pas
+   * encore : un bouton actif qui ne mene nulle part se signale comme une panne. Il mene
+   * maintenant quelque part.
+   */
+  onCommencer?: () => void;
   colors: Palette;
 };
 
@@ -27,7 +35,7 @@ type Props = {
  * envoi pour validation — est la tranche suivante. Un bouton actif qui ne mene nulle part se
  * signale au client comme une panne ; un bouton grise qui annonce la suite ne ment pas.
  */
-export function VipPresentationSheet({ visible, onClose, colors }: Props) {
+export function VipPresentationSheet({ visible, onClose, onCommencer, colors }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { tarifs } = useTarifs();
@@ -96,14 +104,41 @@ export function VipPresentationSheet({ visible, onClose, colors }: Props) {
         </ScrollView>
 
         <View style={[styles.bas, { paddingBottom: insets.bottom + spacing.sm, borderTopColor: colors.border }]}>
-          <View style={[styles.bouton, { backgroundColor: colors.border }]}>
-            <Text style={[typography.body, styles.boutonTexte, { color: colors.textMuted }]}>
-              {t('vip.commencer')}
+          {onCommencer ? (
+            <Pressable
+              onPress={onCommencer}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.bouton,
+                { backgroundColor: colors.goldDeep, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={[typography.body, styles.boutonTexte, { color: '#2A1F00' }]}>
+                {t('vip.commencer')}
+              </Text>
+            </Pressable>
+          ) : (
+            /* SANS LE PARCOURS, LE BOUTON RESTE GRISE ET LE DIT. Le cas ne se produit plus dans
+             * l'application — index.tsx fournit toujours `onCommencer` — mais la feuille ne doit
+             * pas promettre un enregistrement qu'elle ne peut pas ouvrir si on la monte ailleurs. */
+            <>
+              <View style={[styles.bouton, { backgroundColor: colors.border }]}>
+                <Text style={[typography.body, styles.boutonTexte, { color: colors.textMuted }]}>
+                  {t('vip.commencer')}
+                </Text>
+              </View>
+              <Text style={[typography.caption, styles.note, { color: colors.textMuted }]}>
+                {t('vip.bientot')}
+              </Text>
+            </>
+          )}
+          {/* LA REGLE EST RAPPELEE SOUS LE BOUTON, et non seulement dans l'encadre plus haut :
+              c'est au moment d'appuyer qu'on a besoin de savoir qu'il faut etre sur place. */}
+          {onCommencer ? (
+            <Text style={[typography.caption, styles.note, { color: colors.textMuted }]}>
+              {t('vip.commencerNote')}
             </Text>
-          </View>
-          <Text style={[typography.caption, styles.note, { color: colors.textMuted }]}>
-            {t('vip.bientot')}
-          </Text>
+          ) : null}
         </View>
       </View>
     </Modal>

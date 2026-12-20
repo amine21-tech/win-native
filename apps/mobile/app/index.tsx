@@ -34,6 +34,8 @@ import { AssistantPanel } from '../src/components/AssistantPanel';
 import { CategoryChips } from '../src/components/CategoryChips';
 import { JobsSheet } from '../src/components/JobsSheet';
 import { VipPresentationSheet } from '../src/components/VipPresentationSheet';
+import { VipPaiementSheet, type DemandeVip } from '../src/components/VipPaiementSheet';
+import { VipAttenteSheet } from '../src/components/VipAttenteSheet';
 import { PublishJobSheet } from '../src/components/PublishJobSheet';
 import { ConsentGate } from '../src/components/ConsentGate';
 import { Header } from '../src/components/Header';
@@ -792,6 +794,15 @@ export default function MapScreen() {
    * s'affichent pas toujours dans le bon ordre, et l'on ne lit pas les annonces pendant qu'on
    * regarde ce que coute une adresse VIP. */
   const [vipOpen, setVipOpen] = useState(false);
+  /* LE PARCOURS DE SOUSCRIPTION, ECRANS 4 A 6.
+   *
+   * Trois etats et non un seul, parce que les trois ecrans s'enchainent sans retour en arriere
+   * possible : on enregistre (le formulaire habituel, en mode VIP), on paie, on attend. Chacun
+   * ferme le precedent — deux Modal empilees sur Android ne s'affichent pas toujours dans le bon
+   * ordre, et c'est la regle que suit deja tout ce module. */
+  const [vipFormOpen, setVipFormOpen] = useState(false);
+  const [vipDemande, setVipDemande] = useState<DemandeVip | null>(null);
+  const [vipAttenteOpen, setVipAttenteOpen] = useState(false);
   const [publishJobOpen, setPublishJobOpen] = useState(false);
   /* Arret de la recitation, pilote depuis l'exterieur du panneau : le lecteur ne depend plus
    * d'aucun ecran (voir src/quran/player.ts). */
@@ -3755,6 +3766,12 @@ ${t(`report.badge_${report.kind}`)}`,
       />
       <VipPresentationSheet
         visible={vipOpen}
+        /* « Commencer l'enregistrement » ouvre le formulaire sur place. La presentation se ferme :
+           le commercant a lu ce qu'il achete, il passe a l'acte. */
+        onCommencer={() => {
+          setVipOpen(false);
+          setVipFormOpen(true);
+        }}
         /* On revient a la page Emploi & VIP, d'ou l'on vient : la fleche de retour doit ramener
          * la ou le doigt a appuye, et non sur la carte. */
         onClose={() => {
@@ -3835,6 +3852,42 @@ ${t(`report.badge_${report.kind}`)}`,
           onOuvrir={() => setQiblaOpen(true)}
         />
       ) : null}
+      {/* ECRAN 4 — LE FORMULAIRE, EN MODE SOUSCRIPTION VIP.
+          C'est le MEME composant que l'enregistrement ordinaire, monte une seconde fois avec
+          `vipPayant` : les champs, les photos, la video et le refus des doublons sont ceux qui
+          fonctionnent depuis octobre. Il s'ouvre sur la position du commercant — la regle des
+          quinze metres n'a de sens que mesuree depuis la ou il se tient. */}
+      <AddPlaceSheet
+        coords={vipFormOpen ? position : null}
+        onClose={() => setVipFormOpen(false)}
+        onSaved={onPlaceSaved}
+        colors={colors}
+        userFix={position ? { lat: position.lat, lon: position.lon, accuracyM: currentAccuracyM() } : null}
+        vipPayant
+        onVipSouscrire={(infos) => {
+          setVipFormOpen(false);
+          setVipDemande(infos);
+        }}
+      />
+
+      {/* ECRAN 5 — LE PAIEMENT. */}
+      <VipPaiementSheet
+        demande={vipDemande}
+        onClose={() => setVipDemande(null)}
+        onEnvoye={() => {
+          setVipDemande(null);
+          setVipAttenteOpen(true);
+        }}
+        colors={colors}
+      />
+
+      {/* ECRAN 6 — L'ATTENTE. */}
+      <VipAttenteSheet
+        visible={vipAttenteOpen}
+        onClose={() => setVipAttenteOpen(false)}
+        colors={colors}
+      />
+
       <AddPlaceSheet
         coords={addPlaceCoords}
         onClose={() => setAddPlaceCoords(null)}
