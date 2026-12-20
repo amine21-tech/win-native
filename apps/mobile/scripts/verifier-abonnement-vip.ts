@@ -157,9 +157,22 @@ verifier(
   "la demande n'a aucun champ de montant",
   !/montant/i.test(route.slice(route.indexOf('const souscriptionInput'), route.indexOf('export type AbonnementVip'))),
 );
+/* LA TRANCHE EST PRISE A PARTIR DE L'APPEL, et non jusqu'au premier `setReference` venu : ce
+ * nom apparait des la declaration d'etat, donc AVANT l'appel — `slice(debut, fin)` avec une fin
+ * plus petite que son debut rend une chaine VIDE, et un controle qui cherche quelque chose dans
+ * le vide est vert quoi qu'il arrive. Le test de mutation l'a vu le 20 decembre. */
+const envoiSouscription = (() => {
+  const debut = paiement.indexOf('await souscrire(');
+  return debut < 0 ? '' : paiement.slice(debut, paiement.indexOf('});', debut));
+})();
+verifier(
+  'la tranche examinee contient bien l envoi',
+  envoiSouscription.includes('placeId: demande.placeId') && envoiSouscription.length > 80,
+  `${envoiSouscription.length} caracteres`,
+);
 verifier(
   "l'ecran de paiement n'envoie aucun montant",
-  !/montant(Da)?:/.test(paiement.slice(paiement.indexOf('await souscrire('), paiement.indexOf('setReference'))),
+  !/montant/i.test(envoiSouscription),
 );
 verifier(
   'le montant est grave dans la ligne',
@@ -175,11 +188,26 @@ verifier(
   'la souscription met la fiche en attente',
   /UPDATE places SET status = 'en_attente_vip'/.test(route),
 );
-verifier(
-  'la recherche ne rend que les fiches publiees',
-  (places.match(/AND p\.status = 'published'/g) ?? []).length >= 2,
-  "c'est ce seul mot qui rend la fiche invisible",
-);
+/* CHAQUE REQUETE DE RECHERCHE, PRISE UNE PAR UNE.
+ *
+ * Compter les occurrences dans le fichier ne prouvait rien : en retirer une sur trois laissait
+ * le compte au-dessus du seuil, et le controle au vert — c'est-a-dire une recherche qui rend les
+ * fiches en attente, sans que rien ne le dise. Le test de mutation l'a vu. */
+const RECHERCHES = [
+  ['la recherche par nom', 'win_normalize(p.name)  % win_normalize(${q})'],
+  ['la recherche par rectangle de carte', 'ST_MakeEnvelope(${west}, ${south}, ${east}, ${north}, 4326)::geography'],
+] as const;
+for (const [nom, marque] of RECHERCHES) {
+  const i = places.indexOf(marque);
+  /* On remonte de deux mille caracteres : le WHERE precede toujours ces marques dans la requete,
+   * et aucune autre requete ne tient dans cet intervalle. */
+  const requete = i < 0 ? '' : places.slice(Math.max(0, i - 2000), i);
+  verifier(
+    `${nom} ne rend que les fiches publiees`,
+    i >= 0 && /AND p\.status = 'published'/.test(requete),
+    i < 0 ? 'requete introuvable' : '',
+  );
+}
 verifier(
   'son auteur continue de la voir',
   /WHERE p\.created_by = \$\{req\.deviceId!\}\n\s*AND p\.deleted_at IS NULL\n\s*ORDER BY/.test(places),
@@ -210,9 +238,22 @@ verifier(
   /debut_le = CURRENT_DATE,\n\s*fin_le = CURRENT_DATE \+ INTERVAL '1 year'/.test(route),
   'un paiement verifie en trois jours ne coute pas trois jours au client',
 );
+/* LA TRANCHE DE LA VALIDATION SEULE. Le meme motif existe dans la route du refus : cherche dans
+ * tout le fichier, il restait vert alors meme que la validation ne verifiait plus l'etat — on
+ * pouvait valider deux fois et prolonger l'abonnement d'un an a chaque appui. Vu par mutation. */
+const trancheValider = (() => {
+  const debut = route.indexOf("/admin/vip/abonnements/:id/valider");
+  const fin = route.indexOf("/admin/vip/abonnements/:id/refuser");
+  return debut < 0 || fin < debut ? '' : route.slice(debut, fin);
+})();
+verifier(
+  'la tranche examinee est bien celle de la validation',
+  trancheValider.includes("statut = 'actif'") && !trancheValider.includes("statut = 'refuse'"),
+  `${trancheValider.length} caracteres`,
+);
 verifier(
   'on ne valide que ce qui attend',
-  /WHERE id = \$\{req\.params\.id\} AND statut = 'en_attente'\n\s*RETURNING place_id/.test(route),
+  /WHERE id = \$\{req\.params\.id\} AND statut = 'en_attente'/.test(trancheValider),
   'valider deux fois ne prolonge pas l abonnement',
 );
 verifier(
