@@ -211,7 +211,7 @@ verifier(
 );
 verifier(
   'elle verrouille la ligne pendant la modification',
-  /FOR UPDATE/.test(routeTarifs),
+  /WHERE cle = \$\{cle\} FOR UPDATE/.test(routeTarifs),
   'deux administrateurs ne peuvent pas ecrire en meme temps',
 );
 verifier('chaque changement entre dans l historique', /INSERT INTO tarifs_historique/.test(routeTarifs));
