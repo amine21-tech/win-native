@@ -392,15 +392,30 @@ comete(
  * longueur du trajet. Le test de mutation du 17 decembre a remplace `longueurTrace` par un zero
  * dans app/index.tsx, et les six controles ci-dessus sont restes verts — la trainee avait
  * disparu de l'ecran, et la regle etait pourtant parfaite. */
+/* LE 20 DECEMBRE, CES DEUX CONTROLES ONT CHANGE D'OBJET.
+ *
+ * Ils exigeaient que l'ecran passe la LONGUEUR DU TRAJET au degrade, parce que la queue etait
+ * alors une fraction de cette longueur. Le degrade a ete retire du trace — c'est lui qui
+ * faisait disparaitre l'itineraire devant la fleche — et la queue est devenue une geometrie
+ * decoupee, nourrie par la DISTANCE PARCOURUE en metres. La regle de fond n'a pas bouge d'un
+ * pouce : une regle juste ne sert a rien si l'ecran ne lui passe pas la vraie valeur. C'est
+ * donc cette valeur-la que l'on suit maintenant. */
 comete(
-  'l ecran passe bien la longueur du trajet a la regle',
-  /bandesTrafic,\s*longueurTrace,/.test(ecran),
+  'l ecran passe bien la distance parcourue a la comete',
+  /tronconsQueue\(nav\.route, avanceSurTraceM\)/.test(ecran),
   'sinon la queue vaut zero et il n y a plus de comete du tout',
 );
 comete(
-  'et cette longueur est celle de l itineraire, pas un nombre en dur',
-  /const longueurTrace = useMemo\(\(\) => \{[\s\S]{0,220}cumulativeM;[\s\S]{0,160}\}, \[nav\.route\]\);/.test(ecran),
-  'le dernier element des distances cumulees : aucun calcul, une lecture',
+  'et cette distance est mesuree sur l itineraire, pas un nombre en dur',
+  /const avanceSurTraceM = useMemo\(\s*\(\) => \(nav\.route && nav\.progress \? traveledMeters\(nav\.route, nav\.progress\) : 0\)/.test(
+    ecran,
+  ),
+  'traveledMeters : ce que le vehicule a reellement couvert le long du trace',
+);
+comete(
+  'le trace devant la fleche est coupe a cette meme distance',
+  /coordinates: resteAParcourir\(nav\.route, avanceSurTraceM\)/.test(ecran),
+  'une seule position pour les deux : ni trou ni chevauchement sous la fleche',
 );
 comete(
   'une longueur inconnue ou nulle donne une queue nulle, et non une division par zero',

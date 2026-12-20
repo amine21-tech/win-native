@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WIN — Module Emploi & VIP, maquettes avant compilation</title>
+<style>
+  :root {
+    /* La palette de l'application, lue dans apps/mobile/src/theme.ts — rien d'invente. */
+    --fond: #F4F1E8;
+    --surface: #FFFFFF;
+    --encre: #15201C;
+    --sourdine: #6B7A72;
+    --ligne: #E2DDCD;
+    --vert: #0B5B2C;
+    --vert-sombre: #07401F;
+    --or: #E9B949;
+    --or500: #C8880E;
+    --or300: #F0B429;
+    --brun: #7A4D00;
+    --rouge: #C8102E;
+    /* Les deux valeurs que le document ajoute. */
+    --or-doc: #D4A017;
+    --creme: #FFF6DC;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 20px 60px;
+    background: #E8E4DA;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--encre);
+  }
+  h1 { font-size: 21px; margin: 0 0 4px; color: var(--vert-sombre); }
+  .sous { font-size: 13px; color: #5B5546; margin: 0 0 26px; }
+  .planche { margin-bottom: 34px; }
+  .planche > h2 {
+    font-size: 15px; margin: 0 0 12px; color: #FFF; background: var(--vert-sombre);
+    padding: 8px 14px; border-radius: 8px; display: inline-block;
+  }
+  .rangee { display: flex; gap: 20px; align-items: flex-start; }
+  .cadre { width: 330px; }
+  .cadre > .nom { font-size: 12.5px; font-weight: 600; margin: 8px 2px 0; color: #4A4436; }
+  .tel {
+    width: 330px; height: 700px; background: var(--fond); border: 1px solid #C9C3B2;
+    border-radius: 24px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 6px 18px rgba(0,0,0,.14);
+  }
+  .barre {
+    background: var(--vert-sombre); color: #FFF; padding: 12px 14px 11px;
+  }
+  .barre .t { font-size: 15.5px; font-weight: 700; }
+  .barre .st { font-size: 11px; opacity: .78; margin-top: 2px; }
+  .barre.or { background: linear-gradient(90deg, var(--brun), var(--or500) 45%, var(--or300)); }
+  .barre.admin { background: #7A1F2B; }
+  .corps { flex: 1; padding: 12px; overflow: hidden; }
+  .carte {
+    background: var(--surface); border: 1px solid var(--ligne); border-radius: 12px;
+    padding: 10px 11px; margin-bottom: 9px;
+  }
+  .carte.or { border: 1.5px solid var(--or-doc); background: var(--creme); }
+  .titre { font-size: 13px; font-weight: 700; }
+  .ligne { font-size: 11px; color: var(--sourdine); margin-top: 2px; }
+  .vert { color: var(--vert); }
+  .doree { color: var(--or500); }
+  .bouton {
+    background: var(--vert); color: #FFF; text-align: center; font-size: 13px; font-weight: 700;
+    padding: 12px; border-radius: 22px;
+  }
+  .bouton.or { background: var(--or-doc); color: #3A2A00; }
+  .bouton.gris { background: #D7D2C4; color: #8A8474; }
+  .bouton.rouge { background: var(--rouge); }
+  .bouton.petit { padding: 8px 14px; font-size: 12px; border-radius: 16px; display: inline-block; }
+  .champ {
+    background: #FBFAF6; border: 1px solid var(--ligne); border-radius: 9px;
+    padding: 9px 10px; font-size: 11.5px; color: #A9A294; margin-bottom: 8px;
+  }
+  .etiq { font-size: 10.5px; color: var(--sourdine); margin-bottom: 3px; font-weight: 600; }
+  .deux { display: flex; gap: 8px; }
+  .deux > * { flex: 1; }
+  .pastille {
+    background: #E8F5EC; border: 1px solid #9FD4B2; color: #0B5B2C;
+    border-radius: 9px; padding: 8px 10px; font-size: 11px; margin-bottom: 10px;
+  }
+  .pastille.rouge { background: #FBE9EC; border-color: #E8A3AE; color: #8E0A20; }
+  .puce { font-size: 11.5px; margin: 5px 0; }
+  .num {
+    display: inline-flex; width: 17px; height: 17px; border-radius: 9px; background: var(--or-doc);
+    color: #3A2A00; font-size: 10.5px; font-weight: 700; align-items: center;
+    justify-content: center; margin-right: 6px;
+  }
+  .prix {
+    background: var(--creme); border: 1.5px solid var(--or-doc); border-radius: 12px;
+    text-align: center; padding: 14px; margin-bottom: 11px;
+  }
+  .prix .g { font-size: 30px; font-weight: 800; color: #6B4A00; letter-spacing: .5px; }
+  .prix .p { font-size: 11px; color: #8A6B1E; }
+  .medias { display: flex; gap: 6px; margin-bottom: 9px; }
+  .media {
+    flex: 1; height: 42px; border: 1px dashed #C7BFA8; border-radius: 8px; background: #FBFAF6;
+    display: flex; align-items: center; justify-content: center; color: #B3A98E; font-size: 15px;
+  }
+  .media.v { background: #EFF6F1; border-style: solid; border-color: #9FD4B2; color: var(--vert); }
+  .bas { padding: 10px 12px 13px; }
+  .note { font-size: 9.8px; color: var(--sourdine); text-align: center; margin-top: 7px; line-height: 1.35; }
+  .onglets { display: flex; gap: 7px; margin-bottom: 10px; }
+  .onglet {
+    font-size: 11px; padding: 6px 11px; border-radius: 14px; background: #EFECE2;
+    color: #6B6453; border: 1px solid var(--ligne);
+  }
+  .onglet.actif { background: #7A1F2B; color: #FFF; border-color: #7A1F2B; }
+  .sms {
+    background: var(--surface); border: 1px solid var(--ligne); border-left: 3px solid var(--vert);
+    border-radius: 8px; padding: 9px 10px; margin-bottom: 10px;
+  }
+  .sms .q { font-size: 10px; color: var(--sourdine); text-align: center; margin: 2px 0 6px; }
+  .rond {
+    width: 74px; height: 74px; border-radius: 40px; border: 3px solid var(--or-doc);
+    margin: 26px auto 14px; display: flex; align-items: center; justify-content: center;
+    color: var(--or500); font-size: 26px; letter-spacing: 2px;
+  }
+  .etape { display: flex; align-items: center; gap: 8px; font-size: 11.5px; margin: 8px 0; }
+  .coche {
+    width: 16px; height: 16px; border-radius: 9px; background: var(--vert); color: #FFF;
+    font-size: 10px; display: flex; align-items: center; justify-content: center;
+  }
+  .coche.vide { background: transparent; border: 1.5px solid #C9C3B2; }
+  .tarif { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+  .tarif .lab { flex: 1; }
+  .tarif .val {
+    width: 68px; text-align: right; font-size: 14px; font-weight: 700; padding: 7px 9px;
+    border: 1.5px solid var(--or-doc); border-radius: 8px; background: var(--surface);
+  }
+  .tarif .da { font-size: 11px; color: var(--sourdine); }
+  .encadre {
+    background: var(--creme); border: 1px solid #E6D49A; border-radius: 9px;
+    padding: 9px 10px; font-size: 10.5px; color: #6B5214; line-height: 1.4;
+  }
+  .rangeeBoutons { display: flex; gap: 7px; }
+  .rangeeBoutons > * { flex: 1; }
+  .boutonsAccueil { display: flex; gap: 7px; margin-bottom: 9px; }
+  .btAccueil {
+    background: var(--surface); border: 1px solid var(--ligne); border-radius: 18px;
+    padding: 7px 10px; font-size: 10.5px; font-weight: 700; text-align: center;
+  }
+  .btAccueil.vedette { border: 1.5px solid var(--or-doc); background: var(--creme); }
+  .recherche {
+    background: var(--surface); border: 1px solid var(--ligne); border-radius: 22px;
+    padding: 10px 12px; font-size: 11.5px; color: #A9A294; margin-bottom: 9px;
+  }
+  .fausseCarte {
+    flex: 1; background: linear-gradient(160deg, #E7E3D4, #DCE6DA);
+    border-radius: 10px; position: relative; overflow: hidden;
+  }
+  .ficheVip {
+    border: 2px solid var(--or300); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 0 0 3px rgba(240,180,41,.25);
+  }
+  .ficheVip .bandeau {
+    background: linear-gradient(90deg, var(--brun), var(--or500) 45%, var(--or300));
+    color: #FFF; font-size: 11.5px; font-weight: 700; padding: 6px 10px;
+  }
+  .ficheVip .video {
+    height: 84px; background: #0E3A26; color: #BFE6CF; font-size: 10px;
+    display: flex; align-items: center; justify-content: center;
+  }
+</style>
+</head>
+<body>
+
+<h1>Module « Emploi ★ VIP » — ce que je vais construire</h1>
+<p class="sous">
+  Palette de l'application (<code>theme.ts</code>) plus les deux teintes du document : doré #D4A017, crème #FFF6DC,
+  bandeau dégradé #7A4D00 → #F0B429. Les écrans existants (fiche WIN VIP, « Publier une offre »,
+  mode de paiement) ne sont pas redessinés : ils sont repris tels quels.
+</p>
+
+<!-- ================= PLANCHE 1 ================= -->
+<div class="planche">
+  <h2>Écrans 1 à 3 — l'entrée, la page à deux cartes, la présentation VIP</h2>
+  <div class="rangee">
+
+    <!-- 1. ACCUEIL -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre"><div class="t">WIN <span style="font-size:10px;opacity:.7">DZ</span></div>
+          <div class="st">Trouvez chaque adresse en Algérie</div></div>
+        <div class="corps" style="display:flex;flex-direction:column">
+          <div class="recherche">🔍&nbsp; Chercher un lieu, une adresse</div>
+          <div class="boutonsAccueil">
+            <div class="btAccueil vedette">💼 Emploi<br><span class="doree">★ VIP</span></div>
+            <div class="btAccueil">🚉 Gares et<br>aéroports</div>
+            <div class="btAccueil">🆘 Urgences</div>
+          </div>
+          <div class="fausseCarte">
+            <div style="position:absolute;left:14px;top:16px;font-size:10.5px;color:#5B6B60">
+              20 signalements autour de vous</div>
+            <div style="position:absolute;right:10px;top:46px;display:flex;flex-direction:column;gap:7px">
+              <div style="width:30px;height:30px;border-radius:16px;background:#C8102E"></div>
+              <div style="width:30px;height:30px;border-radius:16px;background:#FFF;border:1px solid #D9D3C3"></div>
+              <div style="width:30px;height:30px;border-radius:16px;background:#E9B949"></div>
+              <div style="width:30px;height:30px;border-radius:16px;background:#FFF;border:1px solid #D9D3C3"></div>
+              <div style="width:30px;height:30px;border-radius:16px;background:#FFF;border:1px solid #D9D3C3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nom">1. Accueil — le bouton devient « Emploi ★ VIP »</div>
+    </div>
+
+    <!-- 2. PAGE EMPLOI & VIP -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre"><div class="t">Emploi &amp; VIP</div>
+          <div class="st">Annonces d'emploi · Mise en avant</div></div>
+        <div class="corps" style="display:flex;flex-direction:column">
+          <div class="deux" style="margin-bottom:12px">
+            <div class="carte" style="border:1.5px solid var(--vert);margin:0">
+              <div style="font-size:17px">💼</div>
+              <div class="titre vert" style="margin-top:4px">Emploi</div>
+              <div class="ligne">Annonces d'emploi</div>
+            </div>
+            <div class="carte or" style="margin:0">
+              <div style="font-size:17px">★</div>
+              <div class="titre doree" style="margin-top:4px">VIP</div>
+              <div class="ligne">Mettre mon commerce en avant</div>
+            </div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;margin-bottom:7px">Annonces d'emploi</div>
+          <div class="carte"><div class="titre">Chauffeur-livreur</div>
+            <div class="ligne">Alger · Temps plein</div>
+            <div class="ligne vert">Publiée il y a 2 jours</div></div>
+          <div class="carte"><div class="titre">Serveur / serveuse</div>
+            <div class="ligne">Tizi-Ouzou · Restauration</div>
+            <div class="ligne vert">Publiée il y a 4 jours</div></div>
+          <div class="carte"><div class="titre">Comptable</div>
+            <div class="ligne">Oran · CDI</div>
+            <div class="ligne vert">Publiée il y a 1 semaine</div></div>
+        </div>
+        <div class="bas">
+          <div class="bouton">Publier une offre (semaine ou mois)</div>
+          <div class="note">Les fiches VIP validées par l'administration apparaissent dans la recherche.</div>
+        </div>
+      </div>
+      <div class="nom">2. Page « Emploi &amp; VIP » — deux cartes, puis les annonces</div>
+    </div>
+
+    <!-- 3. PRESENTATION VIP -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre or"><div class="t">★ WIN VIP</div>
+          <div class="st">Mettre mon commerce en avant</div></div>
+        <div class="corps">
+          <div class="prix"><div class="g">5000 DA</div><div class="p">par an</div></div>
+          <div class="puce">✓ Votre fiche en priorité autour de vous</div>
+          <div class="puce">✓ Vidéo de présentation et 3 photos</div>
+          <div class="puce">✓ Boutons Appeler, Site web et Itinéraire</div>
+          <div class="puce">✓ Rappel avant la fin de l'année</div>
+          <div style="font-size:12.5px;font-weight:700;margin:11px 0 7px">Comment ça marche</div>
+          <div class="puce"><span class="num">1</span>Enregistrez votre établissement, sur place</div>
+          <div class="puce"><span class="num">2</span>Payez 5000 DA pour 1 an</div>
+          <div class="puce"><span class="num">3</span>WIN valide, votre fiche passe en VIP</div>
+          <div class="pastille" style="margin-top:11px">
+            Vous devez être sur place, à moins de 15 m de votre établissement, pour l'enregistrer.</div>
+        </div>
+        <div class="bas"><div class="bouton or">Commencer l'enregistrement</div></div>
+      </div>
+      <div class="nom">3. Présentation WIN VIP — le prix vient du serveur</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= PLANCHE 2 ================= -->
+<div class="planche">
+  <h2>Écrans 4 à 6 — enregistrer sur place, payer, attendre la validation</h2>
+  <div class="rangee">
+
+    <!-- 4. ENREGISTREMENT -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre"><div class="t">Enregistrer mon établissement</div>
+          <div class="st">Mêmes champs que la fiche WIN VIP</div></div>
+        <div class="corps">
+          <div class="pastille"><b>Position vérifiée : vous êtes à 8 m ✓</b><br>
+            <span style="font-size:10px">Limite autorisée : 15 m de l'adresse</span></div>
+          <div class="etiq">Nom de l'entreprise *</div>
+          <div class="champ">ex. Hôtel El Djurdjura</div>
+          <div class="deux">
+            <div><div class="etiq">Catégorie *</div><div class="champ">Hôtel, garage…</div></div>
+            <div><div class="etiq">Ville *</div><div class="champ">Tizi Ouzou</div></div>
+          </div>
+          <div class="etiq">Description courte</div>
+          <div class="champ">Horaires, services, spécialités…</div>
+          <div class="etiq">Vidéo de présentation · 3 photos · logo</div>
+          <div class="medias">
+            <div class="media v">▶</div><div class="media">+</div>
+            <div class="media">+</div><div class="media">+</div><div class="media">▣</div>
+          </div>
+          <div class="deux">
+            <div><div class="etiq">Téléphone *</div><div class="champ">0550 000 000</div></div>
+            <div><div class="etiq">WhatsApp</div><div class="champ">facultatif</div></div>
+          </div>
+          <div class="deux">
+            <div><div class="etiq">Site web</div><div class="champ">facultatif</div></div>
+            <div><div class="etiq">Horaires</div><div class="champ">08:00 – 22:00</div></div>
+          </div>
+        </div>
+        <div class="bas"><div class="bouton or">Continuer vers le paiement</div></div>
+      </div>
+      <div class="nom">4. Le formulaire VIP existant, repris tel quel + les 15 m</div>
+    </div>
+
+    <!-- 5. PAIEMENT -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre or"><div class="t">Paiement</div><div class="st">WIN VIP · 1 an</div></div>
+        <div class="corps">
+          <div class="carte or" style="display:flex;align-items:center;justify-content:space-between">
+            <div><div class="titre doree">★ WIN VIP</div>
+              <div class="ligne">Hôtel El Djurdjura · 1 an</div></div>
+            <div style="font-size:19px;font-weight:800;color:#6B4A00">5000 DA</div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;margin:11px 0 7px">Mode de paiement</div>
+          <div class="carte" style="border:1.5px solid var(--vert);background:#F2F8F4">
+            <div class="titre vert">BaridiMob</div>
+            <div class="ligne">Paiement mobile instantané — le plus rapide.</div></div>
+          <div class="carte"><div class="titre">Virement bancaire</div>
+            <div class="ligne">CCP, CPA, BNA, BEA… Le RIB vous est transmis après validation.</div></div>
+          <div class="carte"><div class="titre">Justificatif par email</div>
+            <div class="ligne">Envoyez le justificatif de paiement par courriel.</div></div>
+          <div class="etiq" style="margin-top:9px">Référence du paiement *</div>
+          <div class="champ">N° de transaction</div>
+          <div class="note" style="text-align:left;margin-top:9px">
+            Même système de paiement que les annonces d'emploi. Votre fiche reste invisible tant
+            que WIN n'a pas vérifié le paiement.</div>
+        </div>
+        <div class="bas"><div class="bouton or">Envoyer pour validation</div></div>
+      </div>
+      <div class="nom">5. La section « Mode de paiement » existante, non modifiée</div>
+    </div>
+
+    <!-- 6. EN ATTENTE -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre"><div class="t">Mon établissement</div>
+          <div class="st">Statut de la fiche</div></div>
+        <div class="corps">
+          <div class="rond">•••</div>
+          <div style="text-align:center;font-size:14px;font-weight:700">En attente de validation</div>
+          <div class="note" style="margin-bottom:16px">
+            Votre fiche sera visible dès que WIN aura vérifié votre paiement.</div>
+          <div class="etape"><span class="coche">✓</span> Fiche enregistrée</div>
+          <div class="etape"><span class="coche">✓</span> Paiement déclaré (BaridiMob)</div>
+          <div class="etape"><span class="coche vide"></span> Validation par WIN</div>
+          <div class="etape"><span class="coche vide"></span> Fiche WIN VIP active pour 1 an</div>
+        </div>
+        <div class="bas"><div class="encadre">
+          En attendant, votre fiche reste invisible pour les autres utilisateurs.
+          Vous serez prévenu(e) de la décision.</div></div>
+      </div>
+      <div class="nom">6. En attente — invisible pour les autres</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= PLANCHE 3 ================= -->
+<div class="planche">
+  <h2>Écrans 7, 8 et 10 — l'administration et les rappels</h2>
+  <div class="rangee">
+
+    <!-- 7. ADMIN VALIDER -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre admin"><div class="t">Administration</div><div class="st">À valider (3)</div></div>
+        <div class="corps">
+          <div class="onglets">
+            <div class="onglet actif">Adresses VIP (2)</div>
+            <div class="onglet">Annonces d'emploi (1)</div>
+          </div>
+          <div class="carte">
+            <div class="medias" style="margin-bottom:9px">
+              <div class="media" style="flex:2;height:52px">vidéo</div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:5px">
+                <div class="media" style="height:23px"></div>
+                <div class="media" style="height:24px"></div>
+              </div>
+            </div>
+            <div class="titre">Hôtel El Djurdjura</div>
+            <div style="font-size:10.5px;margin-top:6px;line-height:1.7">
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Catégorie · ville</span><b>Hôtel · Tizi Ouzou</b></div>
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Source</span><b>Client (à distance)</b></div>
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Paiement</span><b>BaridiMob · réf. 88412…</b></div>
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Montant</span><b>5000 DA</b></div>
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Distance GPS</span><b class="vert">8 m (limite 15 m) ✓</b></div>
+              <div style="display:flex;justify-content:space-between"><span class="ligne">Téléphone</span><b>0550 000 000</b></div>
+            </div>
+            <div class="rangeeBoutons" style="margin-top:10px">
+              <div class="bouton petit" style="text-align:center">Valider</div>
+              <div class="bouton petit rouge" style="text-align:center">Refuser</div>
+            </div>
+          </div>
+          <div class="carte"><div class="titre">Garage Amar · Draâ El Mizan</div>
+            <div class="ligne">Salarié · espèces · en attente</div></div>
+          <div class="note" style="text-align:left">
+            Valider = la fiche devient VIP pour 1 an, avec une date de fin.</div>
+        </div>
+      </div>
+      <div class="nom">7. File « À valider » — ajoutée à l'écran admin existant</div>
+    </div>
+
+    <!-- 8. SMS -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre" style="background:#3A4A42"><div class="t">Rappels avant la fin</div>
+          <div class="st">SMS si disponible, sinon notification + email</div></div>
+        <div class="corps">
+          <div class="sms q" style="border:none;background:none;padding:0">7 jours avant la fin</div>
+          <div class="sms"><b style="font-size:11.5px">WIN · votre fiche VIP</b>
+            <div class="ligne" style="color:var(--encre);margin-top:3px">
+              « Hôtel El Djurdjura » expire dans 7 jours (le 19/12/2027). Renouvelez pour 5000 DA / an
+              pour garder votre mise en avant.</div></div>
+          <div class="sms q" style="border:none;background:none;padding:0">1 jour avant la fin</div>
+          <div class="sms"><b style="font-size:11.5px">WIN · dernier rappel</b>
+            <div class="ligne" style="color:var(--encre);margin-top:3px">
+              Votre fiche VIP expire demain. Sans renouvellement, elle repassera en adresse normale
+              (vos photos et données sont conservées).</div></div>
+          <div class="sms q" style="border:none;background:none;padding:0">Après la fin</div>
+          <div class="sms"><b style="font-size:11.5px">WIN · fiche déclassée</b>
+            <div class="ligne" style="color:var(--encre);margin-top:3px">
+              Votre fiche est repassée en adresse normale. Renouvelez à tout moment pour la remettre en VIP.</div></div>
+          <div class="encadre" style="margin-top:10px">
+            Le projet n'a aucun envoi de SMS aujourd'hui. Les trois rappels partiront en
+            notification dans l'application et par email tant qu'un fournisseur de SMS n'est pas choisi.</div>
+        </div>
+      </div>
+      <div class="nom">8. Les trois rappels de fin d'année</div>
+    </div>
+
+    <!-- 10. ADMIN TARIFS -->
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre admin"><div class="t">Administration</div><div class="st">Tarifs</div></div>
+        <div class="corps">
+          <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">Annonces d'emploi</div>
+          <div class="carte">
+            <div class="tarif"><div class="lab"><div class="titre">À la semaine</div>
+              <div class="ligne">Annonce standard</div></div>
+              <div class="val">1000</div><div class="da">DA</div></div>
+          </div>
+          <div class="carte">
+            <div class="tarif"><div class="lab"><div class="titre">Au mois</div>
+              <div class="ligne">Annonce standard</div></div>
+              <div class="val">2000</div><div class="da">DA</div></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;margin:11px 0 8px" class="doree">★ Adresse VIP</div>
+          <div class="carte or">
+            <div class="tarif"><div class="lab"><div class="titre">À l'année</div>
+              <div class="ligne">Fiche WIN VIP</div></div>
+              <div class="val">5000</div><div class="da">DA</div></div>
+          </div>
+          <div class="encadre" style="margin-top:9px">
+            Le nouveau montant s'applique aux <b>nouvelles souscriptions</b>. Les abonnements
+            et annonces déjà payés gardent leur prix.</div>
+          <div class="note" style="text-align:left;margin-top:8px">
+            Dernière modification : 19/12/2026 · 5000 DA (administrateur)</div>
+        </div>
+        <div class="bas"><div class="bouton or">Enregistrer et appliquer</div></div>
+      </div>
+      <div class="nom">10. Les trois tarifs, modifiables par l'administrateur</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= PLANCHE 4 ================= -->
+<div class="planche">
+  <h2>Écran 9 — la fiche finale : celle qui existe déjà, inchangée</h2>
+  <div class="rangee">
+    <div class="cadre">
+      <div class="tel">
+        <div class="barre"><div class="t">Résultat après validation</div>
+          <div class="st">Aucun pixel n'est modifié ici</div></div>
+        <div class="corps" style="display:flex;flex-direction:column;justify-content:center">
+          <div class="ficheVip">
+            <div class="bandeau">★ WIN VIP</div>
+            <div style="display:flex">
+              <div class="video" style="flex:2">▶ VIDÉO DE PRÉSENTATION</div>
+              <div style="flex:1;display:flex;flex-direction:column">
+                <div style="flex:1;background:#DAD5C6"></div>
+                <div style="flex:1;background:#CFC9B8"></div>
+              </div>
+            </div>
+            <div style="background:#FFF;padding:10px">
+              <div style="display:flex;gap:8px;align-items:center">
+                <div style="width:26px;height:26px;border-radius:6px;background:var(--creme);border:1px solid var(--or-doc);display:flex;align-items:center;justify-content:center">▣</div>
+                <div><div class="titre">Hôtel El Djurdjura</div>
+                  <div class="ligne">Hôtel · Tizi Ouzou, Algérie</div></div>
+              </div>
+              <div class="ligne" style="margin-top:7px;color:var(--encre)">
+                Chambres, restaurant, salle de conférence. Ouvert tous les jours.</div>
+              <div style="display:flex;gap:6px;margin-top:8px">
+                <div class="onglet">1,2 km</div><div class="onglet">Appeler</div>
+                <div class="onglet">Site web</div><div class="onglet vert">● Ouvert</div>
+              </div>
+              <div class="bouton or" style="margin-top:9px">Lancer l'itinéraire</div>
+              <div class="note" style="text-align:left">VIP valable jusqu'au 19/12/2027</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nom">9. La carte WIN VIP déjà validée — reprise sans modification</div>
+    </div>
+
+    <div style="max-width:660px;padding-top:6px">
+      <div class="carte" style="padding:14px 16px">
+        <div class="titre" style="font-size:14px;margin-bottom:8px">Ce qui n'est pas redessiné</div>
+        <div style="font-size:12.5px;line-height:1.65;color:#3C463F">
+          La fiche WIN VIP, l'écran « Publier une offre » et la section « Mode de paiement »
+          existent déjà et fonctionnent. Le document demande de les reprendre tels quels : je n'y
+          touche pas. Les dix écrans ci-dessus n'ajoutent que ce qui manque.
+        </div>
+      </div>
+      <div class="carte" style="padding:14px 16px">
+        <div class="titre" style="font-size:14px;margin-bottom:8px">Les deux points à trancher</div>
+        <div style="font-size:12.5px;line-height:1.65;color:#3C463F">
+          <b>1. Les SMS.</b> Le projet n'a aucun envoi de SMS. Les rappels J-7 et J-1 partiront en
+          notification et par email, sauf si vous choisissez un fournisseur de SMS (coût par message).<br><br>
+          <b>2. Le code de suppression.</b> Il est livré depuis la v190 et vit dans la configuration
+          du serveur. Le document veut qu'il soit modifiable par l'administrateur, dans cet écran
+          « Tarifs ». Je l'y ajouterai avec les trois montants.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

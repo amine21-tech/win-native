@@ -44,6 +44,7 @@ import {
   rgba,
   type BandeTrafic as BandeTraficPartagee,
 } from '../src/navigation/degradeTrace';
+import { portionsTrafic, resteAParcourir, tronconsQueue } from '../src/navigation/comete';
 import { PlaceSheet, type SelectedPlace } from '../src/components/PlaceSheet';
 import { ProfilePanel } from '../src/components/ProfilePanel';
 import { QiblaPanel } from '../src/components/QiblaPanel';
@@ -353,25 +354,15 @@ function degradeTrace(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Queue de comete amincie — document de decembre 2026, point 2               */
+/* Queue de comete amincie — document << Effet comète >>, decembre 2026        */
 /* ------------------------------------------------------------------------- */
 
-/**
- * LA QUEUE DE COMETE, DESSINEE EN TRONÇONS.
+/* LE CALCUL EST PARTI DANS src/navigation/comete.ts, le 20 decembre.
  *
- * << La ligne verte continue derriere la fleche, puis s'amincit et s'estompe progressivement
- * jusqu'a disparaitre. >> Le `line-gradient` du trace sait estomper, pas amincir : la queue est
- * donc une petite source a part, coupee en QUEUE_TRONCONS morceaux d'epaisseur et d'opacite
- * decroissantes. Elle ne fait que 150 m : la recalculer a chaque point GPS ne coute rien, la ou
- * redecouper le trace entier couterait cher.
- *
- * Valeurs du document : 150 m (QUEUE_COMETE_M, degradeTrace.ts), opacite de ~100 % a ~10 %,
- * epaisseur du trace au niveau de la fleche jusqu'au tiers au bout, bout arrondi, memes couleurs
- * que le trace et sa bordure.
- */
-const QUEUE_TRONCONS = 8;
-const QUEUE_OPACITE_FIN = 0.1;
-const QUEUE_EPAISSEUR_FIN = 1 / 3;
+ * Il vivait ici, et ne pouvait donc etre eprouve qu'en roulant. C'est pourtant lui qui decide
+ * de ce qu'on voit a l'ecran pendant toute la navigation. Isole, il se verifie en une seconde
+ * sur un ordinateur : voir scripts/verifier-queue-comete.ts, qui appelle les vraies fonctions
+ * au lieu d'en refaire l'arithmetique. Seule reste ici l'epaisseur, qui parle a MapLibre. */
 
 /** Epaisseur selon le zoom, multipliee par la propriete `f` de chaque tronçon. */
 function ROUTE_WIDTH_QUEUE(widths: [number, number, number, number, number]): LineWidth {
@@ -384,49 +375,6 @@ function ROUTE_WIDTH_QUEUE(widths: [number, number, number, number, number]): Li
     15, ['*', widths[3], f],
     18, ['*', widths[4], f],
   ] as unknown as LineWidth;
-}
-
-/** Portion du trace entre deux distances depuis le depart, sommets intermediaires compris. */
-function portionDuTrace(route: Route, deM: number, aM: number): [number, number][] {
-  const { cumulativeM, geometry } = route;
-  const debut = pointAtDistance(route, deM);
-  const fin = pointAtDistance(route, aM);
-  if (!debut || !fin) return [];
-  const points: [number, number][] = [debut];
-  for (let i = 0; i < geometry.length; i += 1) {
-    const d = cumulativeM[i] ?? 0;
-    if (d > deM && d < aM) points.push(geometry[i] as [number, number]);
-  }
-  points.push(fin);
-  return points;
-}
-
-/**
- * Les tronçons de la queue, du plus proche de la fleche (i = 0, plein) au bout (estompe).
- * Au depart la queue est plus courte ; apres un recalcul elle repart de zero, puisque la
- * distance parcourue sur le nouvel itineraire repart de zero.
- */
-function tronconsQueue(route: Route, parcouruM: number): GeoJSON.FeatureCollection {
-  const vide: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-  const longueur = Math.min(QUEUE_COMETE_M, parcouruM);
-  if (longueur < 1) return vide;
-  const pas = longueur / QUEUE_TRONCONS;
-  const features: GeoJSON.Feature[] = [];
-  for (let i = 0; i < QUEUE_TRONCONS; i += 1) {
-    const coords = portionDuTrace(route, parcouruM - (i + 1) * pas, parcouruM - i * pas);
-    if (coords.length < 2) continue;
-    const t = (i + 0.5) / QUEUE_TRONCONS;
-    features.push({
-      type: 'Feature',
-      properties: {
-        o: 1 - (1 - QUEUE_OPACITE_FIN) * t,
-        f: 1 - (1 - QUEUE_EPAISSEUR_FIN) * t,
-        bout: i === QUEUE_TRONCONS - 1,
-      },
-      geometry: { type: 'LineString', coordinates: coords },
-    });
-  }
-  return { type: 'FeatureCollection', features };
 }
 
 /** Point du trace situe a `metres` du depart, mesure LE LONG de la route et non a vol
@@ -1507,20 +1455,31 @@ ${t(`report.badge_${report.kind}`)}`,
   const routeLinesGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (navigating) {
       if (!nav.route) return { type: 'FeatureCollection', features: [] };
-      /* LE TRACE ENTIER, POSE UNE FOIS POUR TOUT LE TRAJET.
+      /* CE QUI RESTE A PARCOURIR, ET RIEN D'AUTRE — 20 decembre.
        *
-       * Il etait jusqu'ici recoupe en deux a chaque point GPS — le parcouru d'un cote, le
-       * restant de l'autre — ce qui obligeait a renvoyer toute la geometrie a la carte une
-       * fois par seconde. La distinction entre les deux se fait desormais par la couleur,
-       * calculee le long de la ligne (voir degradeDeProgression). Cette liste-ci ne change
-       * donc plus qu'au changement d'itineraire, c'est-a-dire presque jamais. */
+       * Le trace etait pose ENTIER, et la frontiere entre le parcouru et le restant se faisait
+       * par la couleur, calculee le long de la ligne. Cette couleur-la est tombee : la capture
+       * du client montre un ecran ou le trace n'existe plus du tout devant la fleche, parce que
+       * MapLibre a refuse l'expression et retire la couche entiere, en silence.
+       *
+       * Decouper la geometrie rend la question sans objet. Ce qui est derriere n'est plus dans
+       * la source, donc aucune couleur n'a besoin de l'effacer, et le trace se dessine en vert
+       * foncé uni — ce que le client demande : << de façon continue, quel que soit l'endroit,
+       * la direction que l'on prenne >>. La comete occupe seule l'arriere.
+       *
+       * Le cout est celui qu'on avait fui en octobre : la geometrie repart a la carte a chaque
+       * point GPS. Il se mesure aujourd'hui autrement — la queue de comete, elle, est deja
+       * recalculee a chaque point, et personne n'a vu de ralentissement. */
       return {
         type: 'FeatureCollection',
         features: [
           {
             type: 'Feature',
             properties: { kind: 'primary' },
-            geometry: { type: 'LineString', coordinates: nav.route.geometry },
+            geometry: {
+              type: 'LineString',
+              coordinates: resteAParcourir(nav.route, avanceSurTraceM),
+            },
           },
         ],
       };
@@ -1590,7 +1549,14 @@ ${t(`report.badge_${report.kind}`)}`,
    * chevauchement au niveau du vehicule. Vide hors guidage et en fin de navigation. */
   const queueCometeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (!navigating || !nav.route) return { type: 'FeatureCollection', features: [] };
-    return tronconsQueue(nav.route, avanceSurTraceM);
+    return {
+      type: 'FeatureCollection',
+      features: tronconsQueue(nav.route, avanceSurTraceM).map((t) => ({
+        type: 'Feature' as const,
+        properties: { o: t.o, f: t.f, bout: t.bout },
+        geometry: { type: 'LineString' as const, coordinates: t.points },
+      })),
+    };
   }, [navigating, nav.route, avanceSurTraceM]);
 
   /**
@@ -1633,6 +1599,24 @@ ${t(`report.badge_${report.kind}`)}`,
     // chevauchent doivent etre rencontrees de gauche a droite.
     return bandes.sort((a, b) => a.debut - b.debut);
   }, [navigating, nav.route, liveReports]);
+
+  /* LES BOUCHONS, DESSINES ET NON PLUS TEINTES — 20 decembre.
+   *
+   * Ils vivaient dans le degrade du trace, qui vient d'etre retire : sans ce relogement ils
+   * disparaissaient avec lui. Ce sont maintenant de courtes portions posees PAR-DESSUS le vert,
+   * par le meme mecanisme que la comete — celui qui, lui, s'affiche sur le telephone du client.
+   * Une portion fautive ne retire plus que sa propre couleur, jamais le trace. */
+  const traficGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (!navigating || !nav.route) return { type: 'FeatureCollection', features: [] };
+    return {
+      type: 'FeatureCollection',
+      features: portionsTrafic(nav.route, bandesTrafic, avanceSurTraceM).map((p) => ({
+        type: 'Feature' as const,
+        properties: { couleur: p.couleur },
+        geometry: { type: 'LineString' as const, coordinates: p.points },
+      })),
+    };
+  }, [navigating, nav.route, bandesTrafic, avanceSurTraceM]);
 
   /** Longueur de la traine, ramenee a une fraction du trajet : quatre cents metres ne
    * representent pas la meme chose sur cinq kilometres et sur quatre cents. */
@@ -2920,26 +2904,14 @@ ${t(`report.badge_${report.kind}`)}`,
             beforeId={routeAnchorId}
             filter={['!=', ['get', 'kind'], 'alt']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={
-              navigating
-                ? {
-                    /* Transparent derriere le vehicule : la queue de comete, dessinee a part,
-                       porte sa propre bordure (point 2, decembre 2026). */
-                    'line-gradient': degradeDeProgression(
-                      rgba(routeColors.halo, 0),
-                      rgba(routeColors.halo, 0),
-                      routeColors.halo,
-                      avanceFraction,
-                      traineFraction,
-                    ),
-                    'line-width': ROUTE_WIDTH([3.5, 5.5, 11, 15, 20]),
-                  }
-                : {
-                    'line-color': routeColors.halo,
-                    'line-width': ROUTE_WIDTH([3.5, 5.5, 11, 15, 20]),
-                    'line-opacity': 0.95,
-                  }
-            }
+            paint={{
+              /* COULEUR UNIE, PLUS AUCUN DEGRADE — 20 decembre. La source ne porte plus que
+                 ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
+                 et une expression refusee ne peut plus emporter le trace entier. */
+              'line-color': routeColors.halo,
+              'line-width': ROUTE_WIDTH([3.5, 5.5, 11, 15, 20]),
+              'line-opacity': 0.95,
+            }}
           />
           {/* Bordure sombre demandee par le client (point 2) : quatre points de plus que le
               trace, dans une teinte plus foncee. C'est elle qui donne l'arete nette des cartes
@@ -2952,25 +2924,13 @@ ${t(`report.badge_${report.kind}`)}`,
             beforeId={routeAnchorId}
             filter={['!=', ['get', 'kind'], 'alt']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={
-              navigating
-                ? {
-                    /* Transparent derriere le vehicule : la queue de comete, dessinee a part,
-                       porte sa propre bordure (point 2, decembre 2026). */
-                    'line-gradient': degradeDeProgression(
-                      rgba(routeColors.casing, 0),
-                      rgba(routeColors.casing, 0),
-                      routeColors.casing,
-                      avanceFraction,
-                      traineFraction,
-                    ),
-                    'line-width': ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
-                  }
-                : {
-                    'line-color': routeColors.casing,
-                    'line-width': ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
-                  }
-            }
+            paint={{
+              /* COULEUR UNIE, PLUS AUCUN DEGRADE — 20 decembre. La source ne porte plus que
+                 ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
+                 et une expression refusee ne peut plus emporter le trace entier. */
+              'line-color': routeColors.casing,
+              'line-width': ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
+            }}
           />
           {/* LA TRAINE DE COMETE (point 13 du client), OPACIFIEE le 23 octobre.
               La traine descendait jusqu'a 8 % d'opacite : le chemin parcouru devenait une
@@ -2990,35 +2950,38 @@ ${t(`report.badge_${report.kind}`)}`,
             beforeId={routeAnchorId}
             filter={['==', ['get', 'kind'], 'primary']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={
-              navigating
-                ? {
-                    /* Le trace principal porte DEUX informations a la fois : ou l'on en est, et
-                       ce qui ralentit devant. Voir degradeTrace. */
-                    /* LA TRAINEE ETAIT NOIRE, et personne ne pouvait le voir en relisant.
-                     *
-                     * On passait ici `rgba(main, 1)` — une couleur DEJA au format rgba() —
-                     * a une fonction qui applique ensuite l'opacite avec `rgba(hex, o)`. Elle
-                     * lisait `parseInt('gba(13, 110, 79, 1)', 16)`, obtenait NaN, et NaN
-                     * decale vaut zero : la traine sortait en `rgba(0, 0, 0, o)`. Du noir.
-                     *
-                     * Le defaut date du 3 novembre, quand le rappel est passe de `attenuer`
-                     * (une couleur) a `teinter` (une couleur ET une opacite) sans que cet
-                     * appel suive. verifier-degrade.ts ne pouvait pas l'attraper : il fournit
-                     * son propre `teinter` de test, qui ne compose pas de rgba(). */
-                    'line-gradient': degradeTrace(
-                      routeColors.parcouru,
-                      routeColors.main,
-                      avanceFraction,
-                      bandesTrafic,
-                      longueurTrace,
-                    ),
-                    'line-width': ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
-                  }
-                : { 'line-color': routeColors.main, 'line-width': ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]) }
-            }
+            paint={{
+              /* COULEUR UNIE, PLUS AUCUN DEGRADE — 20 decembre. La source ne porte plus que
+                 ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
+                 et une expression refusee ne peut plus emporter le trace entier. */
+              'line-color': routeColors.main,
+              'line-width': ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
+            }}
           />
         </GeoJSONSource>
+
+        {/* LES BOUCHONS, PAR-DESSUS LE TRACE — 20 decembre. Montes APRES la source du trace
+            pour passer au-dessus de lui, et sous les symboles et la fleche (meme ancrage).
+            Meme epaisseur que le trace : la couleur remplace le vert, elle ne le double pas. */}
+        {navigating ? (
+          <GeoJSONSource
+            key={`trafic-${routeAnchorId ?? 'dessus'}`}
+            id="route-trafic"
+            data={traficGeoJson}
+          >
+            <Layer
+              id="route-trafic-ligne"
+              type="line"
+              source="route-trafic"
+              beforeId={routeAnchorId}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': ['get', 'couleur'] as unknown as string,
+                'line-width': ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
 
         {/* Duree et distance de chaque trace, en pastilles horizontales a mi-parcours.
             Deux reglages portent la lisibilite : un texte toujours droit, et un halo clair

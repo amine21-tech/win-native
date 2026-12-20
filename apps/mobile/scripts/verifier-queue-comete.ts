@@ -1,30 +1,49 @@
 /**
- * LA QUEUE DE COMETE S'AMINCIT VRAIMENT — point 2 du document de decembre 2026.
+ * LE TRACE DEVANT, LA COMETE DERRIERE — document << Effet comète >>, et maquette validee par
+ * le client le 20 decembre 2026.
  *
- *   << La ligne verte continue derriere la fleche, puis s'amincit et s'estompe progressivement
- *   jusqu'a disparaitre. Longueur : environ 150 m derriere la fleche. >>
+ * ================================================================================
+ * POURQUOI CE SCRIPT A ETE REECRIT
+ * ================================================================================
  *
- * POURQUOI CE SCRIPT EXISTE. La v188 avait deja une trainee de cent cinquante metres, et elle
- * s'estompait : le client l'a quand meme redemandee, parce qu'elle ne s'AMINCISSAIT pas — la
- * bordure et le lisere restaient a pleine epaisseur sur tout le parcouru. Un degrade MapLibre
- * (`line-gradient`) ne sait faire varier que la couleur et la transparence, JAMAIS l'epaisseur.
- * La queue est donc dessinee a part, en huit tronçons. Rien dans TypeScript, dans la
- * compilation ni dans les autres verificateurs ne regarde cette amincissement : il se voit au
- * volant, de nuit, et c'est tout.
+ * Sa premiere version gardait la v190 : une queue en huit tronçons, et un trace teinte le long
+ * de la ligne par un `line-gradient`. Elle etait verte, et elle a laisse passer la panne — le
+ * 20 decembre, la capture du client montrait UN ECRAN SANS TRACE DEVANT LA FLECHE. Le degrade
+ * etait refuse par MapLibre, qui retire alors la couche entiere, sans erreur et sans trace.
+ * L'ancien script verifiait la forme du degrade, jamais son existence a l'ecran.
  *
- * CE QUE CE SCRIPT PROUVE, ET CE QU'IL NE PROUVE PAS. Il prouve la REGLE : huit tronçons dont
- * l'opacite et l'epaisseur decroissent strictement, de la pleine valeur du trace jusqu'au
- * dixieme d'opacite et au tiers d'epaisseur, bout arrondi, couleurs du trace, sous le trace,
- * et un degrade qui n'estompe plus une deuxieme fois par-dessus. Il ne prouve pas que l'ecran
- * est beau : cela, seul l'oeil du client le dit.
+ * La lecon est dans la regle verifiee, pas dans le nombre de controles : UNE EXPRESSION QUI
+ * PEUT ETRE REFUSEE NE DOIT PAS PORTER CE QUI DOIT ETRE VU. D'ou la correction — le trace
+ * devant la fleche est desormais en couleur unie et la geometrie est coupee au vehicule — et
+ * d'ou le premier controle de ce fichier : plus aucun degrade dans les couches du trace.
  *
- * Usage, depuis la racine du depot :
+ * CE QU'IL PROUVE. Que le calcul de la comete (src/navigation/comete.ts) fait ce que la
+ * maquette montre, en APPELANT LES VRAIES FONCTIONS et non en refaisant leur arithmetique ;
+ * que le trace pose devant la fleche est bien le restant, continu, en couleur unie ; que les
+ * bouchons n'ont pas disparu avec le degrade qui les portait.
+ *
+ * CE QU'IL NE PROUVE PAS. Que l'ecran est beau, ni que le telephone affiche. Cela se voit au
+ * volant, et c'est le client qui le dit.
+ *
+ * Usage, depuis la RACINE du depot :
  *   npx tsx apps/mobile/scripts/verifier-queue-comete.ts
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { paliersDuTrace, QUEUE_COMETE_M, rgba } from '../src/navigation/degradeTrace';
+import {
+  EXPOSANT_EPAISSEUR,
+  EXPOSANT_OPACITE,
+  portionDuTrace,
+  portionsTrafic,
+  QUEUE_COMETE_M,
+  QUEUE_EPAISSEUR_FIN,
+  QUEUE_OPACITE_FIN,
+  QUEUE_OPACITE_BOUT,
+  QUEUE_TRONCONS,
+  resteAParcourir,
+  tronconsQueue,
+} from '../src/navigation/comete';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = ''): void {
@@ -43,308 +62,383 @@ const ecran = lire('app', 'index.tsx');
 /* ========================================================================= */
 /* 1. LES VALEURS DU DOCUMENT, ECRITES EN TOUTES LETTRES ICI                 */
 /* ========================================================================= */
-/* Les nombres du client sont ecrits en MOTS dans ce fichier et en CHIFFRES dans le code. Un
- * verificateur qui relirait la constante pour la comparer a elle-meme accepterait n'importe
- * quelle valeur : il ne verifierait que l'existence de la ligne. */
-const HUIT = 8;
+/* Les nombres du client sont ecrits en MOTS ici et en CHIFFRES dans le code. Un verificateur
+ * qui relirait la constante pour la comparer a elle-meme n'aurait verifie que l'existence de
+ * la ligne. */
+const CENT_CINQUANTE = 150;
 const UN_DIXIEME = 0.1;
 const UN_TIERS = 1 / 3;
-const CENT_CINQUANTE = 150;
+const VINGT_QUATRE = 24;
 
-console.log('\nLes valeurs demandees par le client\n');
+console.log('\nLes valeurs du document\n');
 
-const nombre = (nom: string): number | null => {
-  const m = new RegExp(`const ${nom} = ([^;]+);`).exec(ecran);
-  if (!m) return null;
-  const texte = m[1]!.trim();
-  /* `1 / 3` ne se lit pas avec parseFloat : la division est ECRITE dans le code pour qu'un
-   * tiers se lise comme un tiers plutot que comme 0.3333333333333333. */
-  const division = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(texte);
-  if (division) return Number(division[1]) / Number(division[2]);
-  const simple = Number(texte);
-  return Number.isFinite(simple) ? simple : null;
-};
-
-const troncons = nombre('QUEUE_TRONCONS');
-const opaciteFin = nombre('QUEUE_OPACITE_FIN');
-const epaisseurFin = nombre('QUEUE_EPAISSEUR_FIN');
-
-verifier('la queue est coupee en huit tronçons', troncons === HUIT, `QUEUE_TRONCONS = ${troncons}`);
-verifier(
-  "le bout ne garde qu'un dixieme de l'opacite",
-  opaciteFin === UN_DIXIEME,
-  `QUEUE_OPACITE_FIN = ${opaciteFin}`,
-);
-verifier(
-  "le bout ne garde qu'un tiers de l'epaisseur",
-  epaisseurFin === UN_TIERS,
-  `QUEUE_EPAISSEUR_FIN = ${epaisseurFin}`,
-);
 verifier(
   'la queue mesure cent cinquante metres',
   QUEUE_COMETE_M === CENT_CINQUANTE,
   `QUEUE_COMETE_M = ${QUEUE_COMETE_M}`,
 );
+verifier(
+  "le bout ne garde qu'un tiers de l'epaisseur",
+  QUEUE_EPAISSEUR_FIN === UN_TIERS,
+  `QUEUE_EPAISSEUR_FIN = ${QUEUE_EPAISSEUR_FIN}`,
+);
+verifier(
+  "l'opacite de reference du bout est un dixieme",
+  QUEUE_OPACITE_FIN === UN_DIXIEME,
+  `QUEUE_OPACITE_FIN = ${QUEUE_OPACITE_FIN}`,
+);
+verifier(
+  'la queue est coupee en vingt-quatre tronçons, et non plus en huit',
+  QUEUE_TRONCONS === VINGT_QUATRE,
+  `QUEUE_TRONCONS = ${QUEUE_TRONCONS}`,
+);
+verifier(
+  "l'opacite du bout reste sous la valeur de reference du document",
+  QUEUE_OPACITE_BOUT > 0 && QUEUE_OPACITE_BOUT <= QUEUE_OPACITE_FIN,
+  `bout = ${QUEUE_OPACITE_BOUT}`,
+);
 
 /* ========================================================================= */
-/* 2. L'AMINCISSEMENT LUI-MEME, REFAIT PAR LE CALCUL                         */
+/* 2. UN TRACE D'ESSAI, ET LA VRAIE FONCTION APPELEE DESSUS                  */
 /* ========================================================================= */
-/* `tronconsQueue` vit dans l'ecran et ne s'importe pas d'ici : on refait SON arithmetique a
- * partir des constantes relues ci-dessus, et on la confronte a ce que le document demande. Si
- * quelqu'un change la formule sans changer les constantes, le controle de forme plus bas
- * (`1 - (1 - QUEUE_...) * t`) le verra. */
-console.log("\nL'amincissement, tronçon par tronçon\n");
+/* Un degre de longitude a l'equateur vaut environ 111 320 m ; la valeur exacte n'importe pas,
+ * puisque les distances sont fournies dans `cumulativeM`. Ce qui importe, c'est que la
+ * geometrie et les distances se correspondent. */
+const traceDroit = (longueurM: number, pas = 10) => {
+  const geometry: [number, number][] = [];
+  const cumulativeM: number[] = [];
+  for (let d = 0; d <= longueurM; d += pas) {
+    geometry.push([d / 111320, 0]);
+    cumulativeM.push(d);
+  }
+  if ((cumulativeM[cumulativeM.length - 1] ?? 0) < longueurM) {
+    geometry.push([longueurM / 111320, 0]);
+    cumulativeM.push(longueurM);
+  }
+  return { geometry, cumulativeM };
+};
 
-const n = troncons ?? 0;
-const oFin = opaciteFin ?? 0;
-const fFin = epaisseurFin ?? 0;
-const serie = Array.from({ length: n }, (_, i) => {
-  const t = (i + 0.5) / n;
-  return { i, o: 1 - (1 - oFin) * t, f: 1 - (1 - fFin) * t };
-});
+/* Un trace coude : tout droit sur mille metres, puis plein nord. Le sommet est a mille metres
+ * exactement, et aucun tronçon ne doit le sauter. */
+const traceCoude = () => {
+  const geometry: [number, number][] = [];
+  const cumulativeM: number[] = [];
+  for (let d = 0; d <= 1000; d += 10) {
+    geometry.push([d / 111320, 0]);
+    cumulativeM.push(d);
+  }
+  for (let d = 10; d <= 500; d += 10) {
+    geometry.push([1000 / 111320, d / 111320]);
+    cumulativeM.push(1000 + d);
+  }
+  return { geometry, cumulativeM };
+};
+
+const trace = traceDroit(10000);
+const queue = tronconsQueue(trace, 5000);
+
+console.log('\nLa comete, calculee par le vrai code\n');
 
 verifier(
-  'huit tronçons sont calcules, du plus proche de la fleche au bout',
-  serie.length === HUIT,
-  `${serie.length} tronçon(s)`,
+  'vingt-quatre tronçons sont rendus quand il y a de quoi',
+  queue.length === VINGT_QUATRE,
+  `${queue.length} tronçon(s)`,
 );
 verifier(
   "l'opacite decroit strictement en s'eloignant de la fleche",
-  serie.every((s, i) => i === 0 || s.o < serie[i - 1]!.o),
-  serie.map((s) => s.o.toFixed(3)).join(' > '),
+  queue.every((t, i) => i === 0 || t.o < queue[i - 1]!.o),
+  queue.map((t) => t.o.toFixed(2)).join(' > '),
 );
 verifier(
   "l'epaisseur decroit strictement en s'eloignant de la fleche",
-  serie.every((s, i) => i === 0 || s.f < serie[i - 1]!.f),
-  serie.map((s) => s.f.toFixed(3)).join(' > '),
+  queue.every((t, i) => i === 0 || t.f < queue[i - 1]!.f),
+  queue.map((t) => t.f.toFixed(2)).join(' > '),
 );
 verifier(
-  'juste derriere la fleche la trainee est encore pleine',
-  serie[0]!.o > 0.9 && serie[0]!.f > 0.9,
-  `opacite ${serie[0]!.o.toFixed(3)}, epaisseur ${serie[0]!.f.toFixed(3)}`,
+  'le tronçon colle a la fleche est quasiment plein',
+  (queue[0]?.o ?? 0) > 0.9 && (queue[0]?.f ?? 0) > 0.9,
+  `o = ${queue[0]?.o.toFixed(3)}, f = ${queue[0]?.f.toFixed(3)}`,
 );
 verifier(
-  "au bout elle a presque disparu, sans jamais passer sous le tiers d'epaisseur",
-  serie[serie.length - 1]!.o < 0.2 &&
-    serie[serie.length - 1]!.f >= UN_TIERS &&
-    serie[serie.length - 1]!.f < 0.4,
-  `opacite ${serie[serie.length - 1]!.o.toFixed(3)}, epaisseur ${serie[
-    serie.length - 1
-  ]!.f.toFixed(3)}`,
+  "le bout de la queue arrive exactement a l'opacite voulue",
+  /* Le dernier tronçon est mesure en SON MILIEU, donc il frole la valeur du bout sans
+   * l'atteindre : on exige qu'il soit juste au-dessus, et qu'aucun tronçon ne passe dessous. */
+  (queue[queue.length - 1]?.o ?? 0) - QUEUE_OPACITE_BOUT > 0 &&
+    (queue[queue.length - 1]?.o ?? 0) - QUEUE_OPACITE_BOUT < 0.01 &&
+    queue.every((t) => t.o >= QUEUE_OPACITE_BOUT),
+  `o = ${queue[queue.length - 1]?.o.toFixed(3)}`,
 );
 verifier(
-  'aucun tronçon ne devient invisible ni plus epais que le trace',
-  serie.every((s) => s.o > 0 && s.o <= 1 && s.f >= UN_TIERS && s.f <= 1),
-  'une opacite nulle ferait un trou dans la trainee ; une epaisseur > 1 ferait un bourrelet',
-);
-
-/* La forme de la formule, pour que le calcul ci-dessus parle bien du code livre. */
-verifier(
-  "l'ecran calcule bien l'opacite et l'epaisseur par cette interpolation",
-  /o: 1 - \(1 - QUEUE_OPACITE_FIN\) \* t,/.test(ecran) &&
-    /f: 1 - \(1 - QUEUE_EPAISSEUR_FIN\) \* t,/.test(ecran),
-  'les deux proprietes partent des constantes relues plus haut',
-);
-verifier(
-  'le milieu de chaque tronçon sert de reference, et non son bord',
-  /const t = \(i \+ 0\.5\) \/ QUEUE_TRONCONS;/.test(ecran),
-  "sans le demi-pas, le premier tronçon serait plein et le dernier nul",
+  "le bout de la queue s'amincit jusqu'au tiers, et pas moins",
+  Math.abs((queue[queue.length - 1]?.f ?? 0) - QUEUE_EPAISSEUR_FIN) < 0.02,
+  `f = ${queue[queue.length - 1]?.f.toFixed(3)}`,
 );
 
 /* ========================================================================= */
-/* 3. LA LONGUEUR : CENT CINQUANTE METRES, ET JAMAIS PLUS QUE LE PARCOURU    */
+/* 3. L'EXTINCTION EST ACCENTUEE — LA MAQUETTE VALIDEE LE 20 DECEMBRE        */
 /* ========================================================================= */
-console.log('\nLa longueur de la trainee\n');
+/* C'est le controle qui tient la decision du client, et le seul qui distingue la maquette
+ * d'hier (refusee : << tu ajoutes l'effet de l'arriere >>) de celle d'aujourd'hui.
+ *
+ * On compare la courbe REELLE a la courbe LINEAIRE qu'elle a remplacee. Rien n'est recopie :
+ * la lineaire se recalcule ici a partir des memes valeurs de bout. */
+console.log("\nL'extinction accentuee, et non plus reguliere\n");
+
+const milieu = Math.floor(QUEUE_TRONCONS / 2);
+const tMilieu = (milieu + 0.5) / QUEUE_TRONCONS;
+const oLineaireMilieu = 1 - (1 - QUEUE_OPACITE_FIN) * tMilieu;
+const oReelleMilieu = queue[milieu]?.o ?? 1;
 
 verifier(
-  'la queue est bornee par les cent cinquante metres ET par ce qui a ete parcouru',
-  /const longueur = Math\.min\(QUEUE_COMETE_M, parcouruM\);/.test(ecran),
-  'au depart du trajet la trainee est plus courte : il n y a pas encore 150 m derriere soi',
+  "a mi-queue, l'opacite est tombee bien plus bas qu'une descente reguliere",
+  oReelleMilieu < oLineaireMilieu * 0.7,
+  `reelle ${oReelleMilieu.toFixed(3)} contre ${oLineaireMilieu.toFixed(3)} en lineaire`,
+);
+
+const quart = Math.floor(QUEUE_TRONCONS / 4);
+const tQuart = (quart + 0.5) / QUEUE_TRONCONS;
+const fLineaireQuart = 1 - (1 - QUEUE_EPAISSEUR_FIN) * tQuart;
+const fReelleQuart = queue[quart]?.f ?? 1;
+
+verifier(
+  "au premier quart, l'amincissement a deja pris de l'avance",
+  fReelleQuart < fLineaireQuart,
+  `reelle ${fReelleQuart.toFixed(3)} contre ${fLineaireQuart.toFixed(3)} en lineaire`,
 );
 verifier(
-  'sous un metre parcouru, aucune trainee n est dessinee',
-  /if \(longueur < 1\) return vide;/.test(ecran),
-  'un tronçon de quelques centimetres n a ni direction ni epaisseur utilisables',
+  "l'opacite descend en puissance superieure a un (vite, puis doucement)",
+  EXPOSANT_OPACITE > 1,
+  `EXPOSANT_OPACITE = ${EXPOSANT_OPACITE}`,
 );
-{
-  /* Le decoupage, refait : les huit tronçons couvrent exactement la longueur retenue, bout a
-   * bout, sans trou ni recouvrement. Un recouvrement se verrait comme une surepaisseur a
-   * chaque raccord — le defaut meme que les tronçons a bout plat evitent. */
-  const couverture = (parcouru: number) => {
-    const longueur = Math.min(CENT_CINQUANTE, parcouru);
-    const pas = longueur / HUIT;
-    const bornes = Array.from({ length: HUIT }, (_, i) => [
-      parcouru - (i + 1) * pas,
-      parcouru - i * pas,
-    ]);
-    const total = bornes.reduce((s, [de, a]) => s + (a! - de!), 0);
-    const colles = bornes.every(([, a], i) => i === 0 || Math.abs(a! - bornes[i - 1]![0]!) < 1e-9);
-    return { total, colles, fin: bornes[bornes.length - 1]![0]! };
-  };
-  const court = couverture(50);
-  const long = couverture(10_000);
+verifier(
+  "l'epaisseur descend en puissance inferieure a un (tot, puis doucement)",
+  EXPOSANT_EPAISSEUR > 0 && EXPOSANT_EPAISSEUR < 1,
+  `EXPOSANT_EPAISSEUR = ${EXPOSANT_EPAISSEUR}`,
+);
+verifier(
+  "l'opacite de reference du document est franchie avant le bout",
+  queue.some((t) => t.o < QUEUE_OPACITE_FIN) &&
+    (queue[Math.floor(QUEUE_TRONCONS / 2)]?.o ?? 0) > QUEUE_OPACITE_FIN,
+  `franchie au tronçon ${queue.findIndex((t) => t.o < QUEUE_OPACITE_FIN) + 1} sur ${QUEUE_TRONCONS}`,
+);
+
+/* ========================================================================= */
+/* 4. LA GEOMETRIE DE LA QUEUE                                               */
+/* ========================================================================= */
+console.log('\nLa forme de la queue sur la route\n');
+
+const longueurDe = (points: [number, number][]) => {
+  let total = 0;
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    total += Math.hypot(b[0] - a[0], b[1] - a[1]) * 111320;
+  }
+  return total;
+};
+
+const longueurQueue = queue.reduce((s, t) => s + longueurDe(t.points), 0);
+verifier(
+  'la queue entiere mesure cent cinquante metres',
+  Math.abs(longueurQueue - CENT_CINQUANTE) < 1,
+  `${longueurQueue.toFixed(1)} m`,
+);
+
+const queueCourte = tronconsQueue(traceDroit(10000), 50);
+const longueurCourte = queueCourte.reduce((s, t) => s + longueurDe(t.points), 0);
+verifier(
+  "au depart du trajet la queue ne depasse pas ce qui a ete parcouru",
+  Math.abs(longueurCourte - 50) < 1,
+  `${longueurCourte.toFixed(1)} m pour cinquante metres parcourus`,
+);
+verifier(
+  'au tout premier metre il n y a pas encore de queue',
+  tronconsQueue(traceDroit(10000), 0.4).length === 0,
+);
+
+verifier(
+  'les tronçons sont jointifs : aucun trou, aucun recouvrement',
+  queue.every((t, i) => {
+    if (i === 0) return true;
+    const precedent = queue[i - 1]!.points[0]!;
+    const fin = t.points[t.points.length - 1]!;
+    return Math.hypot(precedent[0] - fin[0], precedent[1] - fin[1]) * 111320 < 0.01;
+  }),
+);
+verifier(
+  'un seul tronçon porte le bout arrondi, et c est le dernier',
+  queue.filter((t) => t.bout).length === 1 && queue[queue.length - 1]!.bout,
+);
+
+/* LE VIRAGE. Un tronçon qui enjambe le coude doit contenir le sommet du coude : sinon il le
+ * remplace par une corde, c'est-a-dire une ligne droite qui coupe a travers les maisons. */
+const coude = traceCoude();
+const portionCoude = portionDuTrace(coude, 990, 1010);
+verifier(
+  'une portion qui enjambe un virage garde le sommet du virage',
+  portionCoude.length >= 3,
+  `${portionCoude.length} points`,
+);
+
+/* ========================================================================= */
+/* 5. LE TRACE DEVANT LA FLECHE : CE QUI RESTE, ET RIEN D'AUTRE              */
+/* ========================================================================= */
+console.log('\nLe trace pose devant la fleche\n');
+
+const reste = resteAParcourir(trace, 5000);
+verifier(
+  'le trace commence exactement a la position du vehicule',
+  Math.abs(longueurDe(reste) - 5000) < 1,
+  `${longueurDe(reste).toFixed(1)} m restants sur dix mille`,
+);
+verifier(
+  'au depart, le trace entier est pose',
+  Math.abs(longueurDe(resteAParcourir(trace, 0)) - 10000) < 1,
+);
+verifier(
+  "a l'arrivee, il reste toujours une ligne dessinable",
+  resteAParcourir(trace, 10000).length >= 2 && resteAParcourir(trace, 99999).length >= 2,
+);
+verifier(
+  "le trace et la queue se rejoignent sous la fleche, sans trou",
+  (() => {
+    const debutTrace = reste[0]!;
+    const finQueue = queue[0]!.points[queue[0]!.points.length - 1]!;
+    return Math.hypot(debutTrace[0] - finQueue[0], debutTrace[1] - finQueue[1]) * 111320 < 0.01;
+  })(),
+);
+verifier(
+  'une distance absurde ne fait pas disparaitre le trace',
+  resteAParcourir(trace, Number.NaN).length >= 2 &&
+    resteAParcourir(trace, -50).length >= 2 &&
+    tronconsQueue(trace, Number.NaN).length === 0,
+);
+
+/* ========================================================================= */
+/* 6. PLUS AUCUN DEGRADE DANS LES COUCHES DU TRACE                           */
+/* ========================================================================= */
+/* LE CONTROLE QUI AURAIT ATTRAPE LA PANNE DU 20 DECEMBRE. Le degrade est la seule expression
+ * de ces couches que MapLibre puisse refuser en silence ; tant qu'il n'y est pas, le trace ne
+ * peut pas disparaitre devant la fleche. */
+console.log('\nLes couches du trace, dans l ecran\n');
+
+const sourceTrace = /<GeoJSONSource[^>]*\bid="route"[\s\S]*?<\/GeoJSONSource>/.exec(ecran)?.[0] ?? '';
+verifier('la source du trace est toujours posee', sourceTrace.length > 0);
+
+const couchesTrace = [...sourceTrace.matchAll(/<Layer\b[\s\S]*?\/>/g)].map((m) => m[0]);
+const couche = (id: string) => couchesTrace.find((c) => c.includes(`id="${id}"`)) ?? '';
+
+for (const id of ['route-halo', 'route-casing', 'route-primary']) {
+  const c = couche(id);
+  verifier(`${id} existe`, c.length > 0);
+  verifier(`${id} ne porte plus de degrade`, c.length > 0 && !c.includes('line-gradient'));
   verifier(
-    'sur cinquante metres parcourus, la trainee fait cinquante metres',
-    Math.abs(court.total - 50) < 1e-9 && court.colles,
-    `${court.total.toFixed(1)} m, tronçons jointifs`,
-  );
-  verifier(
-    'sur dix kilometres parcourus, elle fait cent cinquante metres et pas davantage',
-    Math.abs(long.total - CENT_CINQUANTE) < 1e-9 && long.colles,
-    `${long.total.toFixed(1)} m, du metre ${long.fin.toFixed(0)} au metre 10000`,
+    `${id} peint une couleur unie prise dans la palette`,
+    /'line-color': routeColors\./.test(c),
   );
 }
+verifier(
+  "aucune couche du trace n'appelle encore un calcul de degrade",
+  !/line-gradient/.test(sourceTrace),
+);
+verifier(
+  'la source ne porte que ce qui reste a parcourir',
+  /coordinates: resteAParcourir\(nav\.route, avanceSurTraceM\)/.test(ecran),
+);
+verifier(
+  'la position qui coupe le trace est celle qui porte la queue',
+  /tronconsQueue\(nav\.route, avanceSurTraceM\)/.test(ecran),
+);
 
 /* ========================================================================= */
-/* 4. LE DEGRADE N'ESTOMPE PLUS UNE DEUXIEME FOIS                            */
+/* 7. LES QUATRE COUCHES DE LA QUEUE                                         */
 /* ========================================================================= */
-/* Ici on n'inspecte pas du texte : on APPELLE la fonction livree. Si la queue etait dessinee a
- * part ET gardee dans le degrade, le parcouru recevrait deux attenuations superposees — une
- * trainee deux fois plus pale que demandee, et une arete la ou les deux se rencontrent. */
-console.log('\nLe degrade du trace, derriere la fleche\n');
-
-{
-  /* L'OPACITE A UNE POSITION DONNEE, INTERPOLEE COMME MAPLIBRE LE FAIT.
-   *
-   * Lire le palier de gauche ne suffit pas, et c'est la premiere version de ce controle qui l'a
-   * appris : entre deux paliers, MapLibre ne garde pas la couleur du premier, il melange les
-   * deux. Au milieu de la trainee, le palier de gauche vaut zero alors que le pixel, lui, est
-   * a quatre-vingts pour cent. Un lecteur qui ne melange pas rend donc << transparent >>
-   * partout — et aurait declare la queue conforme pour la meme raison. */
-  const opaciteDe = (paliers: (number | string)[], x: number): number => {
-    const alpha = (c: string) => {
-      const m = /, ([0-9.]+)\)$/.exec(c);
-      return m ? Number(m[1]) : 1;
-    };
-    for (let i = 0; i + 3 < paliers.length; i += 2) {
-      const gauche = paliers[i] as number;
-      const droite = paliers[i + 2] as number;
-      if (x >= gauche && x <= droite) {
-        const part = droite === gauche ? 0 : (x - gauche) / (droite - gauche);
-        const a = alpha(paliers[i + 1] as string);
-        const b = alpha(paliers[i + 3] as string);
-        return a + (b - a) * part;
-      }
-    }
-    return alpha(paliers[paliers.length - 1] as string);
-  };
-  const fait = 0.5;
-  const sansQueue = paliersDuTrace('#1A5C37', '#0D6E4F', fait, [], rgba, 3000, true);
-  const avecQueue = paliersDuTrace('#1A5C37', '#0D6E4F', fait, [], rgba, 3000, false);
-
-  verifier(
-    'avec la queue dessinee a part, le trace parcouru est transparent des la fleche',
-    opaciteDe(sansQueue, fait - 0.01) === 0,
-    `opacite ${opaciteDe(sansQueue, fait - 0.01)} juste derriere le vehicule`,
-  );
-  verifier(
-    "devant la fleche, rien n'a change : le trace reste plein",
-    opaciteDe(sansQueue, fait + 0.1) === 1 && opaciteDe(avecQueue, fait + 0.1) === 1,
-    'la demande centrale du client : aucun degrade DEVANT la fleche',
-  );
-  verifier(
-    'et sans ce drapeau le degrade estomperait encore lui-meme',
-    opaciteDe(avecQueue, fait - 0.01) > 0,
-    'preuve que le drapeau change vraiment quelque chose, et non qu il ne sert a rien',
-  );
-  verifier(
-    "l'ecran passe bien ce drapeau en navigation",
-    /paliersDuTrace\(parcouru, avant, fait, bandes, \(c, o\) => rgba\(c, o\), longueurM, true\)/.test(
-      ecran,
-    ),
-    'sinon le parcouru serait estompe deux fois',
-  );
-}
-
-/* ========================================================================= */
-/* 5. CE QUI ARRIVE JUSQU'A MAPLIBRE                                         */
-/* ========================================================================= */
-/* Le calcul le plus juste ne sert a rien si ses resultats ne sont pas branches sur les couches.
- * C'est exactement ce qui s'etait passe en v188 : la trainee etait calculee, et l'epaisseur
- * n'en tenait aucun compte. */
 console.log('\nLes couches de la queue\n');
 
-const bloc = /<GeoJSONSource[^>]*id="route-queue"[\s\S]*?<\/GeoJSONSource>/.exec(ecran)?.[0] ?? '';
-verifier('la source de la queue existe dans l ecran', bloc.length > 0);
+const sourceQueue =
+  /<GeoJSONSource[^>]*\bid="route-queue"[\s\S]*?<\/GeoJSONSource>/.exec(ecran)?.[0] ?? '';
+const couchesQueue = [...sourceQueue.matchAll(/<Layer\b[\s\S]*?\/>/g)].map((m) => m[0]);
 
-const couches = [...bloc.matchAll(/<Layer\b[\s\S]*?\/>/g)].map((m) => m[0]);
+verifier('la queue a ses quatre couches', couchesQueue.length === 4, `${couchesQueue.length}`);
 verifier(
-  'elle porte quatre couches : bordure et ligne, chacune en deux morceaux',
-  couches.length === 4,
-  `${couches.length} couche(s) : ${[...bloc.matchAll(/id="([^"]+)"/g)]
-    .map((m) => m[1])
-    .filter((id) => id !== 'route-queue')
-    .join(', ')}`,
+  "chaque couche lit l'opacite du tronçon au lieu d'une valeur fixe",
+  couchesQueue.every((c) => c.includes("'line-opacity': ['get', 'o']")),
 );
 verifier(
-  "l'opacite de chaque couche est lue sur le tronçon",
-  couches.length > 0 && couches.every((c) => /'line-opacity': \['get', 'o'\]/.test(c)),
-  "sans cela la trainee s'estomperait... de facon uniforme",
+  "chaque couche lit l'epaisseur du tronçon",
+  couchesQueue.every((c) => c.includes('ROUTE_WIDTH_QUEUE(')),
 );
 verifier(
-  "l'epaisseur de chaque couche est multipliee par celle du tronçon",
-  couches.length > 0 && couches.every((c) => /'line-width': ROUTE_WIDTH_QUEUE\(/.test(c)),
-  "c'est l'amincissement demande, celui qui manquait en v188",
+  'seul le bout est arrondi ; les tronçons interieurs sont a bouts plats',
+  couchesQueue.filter((c) => /'line-cap': 'round'/.test(c)).length === 2 &&
+    couchesQueue.filter((c) => /'line-cap': 'butt'/.test(c)).length === 2,
 );
 verifier(
-  'et ROUTE_WIDTH_QUEUE multiplie vraiment par la propriete f',
-  /function ROUTE_WIDTH_QUEUE[\s\S]*?const f = \['get', 'f'\];[\s\S]*?\['\*', widths\[0\], f\]/.test(
+  'la queue prend les couleurs du trace, jamais une couleur en dur',
+  couchesQueue.every((c) => /routeColors\./.test(c)) && !/#[0-9a-fA-F]{6}/.test(sourceQueue),
+);
+verifier(
+  'la queue reste sous les symboles de la carte',
+  couchesQueue.every((c) => c.includes('beforeId={routeAnchorId}')),
+);
+verifier(
+  "la queue n'existe qu'en guidage",
+  /if \(!navigating \|\| !nav\.route\) return \{ type: 'FeatureCollection', features: \[\] \};/.test(
     ecran,
   ),
-  'une epaisseur qui ignorerait f rendrait tout le reste decoratif',
-);
-verifier(
-  'le dernier tronçon a un bout arrondi, les autres un bout plat',
-  couches.filter((c) => /'line-cap': 'round'/.test(c) && /\['==', \['get', 'bout'\], true\]/.test(c))
-    .length === 2 &&
-    couches.filter(
-      (c) => /'line-cap': 'butt'/.test(c) && /\['!=', \['get', 'bout'\], true\]/.test(c),
-    ).length === 2,
-  'arrondi partout, les huit tronçons se chevaucheraient en huit bourrelets',
-);
-verifier(
-  'seul le dernier tronçon porte cette marque',
-  /bout: i === QUEUE_TRONCONS - 1,/.test(ecran),
-  'le bout de la comete, et lui seul',
-);
-verifier(
-  'les couleurs sont celles du trace, jamais une couleur ecrite en dur',
-  /'line-color': routeColors\.casing/.test(bloc) &&
-    /'line-color': routeColors\.parcouru/.test(bloc) &&
-    !/'line-color': '#/.test(bloc),
-  'la trainee change donc de couleur avec le theme, comme le trace',
-);
-{
-  /* LA TRAINEE PART DE L'EPAISSEUR DU TRACE. C'est ce que demande le document — << epaisseur du
-   * trace au niveau de la fleche >> — et cela se prouve en comparant les deux series de
-   * largeurs, sans en recopier aucune ici. */
-  const largeurs = (source: string, fonction: string) =>
-    [...source.matchAll(new RegExp(`${fonction}\\(\\[([^\\]]+)\\]\\)`, 'g'))].map((m) =>
-      m[1]!.replace(/\s+/g, ''),
-    );
-  const queue = new Set(largeurs(bloc, 'ROUTE_WIDTH_QUEUE'));
-  const trace = new Set(largeurs(ecran, 'ROUTE_WIDTH'));
-  verifier(
-    "chaque epaisseur de la queue est une epaisseur du trace",
-    queue.size === 2 && [...queue].every((l) => trace.has(l)),
-    [...queue].join('  |  '),
-  );
-}
-verifier(
-  'la queue passe SOUS le trace, les symboles et la fleche',
-  couches.every((c) => /beforeId=\{routeAnchorId\}/.test(c)) &&
-    ecran.indexOf('id="route-queue"') < ecran.indexOf('id="route"'),
-  'posee dessus, elle masquerait le trace a parcourir',
-);
-verifier(
-  'elle n existe que pendant le guidage',
-  /\{navigating \? \([\s\S]{0,200}id="route-queue"/.test(ecran),
-  "sur un apercu d'itineraire il n'y a pas de fleche, donc pas de comete",
 );
 
+/* ========================================================================= */
+/* 8. LES BOUCHONS N'ONT PAS DISPARU AVEC LE DEGRADE                         */
+/* ========================================================================= */
+/* Ils vivaient DANS le degrade retire. Sans ce relogement ils seraient partis avec lui, et
+ * personne ne l'aurait vu : un bouchon ne s'affiche que la ou il y en a un. */
+console.log('\nLes bouchons, releges hors du degrade\n');
+
+const bandes = [
+  { debut: 0.1, fin: 0.2, couleur: '#FF0000' }, // deja depassee a mi-parcours
+  { debut: 0.6, fin: 0.7, couleur: '#FFA500' }, // devant
+  { debut: 0.45, fin: 0.55, couleur: '#FFFF00' }, // a cheval sur le vehicule
+];
+const portions = portionsTrafic(trace, bandes, 5000);
+
+verifier(
+  'un bouchon devant le vehicule est dessine',
+  portions.some((p) => p.couleur === '#FFA500'),
+);
+verifier(
+  'un bouchon deja traverse ne l est plus',
+  !portions.some((p) => p.couleur === '#FF0000'),
+);
+verifier(
+  'un bouchon a cheval est coupe au vehicule',
+  (() => {
+    const p = portions.find((q) => q.couleur === '#FFFF00');
+    return !!p && Math.abs(longueurDe(p.points) - 500) < 2;
+  })(),
+  'cinq cents metres attendus',
+);
+verifier(
+  'un bouchon garde sa couleur, telle que le signalement la donne',
+  portions.every((p) => bandes.some((b) => b.couleur === p.couleur)),
+);
+verifier(
+  "l'ecran pose une source pour les bouchons",
+  /<GeoJSONSource[^>]*\bid="route-trafic"/.test(ecran),
+);
+verifier(
+  'la couche des bouchons prend la couleur de chaque portion',
+  /'line-color': \['get', 'couleur'\]/.test(ecran),
+);
+verifier(
+  'les bouchons se construisent toujours depuis les signalements du terrain',
+  /portionsTrafic\(nav\.route, bandesTrafic, avanceSurTraceM\)/.test(ecran),
+);
+
+/* ========================================================================= */
 console.log(
   fautes === 0
-    ? '\nLa trainee s amincit, pâlit, et passe sous le trace.\n'
-    : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
+    ? '\nLa comete s eteint, le trace reste vert devant.\n'
+    : `\n${fautes} controle(s) en faute.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);
