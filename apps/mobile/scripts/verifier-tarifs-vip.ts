@@ -37,7 +37,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { CLES_TARIFS, TARIFS_DE_DEPART, montantValide, tarifAnnonce } from '../src/shared';
+/* LE FICHIER, ET NON L'INDEX DU CODE PARTAGE. Passer par `../src/shared` entraine schemas.ts,
+ * qui demande `zod` : sur le poste il est installe, et le controle etait vert. Dans le build, il
+ * tourne AVANT l'installation des dependances — et il est tombe sur << Cannot find module 'zod'
+ * >>, bloquant la compilation du 20 decembre. L'etape a fait exactement ce qu'on lui demande ;
+ * c'est l'import qui etait trop large. */
+import {
+  CLES_TARIFS,
+  TARIFS_DE_DEPART,
+  montantValide,
+  tarifAnnonce,
+} from '../src/shared/tarifs';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = '') {
