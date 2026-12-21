@@ -265,9 +265,9 @@ verifier(
 );
 {
   /* LES CASES SONT COMPTEES, ET NON CHERCHEES. Les quatre cases ne sont qu'un affichage — la
-   * saisie passe par un champ invisible — et c'est justement pour cela qu'il faut les compter :
-   * trois cases devant un champ qui en accepte quatre feraient une boite ou le dernier chiffre
-   * tape ne s'allume nulle part. */
+   * saisie passe par un champ pose par-dessus — et c'est justement pour cela qu'il faut les
+   * compter : trois cases devant un champ qui en accepte quatre feraient une boite ou le
+   * dernier chiffre tape ne s'allume nulle part. */
   const cases = /\{\[([0-9, ]+)\]\.map\(\(i\) =>/.exec(boite)?.[1];
   const combien = cases ? cases.split(',').length : 0;
   verifier(
@@ -285,6 +285,82 @@ verifier(
   'la saisie se fait au pave numerique',
   /keyboardType="number-pad"/.test(boite),
   'et non au clavier de texte, ou il faut d abord trouver les chiffres',
+);
+
+/* ------------------------------------------------------------------------------------------
+ * LE CLAVIER DOIT POUVOIR MONTER — defaut du 21 decembre 2026, trouve sur le telephone.
+ *
+ * Tous les controles ci-dessus etaient VERTS pendant que la suppression etait impossible sur
+ * Android. La boite s'affichait, ses quatre cases etaient la, le bouton restait grise comme
+ * prevu — et rien ne pouvait etre tape : le champ etait invisible et large d'un pixel
+ * (`opacity: 0, width: 1, height: 1`), les cases n'etant qu'un dessin dont l'appui appelait
+ * `focus()`. Android ne donne pas le focus a une vue qu'il ne dessine pas ; l'appel etait
+ * ignore sans erreur, le clavier ne venait jamais. Sur iOS, la meme ligne fonctionne.
+ *
+ * Verifier qu'un champ EXISTE ne prouve donc rien. Ce qui suit verifie qu'il peut etre
+ * ATTEINT. Aucun de ces controles n'est une preference d'ecriture : chacun correspond a une
+ * facon connue de rendre une saisie impossible sans rien casser de visible. */
+{
+  const styleChamp = /champSurCases: \{([\s\S]*?)\n  \},/.exec(boite)?.[1] ?? '';
+  verifier(
+    'le champ du code existe en tant que style propre',
+    styleChamp.length > 0 && /style=\{styles\.champSurCases\}/.test(boite),
+  );
+  verifier(
+    "le champ n'est pas rendu invisible",
+    !/opacity:\s*0\b/.test(styleChamp),
+    "Android ne donne pas le focus a une vue qu'il ne dessine pas",
+  );
+  verifier(
+    "il n'est pas reduit a un point",
+    !/\b(width|height):\s*[0-5],/.test(styleChamp),
+    'un champ d un pixel ne se vise pas, et ne se focalise pas',
+  );
+  verifier(
+    'il couvre la rangee des cases',
+    /position: 'absolute'/.test(styleChamp) &&
+      /top: 0/.test(styleChamp) &&
+      /left: 0/.test(styleChamp) &&
+      /right: 0/.test(styleChamp) &&
+      /bottom: 0/.test(styleChamp),
+    "l'appui sur les cases doit tomber sur le champ lui-meme",
+  );
+  verifier(
+    'son texte reste invisible',
+    /color: 'transparent'/.test(styleChamp) && /secureTextEntry/.test(boite),
+    'on voit les points dessines, jamais les chiffres',
+  );
+}
+verifier(
+  'les cases ne volent pas le toucher au champ',
+  /<View style=\{styles\.cases\} pointerEvents="none">/.test(boite),
+  'une vue posee devant le champ l empecherait d etre atteint',
+);
+verifier(
+  "le focus n'est pas demande par autoFocus",
+  /* SANS LES COMMENTAIRES : le mot figure dans celui qui explique pourquoi on ne s'en sert
+   * plus, et un controle qui le cherche dans tout le fichier rougirait sur son propre
+   * avertissement. */
+  !/autoFocus/.test(sansCommentaires(boite)),
+  'une boite modale Android ignore un focus demande avant d etre posee',
+);
+verifier(
+  'il est demande une fois la boite affichee',
+  /onShow=\{avecCode \? donnerLaMain : undefined\}/.test(boite),
+);
+verifier(
+  'et differe, le temps que la fenetre soit prete',
+  /minuteur\.current = setTimeout\(\(\) => champ\.current\?\.focus\(\), \d+\);/.test(boite),
+);
+verifier(
+  'le minuteur est annule au demontage',
+  /useEffect\(\(\) => \(\) => \{\n\s*if \(minuteur\.current\) clearTimeout\(minuteur\.current\);/.test(boite),
+  'il ne doit pas reveiller un champ disparu',
+);
+verifier(
+  'apres un refus, le clavier revient tout seul',
+  /setCode\(''\);\n\s*\/\*[\s\S]{0,240}?\*\/\n\s*donnerLaMain\(\);/.test(boite),
+  'se tromper ne doit pas obliger a viser les cases a nouveau',
 );
 verifier(
   'le bouton reste inerte tant que les quatre chiffres ne sont pas saisis',

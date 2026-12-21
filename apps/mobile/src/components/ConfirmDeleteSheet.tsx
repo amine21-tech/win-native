@@ -72,8 +72,28 @@ export function ConfirmDeleteSheet({
     if (!visible) setCode('');
   }, [visible]);
   useEffect(() => {
-    if (erreur) setCode('');
+    if (erreur) {
+      setCode('');
+      /* Apres un refus, le clavier reste ouvert et pret : sans cela, il faut viser a nouveau
+       * les cases pour recommencer, juste apres s'etre trompe. */
+      donnerLaMain();
+    }
   }, [erreur]);
+
+  /* LE FOCUS EST DIFFERE, ET NON DEMANDE PAR `autoFocus`.
+   *
+   * La boite est une fenetre Android a part entiere : au moment ou elle s'affiche, elle n'est
+   * pas encore prete a recevoir la saisie, et un focus demande trop tot est ignore sans erreur
+   * — le champ reste vide et le clavier ne vient pas. On le demande donc une fois la fenetre
+   * posee. Le minuteur est annule au demontage pour ne pas toucher un champ disparu. */
+  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const donnerLaMain = () => {
+    if (minuteur.current) clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(() => champ.current?.focus(), 180);
+  };
+  useEffect(() => () => {
+    if (minuteur.current) clearTimeout(minuteur.current);
+  }, []);
 
   const codeComplet = code.length === 4;
   const bloque = busy || (avecCode && !codeComplet);
@@ -82,7 +102,13 @@ export function ConfirmDeleteSheet({
    * est affiche fige Android puis ferme l'application — defaut rencontre le 24 octobre sur
    * l'ajout et la suppression d'un lieu. */
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onCancel}
+      onShow={avecCode ? donnerLaMain : undefined}
+    >
       {/* Le fond sombre est un FRERE de la boite, jamais son parent : un Pressable parent
           volerait le toucher a ce qu'il contient. */}
       <Pressable style={styles.voile} onPress={busy ? undefined : onCancel} />
@@ -106,33 +132,48 @@ export function ConfirmDeleteSheet({
             <View style={styles.zoneCode}>
               <Text style={styles.codeTitre}>{t('place.deleteCodeTitle')}</Text>
               <Text style={styles.codeAide}>{t('place.deleteCodeHint')}</Text>
-              {/* Les quatre cases ne sont qu'un affichage : la saisie passe par un champ
-                  invisible, clavier numerique, chiffres jamais affiches en clair. */}
-              <Pressable style={styles.cases} onPress={() => champ.current?.focus()}>
-                {[0, 1, 2, 3].map((i) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.caseCode,
-                      { borderColor: erreur ? ROUGE : VERT },
-                    ]}
-                  >
-                    {i < code.length ? <View style={styles.point} /> : null}
-                  </View>
-                ))}
-              </Pressable>
-              <TextInput
-                ref={champ}
-                value={code}
-                onChangeText={(v) => setCode(v.replace(/[^0-9]/g, '').slice(0, 4))}
-                keyboardType="number-pad"
-                maxLength={4}
-                secureTextEntry
-                autoFocus
-                editable={!busy}
-                style={styles.champCache}
-                accessibilityLabel={t('place.deleteCodeTitle')}
-              />
+              {/* LE CHAMP EST POSE SUR LES CASES, ET NON CACHE DANS UN COIN — 21 decembre.
+                *
+                * Il etait auparavant invisible et large d'un pixel (`opacity: 0, width: 1`), les
+                * quatre cases n'etant qu'un dessin dont l'appui appelait `focus()`. SUR ANDROID,
+                * UNE VUE TRANSPARENTE D'UN PIXEL NE PREND PAS LE FOCUS : l'appel etait ignore
+                * sans la moindre erreur, le clavier ne montait jamais, et la suppression etait
+                * impossible — quatre cases vides et un bouton grise, pour toujours. Sur iOS la
+                * meme ligne fonctionne, ce qui rend le defaut invisible a la lecture.
+                *
+                * Desormais le champ REEL couvre exactement la rangee de cases : l'appui tombe
+                * sur lui, c'est le systeme qui ouvre le clavier, et plus personne n'a besoin de
+                * rediriger un toucher. Les cases ne reçoivent plus le toucher (`pointerEvents`)
+                * pour ne pas le lui voler. Le texte est transparent et le curseur masque : ce
+                * qu'on voit reste le dessin des quatre cases et de leurs points. */}
+              <View style={styles.zoneCases}>
+                <View style={styles.cases} pointerEvents="none">
+                  {[0, 1, 2, 3].map((i) => (
+                    <View
+                      key={i}
+                      style={[
+                        styles.caseCode,
+                        { borderColor: erreur ? ROUGE : VERT },
+                      ]}
+                    >
+                      {i < code.length ? <View style={styles.point} /> : null}
+                    </View>
+                  ))}
+                </View>
+                <TextInput
+                  ref={champ}
+                  value={code}
+                  onChangeText={(v) => setCode(v.replace(/[^0-9]/g, '').slice(0, 4))}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
+                  maxLength={4}
+                  secureTextEntry
+                  editable={!busy}
+                  caretHidden
+                  style={styles.champSurCases}
+                  accessibilityLabel={t('place.deleteCodeTitle')}
+                />
+              </View>
               {erreur ? <Text style={styles.codeErreur}>{erreur}</Text> : null}
             </View>
           ) : null}
@@ -239,7 +280,8 @@ const styles = StyleSheet.create({
   zoneCode: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
   codeTitre: { color: TEXTE, fontSize: 15, fontWeight: '700' as const },
   codeAide: { color: '#4B5563', fontSize: 12, textAlign: 'center' },
-  cases: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  zoneCases: { marginTop: spacing.xs },
+  cases: { flexDirection: 'row', gap: spacing.sm },
   caseCode: {
     width: 44,
     height: 52,
@@ -250,6 +292,20 @@ const styles = StyleSheet.create({
     backgroundColor: FOND,
   },
   point: { width: 14, height: 14, borderRadius: 7, backgroundColor: TEXTE },
-  champCache: { position: 'absolute', opacity: 0, width: 1, height: 1 },
+  /* Le champ couvre la rangee de cases. Il est bien VISIBLE au sens d'Android — c'est ce qui
+   * lui permet de prendre le focus — mais son texte et son fond sont transparents, de sorte
+   * que l'on continue de ne voir que les cases dessinees en dessous. */
+  champSurCases: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    color: 'transparent',
+    backgroundColor: 'transparent',
+    textAlign: 'center',
+    fontSize: 1,
+    padding: 0,
+  },
   codeErreur: { color: ROUGE, fontSize: 12, fontWeight: '700' as const, textAlign: 'center' },
 });
