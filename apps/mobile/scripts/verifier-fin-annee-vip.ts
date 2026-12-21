@@ -163,9 +163,7 @@ verifier(
 );
 verifier(
   'et le retour anticipe en rend deja le compte',
-  /return \{\s*
-\s*courrielConfigure: false,\s*
-\s*declasses: nDeclasses,/.test(passe),
+  /return \{\s+courrielConfigure: false,\s+declasses: nDeclasses,/.test(passe),
   'sans boite mail, les fiches finies sont rangees tout de meme',
 );
 verifier(
