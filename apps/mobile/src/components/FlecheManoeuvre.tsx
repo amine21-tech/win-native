@@ -1,5 +1,5 @@
 import Svg, { Path } from 'react-native-svg';
-import { gesteDeManoeuvre, type Geste } from '../navigation/gestes';
+import { estRondPoint, gesteDeManoeuvre, type Geste } from '../navigation/gestes';
 
 /**
  * LA FLECHE DE MANOEUVRE, DESSINEE — point 16.A du client, 29 octobre.
@@ -70,6 +70,21 @@ type ProprietesFleche = { size?: number; couleur?: string } & (
 
 export function FlecheManoeuvre(proprietes: ProprietesFleche) {
   const { size = 80, couleur = '#FFFFFF' } = proprietes;
+
+  /* AUCUNE FLECHE AU ROND-POINT — decision du client du 21 decembre, dont la raison complete
+   * est dans navigation/gestes.ts. La sortie se COMPTE, elle ne se montre pas : aucune des sept
+   * formes ne peut dire << la 2e sortie >> sans mentir sur un anneau ou sur l'autre.
+   *
+   * LE REFUS EST POSE ICI, AU DESSIN, et pas seulement dans le bandeau qui l'appelle. Le
+   * bandeau decide de la place a laisser ; ce refus-ci garantit qu'AUCUN appel, present ou a
+   * venir — la rangee du bas, la miniature de la manoeuvre suivante, un ecran qui n'existe pas
+   * encore — ne pourra redessiner la fleche que le client a demande de retirer.
+   *
+   * Seul un `type` Valhalla peut etre un rond-point. La petite fleche blanche du cote oppose
+   * est donnee par son GESTE : elle ne passe pas par ici, et c'est au bandeau de ne pas la
+   * demander a un rond-point. */
+  if (proprietes.type !== undefined && estRondPoint(proprietes.type)) return null;
+
   const geste = proprietes.geste !== undefined ? proprietes.geste : gesteDeManoeuvre(proprietes.type);
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">

@@ -82,6 +82,12 @@ jobs:
       - name: Supprimer une adresse demande le code a quatre chiffres
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-code-suppression.ts
 
+      # LA FLECHE EST CE QU'ON REGARDE AU VOLANT, ET UNE FLECHE FAUSSE EST CRUE. Cette etape
+      # garde deux choses : qu'aucune fleche ne contredise sa phrase, et qu'aucune ne
+      # reapparaisse au rond-point, ou la sortie se compte et ne se montre pas.
+      - name: Les fleches disent la verite, et se taisent au rond-point
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-fleche-manoeuvre.ts
+
       # AUCUN APK NE PART AVEC UN PRIX QUI VIENT DU TELEPHONE. Un montant envoye par
       # l'application est un montant qu'un appareil modifie peut changer, et un montant ecrit
       # dans l'application installee ne se corrige plus sans republier. Les deux defauts sont

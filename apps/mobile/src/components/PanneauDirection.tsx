@@ -7,6 +7,7 @@ import { useHaloVerrou } from './useHaloVerrou';
 import { seuilClignotementM } from '../navigation/grandAxe';
 import { BLANC_FLECHE, OR_FLECHE } from '../navigation/haloFleche';
 import { flecheBlancheOpposee } from '../navigation/flecheOpposee';
+import { estRondPoint } from '../navigation/gestes';
 import { TAILLE_MINIATURE } from '../navigation/petitesFleches';
 import { localizedInstruction, roadRef } from '../navigation/instructions';
 import type { Maneuver } from '../navigation/routing';
@@ -264,6 +265,30 @@ export function PanneauDirection({
   const blanche = flecheBlancheOpposee(maneuver.type);
 
   /**
+   * LE ROND-POINT N'ALLUME AUCUNE FLECHE — decision du client, 21 decembre 2026.
+   *
+   *   << Faire en sorte d'eviter que des fleches directionnelles apparaissent au niveau des
+   *   ronds-points. Lorsque le trace traverse un rond-point, il n'y aura pas d'indication, il
+   *   n'y aura pas de fleche clignotante. >>
+   *
+   * La raison est dans navigation/gestes.ts : la sortie d'un anneau se COMPTE, elle ne se
+   * montre pas, et sa capture du 21 decembre montrait une fleche qui monte tout droit sous la
+   * phrase << prenez la 2e sortie >>.
+   *
+   * CE QUE CELA ETEINT, ET CE QUE CELA GARDE. Eteint : la grande fleche, son anneau pulsant, la
+   * petite doree a badge et la petite blanche du cote oppose — tout ce qui montre une
+   * direction. Garde : la distance, le numero de route, LA PHRASE avec le numero de sortie, et
+   * le nom de la rue. Le conducteur perd un dessin faux et ne perd aucun renseignement.
+   *
+   * IL N'Y A PAS DE SEUIL EN METRES A ECRIRE. Il parle de cent cinquante metres parce que c'est
+   * la que les fleches s'allumaient ; mais la manoeuvre affichee EST deja celle du rond-point
+   * bien avant cette distance. Ne rien dessiner tant qu'elle est a l'ecran couvre sa demande
+   * entierement, et un seuil de plus serait un nombre a maintenir — et une fleche qui
+   * reapparaitrait a cent soixante metres.
+   */
+  const rondPoint = estRondPoint(maneuver.type);
+
+  /**
    * LES DEUX FLECHES CLIGNOTENT ENSEMBLE — point 1 du 21 novembre.
    *
    * << Les petites fleches clignotent EN MEME TEMPS que la grande. >>
@@ -311,14 +336,19 @@ export function PanneauDirection({
             ELLE RESTE AFFICHEE HORS DE LA ZONE, en blanc. Son code Android la cache
             (`View.GONE`) ; appliquer cela ferait disparaitre toute indication de direction sur
             une ligne droite de deux kilometres. */}
-        <View style={styles.carreFleche}>
-          {clignoter ? <HaloFleche taille={TAILLE_FLECHE} rayon={TAILLE_FLECHE / 2} /> : null}
-          <FlecheManoeuvre
-            type={maneuver.type}
-            size={TAILLE_FLECHE}
-            couleur={clignoter ? OR_FLECHE : BLANC_FLECHE}
-          />
-        </View>
+        {/* LE CARRE DISPARAIT AVEC SA FLECHE au rond-point : un carre vide de quatre-vingts
+            points ressemble a une image qui n'a pas pu se charger, et la phrase — la plus
+            longue de toutes, puisqu'elle porte le numero de sortie — recupere sa largeur. */}
+        {rondPoint ? null : (
+          <View style={styles.carreFleche}>
+            {clignoter ? <HaloFleche taille={TAILLE_FLECHE} rayon={TAILLE_FLECHE / 2} /> : null}
+            <FlecheManoeuvre
+              type={maneuver.type}
+              size={TAILLE_FLECHE}
+              couleur={clignoter ? OR_FLECHE : BLANC_FLECHE}
+            />
+          </View>
+        )}
 
         <View style={styles.textes}>
           <View style={styles.distanceLigne}>
@@ -373,7 +403,10 @@ export function PanneauDirection({
           {/* SON ANNEAU EST DANS LE COMPOSANT, et non autour de lui : elle n'existe que dans
               la zone de declenchement, donc elle n'a aucune condition a porter. Les deux
               anneaux lisent la meme valeur de module — << animation synchronisee >>. */}
-          {clignoter ? (
+          {/* LA PAIRE DE MINIATURES SUIT LA GRANDE FLECHE : au rond-point, elles s'eteignent
+              avec elle. Les laisser serait garder la fleche clignotante que le client demande
+              de retirer, en plus petit. */}
+          {clignoter && !rondPoint ? (
             <>
               {/* ================================================================================
                   LA PETITE FLECHE BLANCHE DU COTE OPPOSE — document « Flèches v2 », page 1.
@@ -417,6 +450,9 @@ export function PanneauDirection({
                   fleche transparente, grise, invisible ou reduite en opacite hors zone de
                   blink >>. Le texte qui la suit garde ses 85 %, lui : c'est un mot, pas une
                   fleche, et l'attenuer est ce qui le place au second plan sans l'effacer. */}
+              {/* << puis Quittez le rond-point >> : la deuxieme ligne de sa capture portait elle
+                  aussi une fleche. `FlecheManoeuvre` ne dessine rien pour un rond-point — le
+                  << puis >> et sa phrase restent seuls. */}
               <FlecheManoeuvre type={suivante!.type} size={TAILLE_MINIATURE} couleur="#FFFFFF" />
               <Text style={styles.suivanteTexte} numberOfLines={1}>
                 {t('nav.then')} {localizedInstruction(suivante!, lang)}

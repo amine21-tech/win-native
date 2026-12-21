@@ -21,7 +21,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { gesteDeManoeuvre, type Geste } from '../src/navigation/gestes';
+import { estRondPoint, gesteDeManoeuvre, type Geste } from '../src/navigation/gestes';
 import { localizedInstruction } from '../src/navigation/instructions';
 
 let fautes = 0;
@@ -131,10 +131,13 @@ console.log("\nLA FLECHE DU BANDEAU CLIGNOTE AU SEUIL D ANTICIPATION, SUR GRAND 
  *
  * CE N'ETAIT PAS LA RANGEE DE VOIES qui manquait — elle clignotait deja. C'etait la GRANDE
  * fleche de la consigne, celle de quatre-vingts points, celle qu'on regarde vraiment. */
-const panneau = readFileSync(
-  join(__dirname, '..', 'src', 'components', 'PanneauDirection.tsx'),
-  'utf8',
-);
+/* LES FICHIERS DU DEPOT SONT POSES EN CRLF. Une ancre ecrite en \n n'y trouve rien — et un
+ * controle qui ne trouve rien a lire passe au vert sans avoir rien prouve. On normalise donc a
+ * la lecture, une fois pour toutes. */
+const lire = (...morceaux: string[]) =>
+  readFileSync(join(__dirname, '..', ...morceaux), 'utf8').replace(/\r\n/g, '\n');
+
+const panneau = lire('src', 'components', 'PanneauDirection.tsx');
 /* ========================================================================================
  * CE QUI SIGNALE LA MANOEUVRE N'EST PLUS UNE OPACITE — CORRECTIF AADOU, CORRECTION 1
  * ========================================================================================
@@ -209,9 +212,97 @@ verifier(
   '<< TOUTES les directions declenchent le clignotement >>',
 );
 
+/* ==========================================================================================
+ * AU ROND-POINT, LA FLECHE SE TAIT — decision du client, 21 decembre 2026.
+ *
+ * CE QUE LES CONTROLES CI-DESSUS NE POUVAIENT PAS VOIR. Ils comparent le COTE de la phrase au
+ * cote de la fleche. Or << Entrez dans le rond-point et prenez la 2e sortie >> n'annonce aucun
+ * cote : la comparaison ne s'applique pas, et la fleche qui montait tout droit sous cette
+ * phrase passait le controle sans rien faire rougir. C'est exactement le defaut que le client a
+ * photographie a quarante metres d'un anneau.
+ *
+ * On ne le repare pas en dessinant une meilleure fleche : la sortie se COMPTE, elle ne se montre
+ * pas (le raisonnement complet est dans navigation/gestes.ts). On le repare en n'en dessinant
+ * aucune, et c'est cela qu'il faut desormais prouver.
+ * ========================================================================================== */
+console.log('\nAU ROND-POINT : AUCUNE FLECHE, ET LA PHRASE RESTE');
+
+const VINGT_SIX = 26;
+const VINGT_SEPT = 27;
+
+verifier(
+  "l'entree dans l'anneau est reconnue",
+  estRondPoint(VINGT_SIX),
+  'type 26 — celui de sa capture',
+);
+verifier(
+  'la sortie aussi',
+  estRondPoint(VINGT_SEPT),
+  "<< puis Quittez le rond-point >> : la deuxieme ligne portait elle aussi une fleche",
+);
+{
+  const autres: number[] = [];
+  for (let type = 0; type <= 29; type += 1) {
+    if (type !== VINGT_SIX && type !== VINGT_SEPT && estRondPoint(type)) autres.push(type);
+  }
+  verifier(
+    'et AUCUNE autre manoeuvre ne perd sa fleche',
+    autres.length === 0,
+    autres.length ? `types ${autres.join(', ')}` : 'les vingt-huit autres gardent la leur',
+  );
+}
+
+const dessin = lire('src', 'components', 'FlecheManoeuvre.tsx');
+verifier(
+  'le dessin lui-meme refuse les ronds-points',
+  /if \(proprietes\.type !== undefined && estRondPoint\(proprietes\.type\)\) return null;/.test(dessin),
+  "aucun appel, meme a venir, ne peut redessiner ce qui a ete retire",
+);
+verifier(
+  'le refus est pose AVANT le trace',
+  dessin.indexOf('return null;') < dessin.indexOf('<Svg'),
+);
+verifier(
+  'une fleche donnee par son geste passe toujours',
+  /proprietes\.type !== undefined &&/.test(dessin),
+  'la petite blanche du cote oppose n a pas de type Valhalla a donner',
+);
+
+verifier(
+  'le bandeau decide une seule fois',
+  /const rondPoint = estRondPoint\(maneuver\.type\);/.test(panneau),
+  'deux calculs de la meme regle finissent par differer',
+);
+verifier(
+  'la grande fleche et son anneau disparaissent ensemble',
+  /\{rondPoint \? null : \(\n\s*<View style=\{styles\.carreFleche\}>/.test(panneau),
+  'un carre vide de quatre-vingts points ressemble a une image manquante',
+);
+verifier(
+  'la paire de miniatures s eteint avec elle',
+  /\{clignoter && !rondPoint \? \(/.test(panneau),
+  "sinon la fleche clignotante reste, en plus petit",
+);
+{
+  /* LA PHRASE EST CE QUI REMPLACE LA FLECHE : elle porte le numero de la sortie, qui est le
+   * seul renseignement utile. Si elle disparaissait avec le dessin, le rond-point ne serait
+   * plus annonce du tout — ce serait un defaut bien pire que celui qu'on repare. */
+  const i = panneau.indexOf('const rondPoint = estRondPoint');
+  const apres = i < 0 ? '' : panneau.slice(i);
+  verifier(
+    'la phrase, elle, reste affichee',
+    /\{localizedInstruction\(maneuver, lang\)\}/.test(apres) && !/rondPoint[^\n]*localizedInstruction/.test(apres),
+    "<< prenez la 2e sortie >> est ce qui remplace le dessin",
+  );
+  verifier(
+    'la distance aussi',
+    /\{formatDistance\(distanceM\)\}/.test(apres) && !/rondPoint[^\n]*formatDistance/.test(apres),
+  );
+}
+
 console.log(
   fautes === 0
-    ? '\nLa fleche du bandeau montre ce que la phrase annonce.\n'
+    ? '\nLa fleche du bandeau montre ce que la phrase annonce, et se tait au rond-point.\n'
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);

@@ -83,3 +83,38 @@ const GESTES: Record<number, Geste> = {
 export function gesteDeManoeuvre(type: number): Geste {
   return GESTES[type] ?? 'tout-droit';
 }
+
+/**
+ * LES RONDS-POINTS N'ONT PAS DE FLECHE — decision du client, 21 decembre 2026, capture a
+ * l'appui.
+ *
+ * CE QU'IL A VU. A quarante metres d'un rond-point, le bandeau annoncait << Entrez dans le
+ * rond-point et prenez la 2e sortie >> en dessinant une fleche qui MONTE TOUT DROIT. Le type 26
+ * de Valhalla — entrer dans un rond-point — n'etait dans aucune table : il tombait sur le geste
+ * par defaut, celui qui ne fait rien faire. La fleche contredisait sa propre phrase, au moment
+ * exact ou le conducteur arrive sur l'anneau.
+ *
+ * POURQUOI ON NE LA CORRIGE PAS, ON LA SUPPRIME. On pourrait croire qu'il suffit de dessiner la
+ * bonne direction. Mais AUCUNE des sept formes ne dit la verite d'un rond-point : la sortie se
+ * compte, elle ne se montre pas. << Prenez la 2e sortie >> peut geometriquement signifier tout
+ * droit, a droite ou presque demi-tour selon l'anneau, et le meme rond-point se prend
+ * differemment selon l'endroit ou on y entre. Une fleche juste pour un rond-point serait fausse
+ * pour le suivant. Le client l'a tranche ainsi : << faire en sorte qu'il n'y ait pas
+ * d'activation des fleches au niveau des ronds-points >>.
+ *
+ * LE TEXTE, LUI, RESTE — et il porte le seul renseignement qui compte, le NUMERO de la sortie.
+ * C'est la phrase de Valhalla, qui est juste ; c'etait la fleche qui mentait. Sans fleche, elle
+ * dispose en plus de toute la largeur du bandeau, la ou elle etait jusqu'ici serree en deux
+ * lignes retrecies a cote d'un dessin faux.
+ *
+ * DEUX TYPES, ET NON UN. 26 est l'entree, 27 la sortie — << puis Quittez le rond-point >>, la
+ * seconde ligne de sa capture. Les deux sont au niveau du rond-point ; n'en traiter qu'un
+ * laisserait une fleche sur la ligne du dessous.
+ *
+ * (27 garde sa ligne dans la table des gestes au-dessus. Elle n'est plus lue pour le bandeau,
+ * mais la table decrit des gestes du volant, pas ce qui s'affiche, et une entree retiree serait
+ * une regle perdue le jour ou une autre partie de l'application la demandera.)
+ */
+export function estRondPoint(type: number): boolean {
+  return type === 26 || type === 27;
+}
