@@ -150,10 +150,23 @@ verifier(
   !/DELETE FROM places/.test(passe) && !/deleted_at/.test(passe),
   '<< les donnees (photos, video, coordonnees) sont conservees >>',
 );
+/* COMPARER DEUX POSITIONS DANS LE FICHIER NE PROUVAIT PAS GRAND-CHOSE — vu par mutation.
+ *
+ * Ce qui doit etre vrai n'est pas que le declassement soit ECRIT plus haut : c'est qu'il ait
+ * DEJA EU LIEU quand la passe s'arrete faute de boite mail. La preuve en est que le retour
+ * anticipe sait en rendre le compte : une valeur qu'il ne pourrait pas connaitre si le
+ * declassement se trouvait derriere lui. */
 verifier(
   "le declassement passe AVANT les courriels dans la passe",
   passe.indexOf("SET statut = 'expire'") < passe.indexOf('courrielConfigure()'),
   "il ne depend d'aucune boite mail pour etre juste",
+);
+verifier(
+  'et le retour anticipe en rend deja le compte',
+  /return \{\s*
+\s*courrielConfigure: false,\s*
+\s*declasses: nDeclasses,/.test(passe),
+  'sans boite mail, les fiches finies sont rangees tout de meme',
 );
 verifier(
   "l'application connait le quatrieme etat",
