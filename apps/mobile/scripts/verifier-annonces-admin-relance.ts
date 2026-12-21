@@ -201,10 +201,24 @@ verifier(
  * des deux parte seul. */
 {
   const VIP = sansCommentaires(lire('src', 'routes', 'abonnementsVip.ts'));
+  /* CHERCHER << en_attente_vip >> DANS TOUT LE FICHIER NE PROUVAIT RIEN — vu par mutation.
+   *
+   * La chaine y figure DEUX fois : la souscription qui la pose, et la validation qui l'exige.
+   * Un controle qui se contente de la trouver reste donc vert quand la souscription publie
+   * directement — la seconde occurrence suffit a le satisfaire. C'est le meme defaut que celui
+   * trouve en tranche 2, et il se reconnait a ceci : un controle qui cherche un motif present
+   * a plusieurs endroits ne dit rien de l'endroit qui compte. Les deux moities sont donc
+   * ancrees separement, chacune sur SON verbe. */
   verifier(
-    "une fiche VIP reste invisible jusqu'a la validation, elle aussi",
-    /status = 'en_attente_vip'/.test(VIP) && /SET is_partner = true, status = 'published'/.test(VIP),
-    'enregistree, payee, mais hors de la carte tant que le versement n a pas ete verifie',
+    'la souscription met la fiche hors de la carte',
+    /UPDATE places SET status = 'en_attente_vip', updated_at = now\(\)/.test(VIP),
+    'enregistree, payee, mais invisible tant que le versement n a pas ete verifie',
+  );
+  verifier(
+    'et seule la validation la rend visible, pour ce qui attendait',
+    /SET is_partner = true, status = 'published'/.test(VIP) &&
+      /WHERE id = \$\{placeId\} AND status = 'en_attente_vip'/.test(VIP),
+    'la meme phrase du client vaut pour le VIP et pour les annonces',
   );
 }
 
