@@ -852,7 +852,7 @@
     "photosHint": "Jusqu’à {{max}} photos : le local, l’équipe, le chantier.",
     "photoPermission": "Autorisez l'accès aux photos pour en ajouter une.",
     "searchRadius": "Rayon de recherche : {{km}} km",
-    "vipChip": "★ VIP"
+    "vipChip": "& ★ VIP"
   },
   "share": {
     "title": "Position WIN DZ",

@@ -77,6 +77,13 @@ export function CategoryChips({ onPick, onEmploi, colors }: Props) {
                 mesure pres du double du plus large des autres boutons de la rangee, et le
                 pousserait hors de l'ecran sur un telephone etroit. En dessous, le bouton garde
                 sa largeur et la mention se lit quand meme.
+                LE << & >> A ETE AJOUTE LE 22 DECEMBRE, et c'est une question de continuite :
+                la page qui s'ouvre s'appelle « Emploi & VIP », le bouton disait « Emploi
+                ★ VIP ». Deux noms pour une seule rubrique, a un doigt d'ecart.
+                EN ARABE ET EN DERJA, LA CONJONCTION EST « و », et non l'esperluette — c'est
+                celle que portent deja les en-tetes de la page dans ces deux langues. Recopier
+                le signe latin aurait donne, dans les deux, un bouton qui ne se lit pas comme
+                l'ecran qu'il ouvre. Le libelle est donc traduit, pas decore.
                 EN OR, ici, et c'est l'exception a la correction C5 du 31 octobre : celle-ci
                 visait le LIBELLE de la rubrique, qui devait rester lisible au soleil comme les
                 autres. Cette ligne-ci n'est pas un libelle mais une marque — elle doit se

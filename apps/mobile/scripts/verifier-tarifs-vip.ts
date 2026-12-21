@@ -292,6 +292,27 @@ verifier(
   "le bouton d'accueil porte « ★ VIP » sous « Emploi »",
   /t\('jobs\.shortTitle'\)/.test(chips) && /t\('jobs\.vipChip'\)/.test(chips),
 );
+/* LE BOUTON ANNONCE LE TITRE DE LA PAGE QU'IL OUVRE — demande du 22 decembre 2026.
+ *
+ * La page s'appelle « Emploi & VIP » depuis l'origine du module ; le bouton de l'accueil, lui,
+ * disait « Emploi ★ VIP ». Deux noms pour une seule rubrique, a un doigt d'ecart.
+ *
+ * CE CONTROLE EST ECRIT PAR LANGUE, et non sur le signe « & » : en arabe et en derja la
+ * conjonction est « و ». Exiger l'esperluette partout aurait fige dans le depot un bouton
+ * illisible dans deux des cinq langues — et l'aurait fait au nom de la coherence. */
+for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
+  const dico = JSON.parse(lire(`apps/mobile/src/i18n/locales/${langue}.json`)) as {
+    jobs?: { headerTitle?: string; vipChip?: string };
+  };
+  const entete = dico.jobs?.headerTitle ?? '';
+  const chip = dico.jobs?.vipChip ?? '';
+  const conjonction = entete.includes(' و ') ? 'و' : '&';
+  verifier(
+    `${langue} : le bouton porte la conjonction de l'en-tete`,
+    chip.startsWith(`${conjonction} `) && chip.includes('★'),
+    `en-tete « ${entete} », bouton « ${chip} »`,
+  );
+}
 verifier(
   'les deux cartes sont en tete du module Emploi',
   /<CartesEmploiVip onVip=\{onVip\} \/>/.test(jobsSheet),
