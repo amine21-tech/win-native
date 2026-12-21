@@ -307,7 +307,15 @@ function finAccolade(source: string, debut: number): number {
 }
 
 const RANGEE = PANNEAU.slice(PANNEAU.indexOf('styles.suivante'));
-const ouvertureDoree = RANGEE.indexOf('{clignoter ? ');
+/* L'ANCRE NE RECOPIE PLUS LA CONDITION, ELLE LA TROUVE — 21 decembre 2026.
+ *
+ * Elle epelait `{clignoter ? `. Le jour ou la condition s'est enrichie d'un terme — au rond-
+ * point, les miniatures s'eteignent avec la grande fleche, donc `{clignoter && !rondPoint ? ` —
+ * ce controle est devenu ROUGE sans que rien de ce qu'il garde ait bouge. Ce qu'il garde est la
+ * PLACE de la miniature, a l'interieur de la branche de declenchement ; le texte du test, lui,
+ * est verifie par verifier-fleche-manoeuvre.ts. Un controle qui epelle une condition rougit a
+ * chaque terme ajoute, et on finit par le desarmer pour avancer. */
+const ouvertureDoree = RANGEE.search(/\{clignoter(?: && [^?]+)? \? /);
 const finDoree = finAccolade(RANGEE, ouvertureDoree);
 verifier(
   'et elle n apparait QU AVEC la doree, dans la zone de declenchement',
