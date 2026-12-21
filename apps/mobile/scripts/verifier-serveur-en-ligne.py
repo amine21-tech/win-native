@@ -166,6 +166,23 @@ else:
               % (n_serre, n_large))
 
 print('')
+print('LES PREMIERES FRAPPES D UNE RECHERCHE')
+# LA RECHERCHE SE FAIT A LA FRAPPE : avant << alger >>, le telephone a deja demande << a >> et
+# << al >>. Ces deux-la ont rendu 500 (42P10) jusqu'au 21 decembre 2026, parce que les mots de
+# moins de trois lettres sont ecartes et qu'il restait alors un entier nu dans le ORDER BY, que
+# PostgreSQL lit comme un numero de colonne. Aucun des soixante-quinze verificateurs du depot
+# ne pouvait le voir : il faut que la requete parte vraiment.
+# ON LIT LE CODE AVANT LE CORPS : un 500 porte un corps sans << items >>, donc indistinguable
+# d'une zone vide si l'on se fie au corps seul (la lecon du 25 novembre).
+for saisie in ('a', 'al', 'alger'):
+    code_r, _ = demander('/places/search?q=%s&limit=1' % saisie)
+    verifier(
+        'la recherche de « %s » aboutit' % saisie,
+        code_r == 200,
+        'code %s' % code_r if code_r != 200 else 'une saisie courte est une saisie en cours',
+    )
+
+print('')
 print('FICHE VIP PREMIUM - LES DEUX CHAMPS ARRIVENT JUSQU AU TELEPHONE')
 _, rech = demander('/places/search?q=clinique&lat=36.75&lng=3.06')
 items = (rech or {}).get('items', [])
