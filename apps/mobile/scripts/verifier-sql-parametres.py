@@ -134,6 +134,55 @@ verifier(
     'il est compare a un count(*)::int : autant le dire',
 )
 
+print("UN ENTIER NU DANS UN ORDER BY N'EST PAS UN NOMBRE : C'EST UN RANG")
+"""
+LE SECOND PIEGE DU MEME GENRE, TROUVE LE 21 DECEMBRE EN SONDANT LA PRODUCTION.
+
+GET /places/search repondait 500 des que la saisie faisait moins de trois lettres. searchWords
+ecarte les mots trop courts, si bien que << a >> ou << al >> laissait une constante seule dans
+le tri du nom. Or PostgreSQL ne lit pas un entier nu d'un ORDER BY comme un nombre a trier : il
+y voit un NUMERO DE COLONNE. Il repondait donc << ORDER BY position 0 is not in select list >>,
+code 42P10, et refusait la requete entiere — les deux premieres frappes de chaque recherche
+etaient perdues, pour tout le monde, depuis que ce tri existe.
+
+CE N'EST PAS LE MEME DEFAUT QUE CELUI DU HAUT, et c'est pourquoi il a sa propre section : la,
+un parametre manquait de type ; ici, une constante en avait un de trop — celui de rang. Les deux
+se ressemblent sur un point qui compte : la requete ne part pas du tout, et la route rend 500
+sans que rien dans le depot ne rougisse.
+"""
+# `code` ci-dessus ne contient que reports.ts : la section precedente ne regarde que lui. Ce
+# balayage-ci doit voir TOUT apps/api/src, sinon il se felicite dans le vide — c'est exactement
+# ce qu'il a fait au premier jet, en repondant << aucun entier nu >> apres avoir lu un fichier
+# qui n'en contient pas.
+ENTIER_NU = re.compile(r": sql`(\d+)`")
+nus = []
+for dossier, _, fichiers in os.walk(RACINE):
+    for nom in sorted(fichiers):
+        if not nom.endswith('.ts'):
+            continue
+        brut = io.open(os.path.join(dossier, nom), encoding='utf-8').read().replace('\r\n', '\n')
+        propre = re.sub(r'//[^\n]*', ' ', re.sub(r'/\*[\s\S]*?\*/', ' ', brut))
+        for trouve in ENTIER_NU.findall(propre):
+            nus.append('%s: %s' % (nom, trouve))
+
+verifier(
+    'aucune branche de gabarit ne rend un entier nu',
+    not nus,
+    '; '.join(nus) if nus else 'un tel zero finit dans un ORDER BY, et y devient un rang',
+)
+
+recherche = io.open(os.path.join(RACINE, 'routes', 'places.ts'), encoding='utf-8').read()
+verifier(
+    'le tri du nom dans la recherche porte un type',
+    'sql`0::int`' in recherche,
+    "c'est la branche prise des que la saisie fait moins de trois lettres",
+)
+verifier(
+    'et le recit de ce 500-la est garde avec lui',
+    '42P10' in recherche,
+    'le prochain qui touchera ce tri doit savoir ce qu il risque',
+)
+
 print('')
 if fautes:
     print('A CORRIGER : %d probleme(s).' % len(fautes))

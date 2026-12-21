@@ -333,7 +333,16 @@ const routes: FastifyPluginAsync = async (app) => {
       ORDER BY ${estVip} DESC,
                -- Le lieu dont le NOM contient ce qui a ete tape passe avant ceux qui ne
                -- remontent que par leur categorie.
-               (${words.length ? sql.join(words.map((w) => sql`(win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%')::int`), sql` + `) : sql`0`}) DESC,
+               -- UN ZERO TRANSTYPE, ET NON UN ZERO NU : UNE RECHERCHE D'UNE OU DEUX LETTRES
+               -- RENDAIT 500. Les mots de moins de trois lettres sont ecartes (searchWords),
+               -- donc taper << a >> ou << al >> laissait ici une constante seule. Postgres lit
+               -- un entier nu dans un ORDER BY comme un NUMERO DE COLONNE : il repondait
+               -- << ORDER BY position 0 is not in select list >> (42P10) et refusait TOUTE la
+               -- requete. Les deux premieres frappes de chaque recherche etaient donc perdues.
+               -- Le transtypage en fait une expression, que plus rien ne peut confondre avec
+               -- un rang. Defaut anterieur au module VIP, trouve en sondant la production le
+               -- 21 decembre 2026.
+               (${words.length ? sql.join(words.map((w) => sql`(win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%')::int`), sql` + `) : sql`0::int`}) DESC,
                score DESC,
                "distanceM" ASC NULLS LAST
       LIMIT ${limit}
