@@ -111,6 +111,103 @@ function ecranEmploi(): string {
 }
 const LANGUES = ['fr', 'en', 'ar', 'dz', 'kab'] as const;
 
+/** La route qui CREE une annonce, isolee du reste du fichier. */
+function creation(): string {
+  const i = JOBS.indexOf("app.post('/jobs'");
+  if (i < 0) return '';
+  const fin = JOBS.indexOf("app.get('/jobs/mine'", i);
+  return JOBS.slice(i, fin < 0 ? JOBS.length : fin);
+}
+
+/** La liste publique, celle que lisent les chercheurs d'emploi. */
+function listePublique(): string {
+  const i = JOBS.indexOf("app.get('/jobs'");
+  if (i < 0) return '';
+  const fin = JOBS.indexOf("app.post('/jobs'", i);
+  return JOBS.slice(i, fin < 0 ? JOBS.length : fin);
+}
+
+/* ------------------------------------------------------------------ */
+console.log("\nRIEN N'EST VISIBLE TANT QUE LE PAIEMENT N'EST PAS VALIDE");
+
+/* LA PROTECTION CONTRE LES ENREGISTREMENTS GRATUITS — regle nommee par le client le
+ * 21 decembre 2026 :
+ *
+ *   << Rien n'est visible en VIP, ni aucune annonce d'emploi, tant que l'administrateur n'a pas
+ *   valide le paiement. C'est la protection contre les enregistrements gratuits, et dans le cas
+ *   normal ils seront publies. >>
+ *
+ * CE QUE CE BLOC GARDE EXISTE DEJA : il ne change rien, il empeche de le defaire. C'est la
+ * seule regle du module Emploi dont la violation ne se voit NULLE PART — ni erreur, ni ecran
+ * different, ni journal. Une annonce creee << active >> s'afficherait exactement comme une
+ * annonce payee ; personne ne remarquerait rien, sinon que plus personne ne paie. Et le jour ou
+ * on s'en apercevrait, les annonces gratuites seraient deja en ligne et il faudrait choisir
+ * entre les retirer et laisser passer.
+ *
+ * TROIS FACONS DE LA DEFAIRE SANS LE VOULOIR, et c'est pourquoi il y a trois controles :
+ *   — nommer `status` dans l'INSERT (une colonne de plus dans une liste de vingt-trois) ;
+ *   — elargir le filtre de la liste publique en ajoutant << ou en attente >> pour depanner un
+ *     annonceur presse ;
+ *   — retirer `AND status = 'pending'` de la validation, ce qui permettrait de reactiver une
+ *     annonce refusee ou expiree sans nouveau paiement. */
+verifier(
+  "la base cree une annonce EN ATTENTE, et c'est elle qui le decide",
+  /status\s+text NOT NULL DEFAULT 'pending'/.test(
+    sansCommentaires(lire('db', 'migrations', '0006_job_offers.sql')),
+  ),
+  'un defaut en base tient meme si une route oublie la colonne',
+);
+verifier(
+  "et la route de creation n'ecrit PAS ce champ",
+  creation().length > 0 && !/status/.test(creation().slice(0, creation().indexOf('RETURNING id'))),
+  "une colonne de plus dans l'INSERT suffirait a publier sans payer",
+);
+verifier(
+  "la creation ne prononce jamais le mot « active »",
+  creation().length > 0 && !/'active'/.test(creation()),
+  'ni par une formule particuliere, ni par un renouvellement',
+);
+verifier(
+  "la liste publique ne montre que les annonces actives",
+  /WHERE status = 'active'/.test(listePublique()),
+  "c'est la seule route que lisent les chercheurs d'emploi",
+);
+verifier(
+  "elle ne montre pas non plus celles qui attendent",
+  listePublique().length > 0 && !/'pending'/.test(listePublique()),
+  "<< ou en attente >>, ajoute pour depanner un annonceur presse, ouvrirait la porte a tous",
+);
+verifier(
+  "seule la validation publie, et seulement ce qui attend",
+  /* `\s+` et non `,\n\s*` : `lire` rend le fichier tel quel, et le depot est en CRLF. */
+  /SET status = 'active',\s+activated_by = \$\{req\.admin!\.id\},[\s\S]{0,600}?AND status = 'pending'/.test(
+    routeDe('/admin/jobs/:id/activate'),
+  ),
+  'sans cette condition, une annonce refusee se rallumerait sans nouveau paiement',
+);
+verifier(
+  "la duree payee ne commence qu'a la publication",
+  /expires_at = now\(\) \+ \(/.test(routeDe('/admin/jobs/:id/activate')) &&
+    !/expires_at/.test(creation()),
+  'les jours passes a attendre une validation ne sont pas des jours de visibilite',
+);
+verifier(
+  "l'employeur n'est pas laisse croire que son annonce est en ligne",
+  !/onPublished/.test(FORMULAIRE),
+  "une annonce qui vient d'etre envoyee n'apparait dans aucune liste : il n'y a rien a rafraichir",
+);
+/* LA MEME REGLE POUR LE VIP, CHERCHEE DANS LA ROUTE DU VIP. Le client a nomme les deux dans la
+ * meme phrase ; les garder dans deux fichiers que rien ne relie, c'est accepter qu'un jour l'un
+ * des deux parte seul. */
+{
+  const VIP = sansCommentaires(lire('src', 'routes', 'abonnementsVip.ts'));
+  verifier(
+    "une fiche VIP reste invisible jusqu'a la validation, elle aussi",
+    /status = 'en_attente_vip'/.test(VIP) && /SET is_partner = true, status = 'published'/.test(VIP),
+    'enregistree, payee, mais hors de la carte tant que le versement n a pas ete verifie',
+  );
+}
+
 /* ------------------------------------------------------------------ */
 console.log("\nLES QUATRE GESTES DE L ADMINISTRATEUR EXISTENT");
 
