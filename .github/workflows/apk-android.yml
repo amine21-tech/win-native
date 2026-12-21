@@ -104,6 +104,14 @@ jobs:
       - name: La souscription VIP exige la presence, et un refus ne cache pas une adresse
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-abonnement-vip.ts
 
+      # UN ABONNEMENT QUI NE FINIT JAMAIS NE SE VOIT PAS. Une fiche payee un an resterait mise
+      # en avant trois ans sans que personne ne s'en plaigne : ni le commercant qui en profite,
+      # ni le client qui l'ignore. Cette etape garde la regle d'or — le VIP est CALCULE a
+      # chaque lecture —, les deux rappels, le declassement, et le renouvellement qui ne fait
+      # perdre aucun jour paye.
+      - name: Un abonnement VIP finit tout seul, et se renouvelle sans perdre un jour
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-fin-annee-vip.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

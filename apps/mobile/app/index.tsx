@@ -35,7 +35,8 @@ import { CategoryChips } from '../src/components/CategoryChips';
 import { JobsSheet } from '../src/components/JobsSheet';
 import { VipPresentationSheet } from '../src/components/VipPresentationSheet';
 import { VipPaiementSheet, type DemandeVip } from '../src/components/VipPaiementSheet';
-import { VipAttenteSheet } from '../src/components/VipAttenteSheet';
+import { VipAttenteSheet, RENOUVELLEMENT_OUVERT_J, joursAvant } from '../src/components/VipAttenteSheet';
+import { useAbonnementVip } from '../src/vip/useAbonnementVip';
 import { PublishJobSheet } from '../src/components/PublishJobSheet';
 import { ConsentGate } from '../src/components/ConsentGate';
 import { Header } from '../src/components/Header';
@@ -794,6 +795,15 @@ export default function MapScreen() {
    * s'affichent pas toujours dans le bon ordre, et l'on ne lit pas les annonces pendant qu'on
    * regarde ce que coute une adresse VIP. */
   const [vipOpen, setVipOpen] = useState(false);
+
+  /* L'ABONNEMENT DE CET APPAREIL, LU DES L'ACCUEIL — et c'est ce qui transforme la carte doree
+   * en rappel.
+   *
+   * Sans cela, un commercant deja VIP qui appuie sur la carte doree retombe sur la page de
+   * presentation : << 5000 DA par an, voici les avantages >>, comme s'il n'avait rien paye. Ce
+   * qu'il vient chercher, c'est l'etat de SA fiche et la date de fin. La requete est legere et
+   * ne se rafraichit toute seule que tant qu'une demande attend une reponse. */
+  const { abonnement: monAbonnement } = useAbonnementVip();
   /* LE PARCOURS DE SOUSCRIPTION, ECRANS 4 A 6.
    *
    * Trois etats et non un seul, parce que les trois ecrans s'enchainent sans retour en arriere
@@ -3747,7 +3757,10 @@ ${t(`report.badge_${report.kind}`)}`,
         }}
         onVip={() => {
           setJobsOpen(false);
-          setVipOpen(true);
+          /* QUI A DEJA UN DOSSIER VA A SON DOSSIER. Un refus, lui, ramene a la presentation :
+           * apres un refus la souscription est a refaire, et c'est par la qu'elle commence. */
+          if (monAbonnement && monAbonnement.statut !== 'refuse') setVipAttenteOpen(true);
+          else setVipOpen(true);
         }}
         onNavigate={(offre) => {
           /* « Itineraire » conduit a la fiche du lieu de l'offre, pas directement au guidage :
@@ -3886,6 +3899,31 @@ ${t(`report.badge_${report.kind}`)}`,
         visible={vipAttenteOpen}
         onClose={() => setVipAttenteOpen(false)}
         colors={colors}
+        /* RENOUVELER, C'EST REPASSER PAR LE PAIEMENT, avec la meme fiche et la position du
+         * moment : le serveur remesure les quinze metres comme pour une premiere souscription,
+         * et ajoute l'annee a la date de fin en cours — les jours restants ne sont pas perdus.
+         *
+         * LE BOUTON N'EXISTE QUE SI LES TROIS CONDITIONS SONT REUNIES : une fiche connue, une
+         * echeance proche ou passee, et une position. Sans position, l'ecran explique qu'il
+         * faut etre devant l'etablissement plutot que de proposer un bouton qui echouerait. */
+        onRenouveler={
+          monAbonnement &&
+          position &&
+          (monAbonnement.statut === 'expire' ||
+            (monAbonnement.statut === 'actif' &&
+              (joursAvant(monAbonnement.finLe) ?? 999) <= RENOUVELLEMENT_OUVERT_J))
+            ? () => {
+                setVipAttenteOpen(false);
+                setVipDemande({
+                  placeId: monAbonnement.placeId,
+                  nom: monAbonnement.nomLieu,
+                  lat: position.lat,
+                  lon: position.lon,
+                  precisionM: currentAccuracyM(),
+                });
+              }
+            : undefined
+        }
       />
 
       <AddPlaceSheet

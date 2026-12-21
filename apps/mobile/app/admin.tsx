@@ -304,6 +304,14 @@ function Dashboard({
         <PanneauTarifs token={token} colors={colors} />
       </SectionSure>
 
+      {/* LA FILE VIP AVANT LES ANNONCES, ET JUSTE APRES LES TARIFS. C'est l'ordre de la
+          journee : on regle le prix, on valide ce qui a ete paye, puis on regarde les
+          annonces. Une demande VIP qui attend coute plus cher qu'une annonce qui attend —
+          la fiche du commercant reste INVISIBLE tant qu'elle n'est pas validee. */}
+      <SectionSure nom={t('vip.fileTitre')}>
+        <FileVip token={token} colors={colors} />
+      </SectionSure>
+
       <SectionSure nom={t('admin.jobsTitle')}>
         <JobOffers token={token} colors={colors} />
       </SectionSure>
@@ -832,6 +840,261 @@ const VIDE_VUE: Record<VueJobs, string> = {
  * correspond a aucune annonce, le rapprochement se fait en appelant. Sans le numero sous les
  * yeux, l'administrateur devrait ouvrir une autre liste pour le retrouver.
  */
+type AbonnementVipAdmin = {
+  id: string;
+  placeId: string;
+  nomLieu: string;
+  ville: string | null;
+  telephone: string | null;
+  courriel: string | null;
+  photoUrl: string | null;
+  montantDa: number;
+  moyenPaiement: string;
+  reference: string | null;
+  distanceM: number | null;
+  precisionM: number | null;
+  source: string | null;
+  statut: 'en_attente' | 'actif' | 'refuse' | 'expire';
+  debutLe: string | null;
+  finLe: string | null;
+  motif: string | null;
+  createdAt: string;
+};
+
+const VUES_VIP = ['en_attente', 'actif', 'refuse', 'expire'] as const;
+type VueVip = (typeof VUES_VIP)[number];
+
+/**
+ * LA FILE « A VALIDER » DES ABONNEMENTS WIN VIP — ecran 7 du document « Emploi et VIP ».
+ *
+ *   << Ecran administrateur : file "A valider" avec photo, reference de paiement, distance
+ *   mesuree, boutons Valider / Refuser (motif). >>
+ *
+ * SANS CET ECRAN, LA TRANCHE 2 NE SERVAIT A RIEN. Les routes de validation existaient depuis
+ * le 20 decembre, mais personne ne pouvait les appeler : une demande envoyee restait en
+ * attente indefiniment, et la fiche du commercant invisible avec elle. C'est le seul endroit
+ * de l'application ou un paiement devient une mise en avant.
+ *
+ * CE QU'ON MONTRE EST EXACTEMENT CE QU'IL FAUT POUR DECIDER, et rien d'autre :
+ *   — LA PHOTO, parce qu'une devanture floue ou l'image d'un autre commerce est un motif de
+ *     refus que seul l'oeil voit — et qu'un refus apres validation obligerait a retirer un
+ *     abonnement deja paye ;
+ *   — LE MOYEN ET LA REFERENCE, qui sont ce qu'on va chercher sur le releve ;
+ *   — LE MONTANT GRAVE dans la ligne, et non le tarif du jour : un abonnement souscrit a
+ *     5000 DA se verifie contre 5000 DA, meme si le tarif a monte depuis ;
+ *   — LA DISTANCE MESUREE ET LA PRECISION DU GPS, les deux ensemble. Huit metres mesures avec
+ *     une precision de cinquante ne sont pas huit metres, et c'est a l'administrateur de le
+ *     voir : le document le dit lui-meme, << un GPS peut etre falsifie : la validation et la
+ *     photo prise sur place restent la vraie protection >> ;
+ *   — LE TELEPHONE, selectionnable, pour appeler avant de refuser.
+ */
+function FileVip({ token, colors }: { token: string; colors: Palette }) {
+  const { t } = useTranslation();
+  const [vue, setVue] = useState<VueVip>('en_attente');
+  const query = useQuery({
+    queryKey: ['admin', 'vip', vue],
+    queryFn: () =>
+      api<{ items: AbonnementVipAdmin[] }>(`/admin/vip/abonnements?statut=${vue}`, {
+        adminToken: token,
+      }),
+    /* La file en attente se rafraichit toute seule, comme celle des annonces : l'ecran reste
+     * ouvert pendant qu'on verifie les versements sur un autre appareil. */
+    refetchInterval: vue === 'en_attente' ? 60_000 : false,
+  });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  /* LE MOTIF SE SAISIT DANS LA LIGNE, et non dans une boite de dialogue : `Alert.prompt`
+   * n'existe pas sur Android, et un refus sans motif laisse le commercant devant un ecran qui
+   * dit << refuse >> sans dire pourquoi. */
+  const [refusOuvert, setRefusOuvert] = useState<string | null>(null);
+  const [motif, setMotif] = useState('');
+
+  const decider = async (id: string, action: 'valider' | 'refuser', motifTexte?: string) => {
+    setBusy(id);
+    setErreur(null);
+    try {
+      await avecDelai((signal) =>
+        api(`/admin/vip/abonnements/${id}/${action}`, {
+          method: 'POST',
+          body: action === 'refuser' ? { motif: motifTexte?.trim() || undefined } : undefined,
+          adminToken: token,
+          signal,
+        }),
+      );
+      setRefusOuvert(null);
+      setMotif('');
+      await query.refetch();
+    } catch (e) {
+      setErreur(messageEchec(e, t));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const items = query.data?.items ?? [];
+
+  return (
+    <View style={{ marginTop: spacing.xl }}>
+      <Text style={[typography.heading, { color: colors.text }]}>{t('vip.fileTitre')}</Text>
+      <Text style={[typography.caption, styles.hint, { color: colors.textMuted }]}>
+        {t('vip.fileAide')}
+      </Text>
+
+      <View style={styles.onglets}>
+        {VUES_VIP.map((v) => (
+          <Pressable
+            key={v}
+            onPress={() => setVue(v)}
+            style={[
+              styles.onglet,
+              {
+                borderColor: vue === v ? colors.vipOr : colors.border,
+                backgroundColor: vue === v ? colors.vipOr : 'transparent',
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: vue === v ? '#1A1206' : colors.textMuted,
+                fontWeight: '800',
+                fontSize: 13,
+              }}
+            >
+              {t(`vip.vue.${v}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {query.isLoading ? <ActivityIndicator color={colors.vipOr} /> : null}
+      {!query.isLoading && items.length === 0 ? (
+        <Text style={[typography.caption, { color: colors.textMuted }]}>{t('vip.fileVide')}</Text>
+      ) : null}
+      <LigneErreur
+        message={erreur ?? (query.isError ? messageEchec(query.error, t) : null)}
+        colors={colors}
+      />
+
+      {items.map((a) => (
+        <View key={a.id} style={[styles.modRow, { borderColor: colors.border }]}>
+          <View style={styles.vipLigne}>
+            {a.photoUrl ? (
+              <Image source={{ uri: a.photoUrl }} style={styles.vipPhoto} />
+            ) : (
+              /* PAS DE PHOTO EST UNE INFORMATION, pas un trou a masquer : une fiche VIP sans
+                 image ne vaut pas sa mise en avant, et c'est un motif de refus legitime. */
+              <View style={[styles.vipPhoto, styles.vipSansPhoto, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.textMuted, fontSize: 10, textAlign: 'center' }}>
+                  {t('vip.filePasDePhoto')}
+                </Text>
+              </View>
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }} numberOfLines={2}>
+                ★ {a.nomLieu}
+              </Text>
+              <Text style={{ color: colors.textMuted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>
+                {[a.ville, dateDepuisServeur(a.createdAt)?.toLocaleDateString()].filter(Boolean).join(' · ')}
+              </Text>
+              {a.telephone ? (
+                <Text style={{ color: colors.text, fontSize: 13, marginTop: 4 }} selectable>
+                  📞 {a.telephone}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          <Text style={{ color: colors.vipOr, fontSize: 13, fontWeight: '800', marginTop: 6 }}>
+            {a.montantDa} DA · {t(`jobs.payment.${a.moyenPaiement}`)}
+            {a.reference ? ` · ${a.reference}` : ` · ${t('vip.fileSansReference')}`}
+          </Text>
+
+          {/* LA DISTANCE ET LA PRECISION SE LISENT ENSEMBLE, et jamais l'une sans l'autre. */}
+          <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
+            {a.distanceM != null
+              ? t('vip.fileDistance', { m: Math.round(a.distanceM) })
+              : t('vip.fileDistanceInconnue')}
+            {a.precisionM != null ? ` · ${t('vip.filePrecision', { m: Math.round(a.precisionM) })}` : ''}
+            {a.source && a.source !== 'client' ? ` · ${t(`vip.source.${a.source}`)}` : ''}
+          </Text>
+
+          {a.statut === 'actif' && a.finLe ? (
+            <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '700', marginTop: 2 }}>
+              {t('vip.fileActifJusqu', {
+                when: dateDepuisServeur(a.finLe)?.toLocaleDateString() ?? '—',
+              })}
+              {!a.courriel ? ` · ${t('vip.fileSansCourriel')}` : ''}
+            </Text>
+          ) : null}
+          {a.statut === 'refuse' && a.motif ? (
+            <Text style={{ color: colors.danger, fontSize: 12.5, marginTop: 2 }}>{a.motif}</Text>
+          ) : null}
+
+          {a.statut === 'en_attente' ? (
+            <View style={styles.modActions}>
+              {busy === a.id ? (
+                <ActivityIndicator color={colors.vipOr} />
+              ) : refusOuvert === a.id ? (
+                <View style={{ width: '100%', gap: spacing.sm }}>
+                  <TextInput
+                    value={motif}
+                    onChangeText={setMotif}
+                    placeholder={t('vip.fileMotifPlaceholder')}
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      { borderColor: colors.border, color: colors.text, backgroundColor: colors.surface },
+                    ]}
+                    maxLength={400}
+                    multiline
+                  />
+                  <View style={styles.modActions}>
+                    <Pressable
+                      onPress={() => {
+                        setRefusOuvert(null);
+                        setMotif('');
+                      }}
+                      style={[styles.smallBtn, { borderColor: colors.border }]}
+                    >
+                      <Text style={{ color: colors.text, fontWeight: '800' }}>{t('addPlace.cancel')}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void decider(a.id, 'refuser', motif)}
+                      style={[styles.smallBtn, { borderColor: colors.danger }]}
+                    >
+                      <Text style={{ color: colors.danger, fontWeight: '800' }}>
+                        {t('vip.fileRefuser')}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      setRefusOuvert(a.id);
+                      setMotif('');
+                    }}
+                    style={[styles.smallBtn, { borderColor: colors.danger }]}
+                  >
+                    <Text style={{ color: colors.danger, fontWeight: '800' }}>{t('vip.fileRefuser')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void decider(a.id, 'valider')}
+                    style={[styles.smallBtn, { backgroundColor: colors.vipOr, borderColor: colors.vipOr }]}
+                  >
+                    <Text style={{ color: '#1A1206', fontWeight: '800' }}>{t('vip.fileValider')}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function JobOffers({ token, colors }: { token: string; colors: Palette }) {
   const { t } = useTranslation();
   const [vue, setVue] = useState<VueJobs>('pending');
@@ -1504,6 +1767,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   smallBtn: { borderWidth: 1.5, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  vipLigne: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  vipPhoto: { width: 72, height: 72, borderRadius: radius.sm, backgroundColor: '#00000022' },
+  vipSansPhoto: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 4 },
   statsRangee: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   tuile: {
     flex: 1,

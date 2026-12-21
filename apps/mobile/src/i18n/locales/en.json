@@ -986,7 +986,38 @@
     "etapeActive": "WIN VIP listing active for 1 year",
     "attenteInvisible": "In the meantime, your listing stays hidden from other users.",
     "attentePrevenu": "You will be told the decision.",
-    "recuMontant": "Amount recorded: {{montant}} DA"
+    "recuMontant": "Amount recorded: {{montant}} DA",
+    "fileTitre": "WIN VIP subscriptions",
+    "fileAide": "Approve a subscription once you have checked the payment. While a request waits, the owner’s listing stays hidden.",
+    "fileVide": "No request in this list.",
+    "filePasDePhoto": "No photo",
+    "fileSansReference": "no reference",
+    "fileDistance": "Measured {{m}} m from the address",
+    "fileDistanceInconnue": "Distance not measured",
+    "filePrecision": "GPS accurate to {{m}} m",
+    "fileActifJusqu": "Active until {{when}}",
+    "fileSansCourriel": "no e-mail address: no reminder possible",
+    "fileMotifPlaceholder": "Reason for refusal (the owner will read it)",
+    "fileValider": "Approve",
+    "fileRefuser": "Refuse",
+    "rappelJours": "Your WIN VIP listing ends in {{jours}} days",
+    "rappelDemain": "Your WIN VIP listing ends tomorrow",
+    "rappelExpire": "Your WIN VIP listing has ended",
+    "rappelDetail": "Renew for {{montant}} DA and keep your highlight. Remaining days are not lost: the new year starts from your end date.",
+    "renouveler": "Renew for one year",
+    "renouvelerSurPlace": "Renewal is done in front of your business, like the first registration.",
+    "erreurGpsImprecis": "Your position is too uncertain. Step outside and try again.",
+    "erreurReferenceDeja": "This payment reference has already been declared for another listing.",
+    "vue": {
+      "en_attente": "To approve",
+      "actif": "Active",
+      "refuse": "Refused",
+      "expire": "Ended"
+    },
+    "source": {
+      "salarie": "registered by staff",
+      "admin": "registered by WIN"
+    }
   },
   "tarifs": {
     "titre": "Prices",

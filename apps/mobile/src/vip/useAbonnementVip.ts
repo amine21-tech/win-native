@@ -11,7 +11,11 @@ import { api } from '../api/client';
  * mais ils n'ont rien a dire a celui qui ouvre son telephone aujourd'hui.
  */
 
-export type StatutAbonnement = 'en_attente' | 'actif' | 'refuse';
+/* QUATRE ETATS, comme le tableau de la section 5 du document. `expire` a ete ajoute le
+ * 21 decembre : une date de fin depassee sans renouvellement declasse la fiche en adresse
+ * normale, ses donnees conservees. Sans cet etat ici, l'ecran du commercant aurait continue
+ * d'afficher << active >> le lendemain de l'echeance. */
+export type StatutAbonnement = 'en_attente' | 'actif' | 'refuse' | 'expire';
 
 export type AbonnementVip = {
   id: string;
@@ -55,6 +59,8 @@ export type Souscription = {
   reference?: string;
   lat: number;
   lon: number;
+  /** Precision annoncee par le GPS, en metres. Le serveur refuse au-dela de vingt. */
+  precisionM?: number;
 };
 
 /**

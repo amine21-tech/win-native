@@ -51,7 +51,20 @@ type Props = {
    */
   vipPayant?: boolean;
   /** Appele apres l'enregistrement, pour enchainer sur l'ecran de paiement (ecran 5). */
-  onVipSouscrire?: (infos: { placeId: string; nom: string; lat: number; lon: number }) => void;
+  /* `precisionM` EST TRANSMISE AVEC LA POSITION, et c'est le serveur qui en decide.
+   *
+   * Section 6 du document : << le telephone envoie sa position ET SA PRECISION ; si la
+   * precision GPS est mauvaise (plus de 20 m), demander de reessayer a l'air libre >>. Huit
+   * metres mesures avec une precision de cinquante ne sont pas huit metres — sans ce nombre,
+   * la regle des quinze metres se verifierait sur un chiffre que le telephone lui-meme
+   * annonce comme incertain. */
+  onVipSouscrire?: (infos: {
+    placeId: string;
+    nom: string;
+    lat: number;
+    lon: number;
+    precisionM: number | null;
+  }) => void;
 };
 
 /* Au-dela de cette precision annoncee, un releve « ici » n'a plus de sens.
@@ -671,7 +684,13 @@ export function AddPlaceSheet({
        * manquante s'ajoute plus tard depuis la fiche. Interrompre ici laisserait un
        * etablissement enregistre sans abonnement, c'est-a-dire le pire des deux etats. */
       if (vipPayant && onVipSouscrire) {
-        onVipSouscrire({ placeId: cree.id, nom: form.name.trim(), lat: saveLat, lon: saveLon });
+        onVipSouscrire({
+          placeId: cree.id,
+          nom: form.name.trim(),
+          lat: saveLat,
+          lon: saveLon,
+          precisionM: userFix?.accuracyM ?? null,
+        });
         return;
       }
       // La verification part tout de suite, en arriere-plan : le temps que l'utilisateur lise

@@ -9,7 +9,35 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   colors: Palette;
+  /** Ouvre le paiement pour une annee de plus. Absent quand le renouvellement n'est pas ouvert. */
+  onRenouveler?: () => void;
 };
+
+/**
+ * LE RAPPEL DANS L'APPLICATION, QUI NE DEPEND D'AUCUN FOURNISSEUR — 21 decembre 2026.
+ *
+ * Le document demandait des SMS a J-7 et J-1. Le client les a ecartes : << on ne va pas
+ * utiliser ce service, on va juste garder les emails >>. Or le courriel d'une fiche est
+ * FACULTATIF, et beaucoup n'en portent pas : pour ceux-la, le serveur n'a aucun moyen
+ * d'ecrire. Ce compte a rebours est leur seul avertissement — il s'affiche des que le
+ * commercant ouvre sa fiche, sans reseau sortant, sans boite mail, sans abonnement a un
+ * service tiers.
+ *
+ * SEPT JOURS, LE MEME NOMBRE QUE LE COURRIEL ET QUE LA ROUTE. Le serveur ouvre le
+ * renouvellement a sept jours de la fin (routes/abonnementsVip.ts) et ecrit son premier
+ * rappel au meme moment (lib/finAnneeVip.ts). Proposer ici un bouton que le serveur
+ * refuserait serait la pire des promesses.
+ */
+export const RENOUVELLEMENT_OUVERT_J = 7;
+
+/** Jours entiers d'ici la date de fin, ou `null` si elle est inconnue. */
+export function joursAvant(finLe: string | null | undefined, maintenant = new Date()): number | null {
+  if (!finLe) return null;
+  const fin = new Date(`${finLe.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(fin.getTime())) return null;
+  const aujourdhui = Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), maintenant.getUTCDate());
+  return Math.round((fin.getTime() - aujourdhui) / 86_400_000);
+}
 
 /**
  * MON ETABLISSEMENT — ecran 6 du document « Emploi et VIP » (decembre 2026).
@@ -29,7 +57,7 @@ type Props = {
  * le commercant la lit — y compris un refus, avec son motif s'il y en a un. Un ecran qui ne
  * saurait dire que << en attente >> laisserait un refus muet, et c'est la pire des reponses.
  */
-export function VipAttenteSheet({ visible, onClose, colors }: Props) {
+export function VipAttenteSheet({ visible, onClose, colors, onRenouveler }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { abonnement } = useAbonnementVip();
@@ -37,6 +65,12 @@ export function VipAttenteSheet({ visible, onClose, colors }: Props) {
   const statut = abonnement?.statut ?? 'en_attente';
   const actif = statut === 'actif';
   const refuse = statut === 'refuse';
+  const expire = statut === 'expire';
+
+  /* Le compte a rebours ne s'affiche que dans la semaine qui precede la fin : plus tot, il
+   * inquieterait sans qu'il y ait rien a faire — et le serveur refuserait le paiement. */
+  const jours = joursAvant(abonnement?.finLe);
+  const bientotFini = actif && jours != null && jours <= RENOUVELLEMENT_OUVERT_J;
 
   /* Les quatre etapes du document. Les deux premieres sont acquises des que la demande existe —
    * la fiche est en base et le paiement est declare. La troisieme est la decision, la quatrieme
@@ -132,7 +166,43 @@ export function VipAttenteSheet({ visible, onClose, colors }: Props) {
             </View>
           ))}
 
-          {!actif && !refuse ? (
+          {/* LE COMPTE A REBOURS, ET LE BOUTON QUI VA AVEC. Les deux ensemble, ou aucun des
+              deux : annoncer la fin sans dire comment l'eviter revient a inquieter pour rien. */}
+          {bientotFini || expire ? (
+            <View style={[styles.rappel, { backgroundColor: colors.vipCreme, borderColor: colors.vipOr }]}>
+              <Text style={[typography.body, styles.rappelTitre, { color: colors.gold700 }]}>
+                {expire
+                  ? t('vip.rappelExpire')
+                  : jours != null && jours <= 1
+                    ? t('vip.rappelDemain')
+                    : t('vip.rappelJours', { jours })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.text, marginTop: 4 }]}>
+                {t('vip.rappelDetail', { montant: abonnement?.montantDa ?? 0 })}
+              </Text>
+              {onRenouveler ? (
+                <Pressable
+                  onPress={onRenouveler}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.bouton,
+                    { backgroundColor: colors.gold700, opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Text style={styles.boutonTexte}>{t('vip.renouveler')}</Text>
+                </Pressable>
+              ) : (
+                /* SANS POSITION, PAS DE BOUTON — mais on dit pourquoi. Le serveur mesure la
+                   distance a la fiche comme pour une premiere souscription ; proposer un
+                   bouton qui echouerait a coup sur serait pire que de l'expliquer. */
+                <Text style={[typography.caption, { color: colors.textMuted, marginTop: 6 }]}>
+                  {t('vip.renouvelerSurPlace')}
+                </Text>
+              )}
+            </View>
+          ) : null}
+
+          {!actif && !refuse && !expire ? (
             <Text style={[typography.caption, styles.note, { color: colors.textMuted }]}>
               {t('vip.attenteInvisible')}
               {'\n'}
@@ -179,5 +249,19 @@ const styles = StyleSheet.create({
   puceTexte: { fontSize: 11, fontWeight: '800' },
   etapeTexte: { flex: 1 },
   note: { marginTop: spacing.lg, lineHeight: 18 },
+  rappel: {
+    borderWidth: 1.5,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.lg,
+  },
+  rappelTitre: { fontWeight: '800' },
+  bouton: {
+    marginTop: spacing.md,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  boutonTexte: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   recu: { marginTop: spacing.md },
 });

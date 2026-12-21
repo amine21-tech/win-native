@@ -986,7 +986,38 @@
     "etapeActive": "بطاقة WIN VIP مفعّلة لمدة سنة",
     "attenteInvisible": "في انتظار ذلك، تبقى بطاقتك غير مرئية للمستخدمين الآخرين.",
     "attentePrevenu": "سيتم إعلامك بالقرار.",
-    "recuMontant": "المبلغ المسجّل: {{montant}} دج"
+    "recuMontant": "المبلغ المسجّل: {{montant}} دج",
+    "fileTitre": "اشتراكات WIN VIP",
+    "fileAide": "صادق على الاشتراك بعد التحقق من الدفع. ما دام الطلب ينتظر، تبقى بطاقة التاجر غير مرئية.",
+    "fileVide": "لا يوجد طلب في هذه القائمة.",
+    "filePasDePhoto": "بدون صورة",
+    "fileSansReference": "بدون مرجع",
+    "fileDistance": "قيس على بعد {{m}} م من العنوان",
+    "fileDistanceInconnue": "المسافة غير مقيسة",
+    "filePrecision": "دقة GPS {{m}} م",
+    "fileActifJusqu": "نشط إلى غاية {{when}}",
+    "fileSansCourriel": "لا يوجد بريد إلكتروني: لا يمكن التذكير",
+    "fileMotifPlaceholder": "سبب الرفض (سيقرأه التاجر)",
+    "fileValider": "مصادقة",
+    "fileRefuser": "رفض",
+    "rappelJours": "بطاقتك WIN VIP تنتهي خلال {{jours}} أيام",
+    "rappelDemain": "بطاقتك WIN VIP تنتهي غدا",
+    "rappelExpire": "انتهت بطاقتك WIN VIP",
+    "rappelDetail": "جدّد بـ {{montant}} دج واحتفظ بإبرازك. الأيام المتبقية لا تضيع: السنة الجديدة تبدأ من تاريخ انتهائك.",
+    "renouveler": "تجديد لسنة",
+    "renouvelerSurPlace": "التجديد يتم أمام محلك، مثل التسجيل الأول.",
+    "erreurGpsImprecis": "موقعك غير دقيق. اخرج إلى الهواء الطلق وأعد المحاولة.",
+    "erreurReferenceDeja": "مرجع الدفع هذا سبق أن صُرّح به لبطاقة أخرى.",
+    "vue": {
+      "en_attente": "للمصادقة",
+      "actif": "نشطة",
+      "refuse": "مرفوضة",
+      "expire": "منتهية"
+    },
+    "source": {
+      "salarie": "سجّله موظف",
+      "admin": "سجّلته WIN"
+    }
   },
   "tarifs": {
     "titre": "الأسعار",

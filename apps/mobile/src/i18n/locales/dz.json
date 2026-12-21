@@ -986,7 +986,38 @@
     "etapeActive": "بطاقة WIN VIP خدّامة لعام",
     "attenteInvisible": "في هاد الوقت، البطاقة تاعك ما تبانش للناس الأخرين.",
     "attentePrevenu": "راح نعلموك بالقرار.",
-    "recuMontant": "المبلغ المسجّل: {{montant}} دج"
+    "recuMontant": "المبلغ المسجّل: {{montant}} دج",
+    "fileTitre": "الاشتراكات WIN VIP",
+    "fileAide": "صادق على الاشتراك كي تشوف الخلاص. ما دام الطلب يستنى، البطاقة تاع التاجر ما تبانش.",
+    "fileVide": "ما كاين حتى طلب فهاد القائمة.",
+    "filePasDePhoto": "بلا تصويرة",
+    "fileSansReference": "بلا مرجع",
+    "fileDistance": "تقاس على بعد {{m}} م من العنوان",
+    "fileDistanceInconnue": "المسافة ما تقاستش",
+    "filePrecision": "دقة GPS {{m}} م",
+    "fileActifJusqu": "خدّام حتى لـ {{when}}",
+    "fileSansCourriel": "ما كاينش إيميل: ما نقدروش نذكّروه",
+    "fileMotifPlaceholder": "علاش رفضتها (التاجر رح يقراها)",
+    "fileValider": "صادق",
+    "fileRefuser": "ارفض",
+    "rappelJours": "البطاقة تاعك WIN VIP تسالي من بعد {{jours}} أيام",
+    "rappelDemain": "البطاقة تاعك WIN VIP تسالي غدوة",
+    "rappelExpire": "البطاقة تاعك WIN VIP سالات",
+    "rappelDetail": "جدّد بـ {{montant}} دج وابقى مبرّز. النهارات لي باقيين ما يروحوش: العام الجديد يبدا من تاريخ السالي.",
+    "renouveler": "جدّد عام",
+    "renouvelerSurPlace": "التجديد يدار قدام المحل تاعك، كيما أول تسجيل.",
+    "erreurGpsImprecis": "الموقع تاعك ماشي دقيق. اخرج برّا وعاود.",
+    "erreurReferenceDeja": "هاد المرجع تاع الخلاص راه مستعمل فبطاقة أخرى.",
+    "vue": {
+      "en_attente": "للمصادقة",
+      "actif": "خدّامين",
+      "refuse": "مرفوضين",
+      "expire": "ساليين"
+    },
+    "source": {
+      "salarie": "سجّلو موظف",
+      "admin": "سجّلاتو WIN"
+    }
   },
   "tarifs": {
     "titre": "الأثمنة",

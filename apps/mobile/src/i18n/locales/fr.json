@@ -986,7 +986,38 @@
     "etapeActive": "Fiche WIN VIP active pour 1 an",
     "attenteInvisible": "En attendant, votre fiche reste invisible pour les autres utilisateurs.",
     "attentePrevenu": "Vous serez prévenu(e) de la décision.",
-    "recuMontant": "Montant enregistré : {{montant}} DA"
+    "recuMontant": "Montant enregistré : {{montant}} DA",
+    "fileTitre": "Abonnements WIN VIP",
+    "fileAide": "Validez un abonnement après avoir vérifié le versement. Tant qu'une demande attend, la fiche du commerçant reste invisible.",
+    "fileVide": "Aucune demande dans cette liste.",
+    "filePasDePhoto": "Pas de photo",
+    "fileSansReference": "sans référence",
+    "fileDistance": "Mesuré à {{m}} m de l’adresse",
+    "fileDistanceInconnue": "Distance non mesurée",
+    "filePrecision": "GPS à {{m}} m près",
+    "fileActifJusqu": "Actif jusqu’au {{when}}",
+    "fileSansCourriel": "aucune adresse e-mail : pas de rappel possible",
+    "fileMotifPlaceholder": "Motif du refus (le commerçant le lira)",
+    "fileValider": "Valider",
+    "fileRefuser": "Refuser",
+    "rappelJours": "Votre fiche WIN VIP se termine dans {{jours}} jours",
+    "rappelDemain": "Votre fiche WIN VIP se termine demain",
+    "rappelExpire": "Votre fiche WIN VIP est terminée",
+    "rappelDetail": "Renouvelez pour {{montant}} DA et gardez votre mise en avant. Les jours qui vous restent ne sont pas perdus : la nouvelle année part de votre date de fin.",
+    "renouveler": "Renouveler un an",
+    "renouvelerSurPlace": "Le renouvellement se fait devant votre établissement, comme le premier enregistrement.",
+    "erreurGpsImprecis": "Votre position est trop incertaine. Sortez à l’air libre et réessayez.",
+    "erreurReferenceDeja": "Cette référence de paiement a déjà été déclarée pour une autre fiche.",
+    "vue": {
+      "en_attente": "À valider",
+      "actif": "Actifs",
+      "refuse": "Refusés",
+      "expire": "Terminés"
+    },
+    "source": {
+      "salarie": "enregistré par un salarié",
+      "admin": "enregistré par WIN"
+    }
   },
   "tarifs": {
     "titre": "Tarifs",

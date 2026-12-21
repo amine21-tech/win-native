@@ -21,7 +21,13 @@ import { radius, spacing, typography, type Palette } from '../theme';
 /** Les trois moyens du document, et les memes mots que pour les annonces d'emploi. */
 const PAIEMENTS = ['baridimob', 'virement', 'email'] as const;
 
-export type DemandeVip = { placeId: string; nom: string; lat: number; lon: number };
+export type DemandeVip = {
+  placeId: string;
+  nom: string;
+  lat: number;
+  lon: number;
+  precisionM: number | null;
+};
 
 type Props = {
   /** La fiche qui vient d'etre enregistree. `null` ferme la feuille. */
@@ -69,6 +75,7 @@ export function VipPaiementSheet({ demande, onClose, onEnvoye, colors }: Props) 
         reference: reference.trim() || undefined,
         lat: demande.lat,
         lon: demande.lon,
+        precisionM: demande.precisionM ?? undefined,
       });
       setReference('');
       setMoyen('baridimob');
@@ -78,6 +85,17 @@ export function VipPaiementSheet({ demande, onClose, onEnvoye, colors }: Props) 
        * distance mesuree : la repeter ici est la seule facon pour le commercant de savoir s'il
        * lui manque deux metres ou deux cents. Un << une erreur est survenue >> l'enverrait
        * recommencer sans rien changer. */
+      /* TROIS REFUS, TROIS PHRASES. << Une erreur est survenue >> renverrait recommencer sans
+       * rien changer : trop loin se corrige en avançant, un GPS imprecis en sortant a l'air
+       * libre, une reference deja vue en verifiant son reçu. Ce sont trois gestes differents. */
+      if (e instanceof ApiError && e.code === 'gps_imprecis') {
+        setErreur(t('vip.erreurGpsImprecis'));
+        return;
+      }
+      if (e instanceof ApiError && e.code === 'reference_deja_utilisee') {
+        setErreur(t('vip.erreurReferenceDeja'));
+        return;
+      }
       if (e instanceof ApiError && e.code === 'trop_loin') {
         setErreur(t('vip.erreurTropLoin', { m: DISTANCE_MAX_VIP_M }));
       } else if (e instanceof ApiError && e.code === 'deja_vip') {

@@ -18,6 +18,36 @@ import { conflict, HttpError, notFound, parse } from '../lib/http.js';
 import { fetchLegacyAddresses, mergeLegacyAddresses, type SearchedPlace } from '../lib/legacyAddresses.js';
 import { consommerCode } from './contributorCodes.js';
 
+/**
+ * LE VIP EST CALCULE, JAMAIS DECLARE — regle d'or du document « Emploi et VIP », section 5.
+ *
+ *   << C'est le serveur qui decide. Le statut "VIP actif" n'est jamais envoye par
+ *   l'application. Il est calcule a partir de la table des abonnements : VIP = abonnement
+ *   "actif" ET date de fin non depassee. Ainsi, MEME SI LA TACHE DE NUIT TOMBE EN PANNE, une
+ *   fiche expiree cesse d'etre VIP automatiquement. >>
+ *
+ * C'EST UNE PHRASE SUR LES PANNES, et c'est pour cela qu'elle merite une expression SQL plutot
+ * qu'une ligne dans une tache de fond. `is_partner` pose a la validation reste vrai pour
+ * l'eternite : il faut que quelque chose vienne l'eteindre, et ce quelque chose peut echouer —
+ * conteneur arrete trois jours, base en lecture seule, erreur dans la passe. Une fiche payee un
+ * an resterait alors mise en avant trois ans, et personne ne s'en plaindrait : ni le commercant
+ * qui en profite, ni le client qui l'ignore. Ici, rien n'a besoin de tourner pour qu'un
+ * abonnement finisse — il finit parce que la date est passee, et la requete le constate.
+ *
+ * LES PARTENAIRES SANS ABONNEMENT NE CHANGENT PAS D'UN IOTA, et c'est la condition pour que
+ * cette regle puisse etre posee sans rien casser. Un lieu marque partenaire a la main par
+ * l'administrateur, ou venu du site, n'a aucune ligne dans `abonnements_vip` : pour lui,
+ * l'expression vaut exactement `p.is_partner`, comme avant. Ce n'est qu'a partir du jour ou une
+ * fiche a un abonnement que l'abonnement decide — et c'est precisement ce que le document
+ * demande.
+ *
+ * `v_adresses_vip_actives` est la vue de la migration 0021, qui porte la regle une seule fois.
+ */
+const estVip = sql`(
+  EXISTS (SELECT 1 FROM v_adresses_vip_actives v WHERE v.place_id = p.id)
+  OR (p.is_partner AND NOT EXISTS (SELECT 1 FROM abonnements_vip a WHERE a.place_id = p.id))
+)`;
+
 /** Colonnes renvoyees a l'application, photos comprises. */
 const placeColumns = sql`
   p.id,
@@ -39,7 +69,7 @@ const placeColumns = sql`
   p.enseigne,
   p.promo,
   p.horaires,
-  p.is_partner                    AS "isPartner",
+  ${estVip}                       AS "isPartner",
   p.created_at                    AS "createdAt",
   p.updated_at                    AS "updatedAt",
   COALESCE(ph.photos, '[]'::json) AS photos,
@@ -300,7 +330,7 @@ const routes: FastifyPluginAsync = async (app) => {
            OR win_normalize(COALESCE(p.city, ''))   LIKE win_normalize(${q}) || '%'
            OR win_normalize(COALESCE(p.enseigne, '')) % win_normalize(${q})
         )
-      ORDER BY p.is_partner DESC,
+      ORDER BY ${estVip} DESC,
                -- Le lieu dont le NOM contient ce qui a ete tape passe avant ceux qui ne
                -- remontent que par leur categorie.
                (${words.length ? sql.join(words.map((w) => sql`(win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%')::int`), sql` + `) : sql`0`}) DESC,
@@ -380,12 +410,12 @@ const routes: FastifyPluginAsync = async (app) => {
       ${avisJoin}
       WHERE p.deleted_at IS NULL
         AND p.status = 'published'
-        ${partenairesSeuls ? sql`AND p.is_partner = true` : sql``}
+        ${partenairesSeuls ? sql`AND ${estVip}` : sql``}
         AND ST_Intersects(
               p.geom,
               ST_MakeEnvelope(${west}, ${south}, ${east}, ${north}, 4326)::geography
             )
-      ORDER BY p.is_partner DESC
+      ORDER BY ${estVip} DESC
       LIMIT ${partenairesSeuls ? 100 : 300}
     `);
     return { items: rows };

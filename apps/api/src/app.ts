@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env, isProduction } from './env.js';
+import { passerFinAnneeVip } from './lib/finAnneeVip.js';
 import { PERIODE_PASSE_MS, passerLesRelances } from './lib/relanceAnnonces.js';
 import auth from './plugins/auth.js';
 import errors from './plugins/errors.js';
@@ -127,10 +128,24 @@ export async function buildApp(): Promise<FastifyInstance> {
    * chaque sauvegarde de fichier, et chaque exemplaire ajouterait son minuteur : on finirait
    * par relancer les memes employeurs plusieurs fois depuis un poste de travail branche sur la
    * base de production. */
+  /* ------------------------------------------- LA PASSE DE FIN D'ANNEE DES ABONNEMENTS VIP
+   *
+   * Section 7 du document « Emploi et VIP » : rappel sept jours avant la fin, rappel la veille,
+   * puis declassement en adresse normale. Elle partage le minuteur de la relance des annonces —
+   * meme periode, meme raison d'exister, et un seul minuteur a arreter proprement.
+   *
+   * LES DEUX SONT LANCEES SANS S'ATTENDRE, et c'est deliberé : une boite SMTP qui bloque sur
+   * les annonces ne doit pas retarder le declassement des fiches VIP, lequel n'a besoin
+   * d'aucun courriel pour etre juste. */
+  const passer = () => {
+    void passerLesRelances(app.log);
+    void passerFinAnneeVip(app.log);
+  };
+
   if (isProduction) {
     const demarrer = setTimeout(() => {
-      void passerLesRelances(app.log);
-      const periodique = setInterval(() => void passerLesRelances(app.log), PERIODE_PASSE_MS);
+      passer();
+      const periodique = setInterval(passer, PERIODE_PASSE_MS);
       periodique.unref();
       app.addHook('onClose', async () => clearInterval(periodique));
     }, 60_000);

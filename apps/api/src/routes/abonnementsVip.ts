@@ -3,8 +3,10 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { DISTANCE_MAX_VIP_M } from '@win/shared';
 import { db } from '../db/client.js';
+import { env } from '../env.js';
 import { HttpError, parse } from '../lib/http.js';
 import { lireTarifs } from './tarifs.js';
+import { RAPPEL_PREMIER_J } from '../lib/finAnneeVip.js';
 
 /**
  * SOUSCRIPTION WIN VIP — ecrans 4 a 8 du document « Emploi et VIP » (decembre 2026).
@@ -42,16 +44,44 @@ const souscriptionInput = z.object({
    * qu'on mesure, et une demande sans position serait une demande sans preuve de presence. */
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
+  /* LA PRECISION ANNONCEE PAR LE TELEPHONE, en metres — section 6 du document.
+   *
+   *   << Le telephone envoie sa position ET SA PRECISION ; si la precision GPS est mauvaise
+   *   (plus de 20 m), demander de reessayer a l'air libre. >>
+   *
+   * Facultative, et c'est deliberé : les versions deja installees ne l'envoient pas, et un
+   * champ obligatoire ferait echouer leur souscription avec une erreur de validation que
+   * personne ne saurait lire. Absente, la demande passe — la distance, elle, est toujours
+   * mesuree par le serveur. */
+  precisionM: z.number().min(0).max(10_000).optional(),
 });
+
+/**
+ * AU-DELA, LA POSITION NE PROUVE PLUS RIEN — valeur du document, section 6.
+ *
+ * Huit metres mesures avec une precision de cinquante ne sont pas huit metres : c'est un nombre
+ * qui pourrait aussi bien en valoir soixante. Accepter une telle mesure reviendrait a tenir la
+ * regle des quinze metres pour respectee sur la foi d'un chiffre que le telephone lui-meme
+ * annonce comme incertain.
+ */
+export const PRECISION_GPS_MAX_M = 20;
 
 export type AbonnementVip = {
   id: string;
   placeId: string;
   nomLieu: string;
+  /** Les trois suivants ne sont rendus qu'a l'administrateur, pour decider sans ouvrir la base. */
+  ville?: string | null;
+  telephone?: string | null;
+  courriel?: string | null;
+  photoUrl?: string | null;
+  distanceM?: number | null;
+  precisionM?: number | null;
+  source?: string | null;
   montantDa: number;
   moyenPaiement: string;
   reference: string | null;
-  statut: 'en_attente' | 'actif' | 'refuse';
+  statut: 'en_attente' | 'actif' | 'refuse' | 'expire';
   debutLe: string | null;
   finLe: string | null;
   motif: string | null;
@@ -112,8 +142,54 @@ const routes: FastifyPluginAsync = async (app) => {
       );
     }
 
-    if (lieu.isPartner) {
-      throw new HttpError(409, 'deja_vip', 'Cette fiche est deja une fiche WIN VIP.');
+    /* RENOUVELER DOIT ETRE POSSIBLE, ET C'EST TOUT L'OBJET DE CE BLOC — section 7.
+     *
+     *   << Renouvellement : nouveau paiement puis validation par l'administrateur. La nouvelle
+     *   fin = fin actuelle + 1 an (si encore active) ou aujourd'hui + 1 an (si expiree). >>
+     *
+     * La tranche 2 refusait toute fiche deja partenaire, sans distinguer. Le refus etait juste
+     * pour une fiche qui vient d'etre validee — payer deux fois le meme mois n'a pas de sens —
+     * mais il rendait AUSSI le renouvellement impossible : au douzieme mois, le commercant qui
+     * veut rester VIP recevait << cette fiche est deja une fiche WIN VIP >> et n'avait aucun
+     * moyen de payer. Sa fiche serait tombee en adresse normale sans qu'il puisse l'eviter.
+     *
+     * LA FENETRE EST CELLE DU PREMIER RAPPEL, et ce n'est pas un hasard : le courriel de J-7
+     * dit << renouvelez >>, donc a J-7 l'application doit l'accepter. Un seul nombre pour les
+     * deux, lu dans lib/finAnneeVip.ts, de sorte qu'ils ne puissent pas diverger — un rappel
+     * qui invite a faire ce que le serveur refuse est pire que pas de rappel du tout.
+     *
+     * LE PARTENAIRE SANS ABONNEMENT RESTE REFUSE. Une fiche marquee partenaire a la main par
+     * l'administrateur n'a rien a renouveler ici : elle ne porte aucun abonnement, et en
+     * ouvrir un par cette route donnerait a un paiement de client la main sur une decision de
+     * l'equipe. Celui-la passe par WIN, comme avant. */
+    const encore = (await db.execute(sql`
+      SELECT fin_le AS "finLe"
+        FROM abonnements_vip
+       WHERE place_id = ${input.placeId}
+         AND statut = 'actif'
+         AND fin_le > CURRENT_DATE + ${RAPPEL_PREMIER_J}
+       LIMIT 1
+    `)) as unknown as { finLe: string }[];
+
+    if (encore[0]) {
+      throw new HttpError(
+        409,
+        'deja_vip',
+        `Cette fiche est WIN VIP jusqu'au ${encore[0].finLe}. Le renouvellement s'ouvre ${RAPPEL_PREMIER_J} jours avant cette date.`,
+        { finLe: encore[0].finLe, joursAvant: RAPPEL_PREMIER_J },
+      );
+    }
+
+    const abonnementsPasses = (await db.execute(sql`
+      SELECT 1 FROM abonnements_vip WHERE place_id = ${input.placeId} LIMIT 1
+    `)) as unknown as unknown[];
+
+    if (lieu.isPartner && abonnementsPasses.length === 0) {
+      throw new HttpError(
+        409,
+        'deja_vip',
+        'Cette fiche est deja une fiche WIN VIP. Contactez WIN pour son abonnement.',
+      );
     }
 
     /* LA REGLE DES QUINZE METRES, MESUREE ICI.
@@ -131,6 +207,48 @@ const routes: FastifyPluginAsync = async (app) => {
       );
     }
 
+    /* UNE POSITION TROP INCERTAINE EST REFUSEE AVANT TOUT LE RESTE DE LA MESURE.
+     *
+     * Le controle vient APRES celui des quinze metres, et l'ordre compte : quelqu'un qui est
+     * a deux cents metres doit s'entendre dire qu'il est trop loin, pas que son GPS est
+     * mauvais. Celui-ci ne parle qu'a qui est, en apparence, au bon endroit. */
+    if (input.precisionM != null && input.precisionM > PRECISION_GPS_MAX_M) {
+      throw new HttpError(
+        422,
+        'gps_imprecis',
+        `Votre position est connue a ${Math.round(input.precisionM)} m pres. Sortez a l'air libre et reessayez.`,
+        { precisionM: Math.round(input.precisionM), maxM: PRECISION_GPS_MAX_M },
+      );
+    }
+
+    /* UNE REFERENCE DE PAIEMENT NE SERT QU'UNE FOIS — section 6.
+     *
+     * Un reçu BaridiMob se photographie et se transmet. Sans ce refus, le meme numero vaut
+     * autant d'abonnements qu'on en declare, et l'administrateur qui valide n'a aucun moyen de
+     * s'en apercevoir : il voit une reference plausible, il valide.
+     *
+     * LE TEST EST ICI *ET* DANS LA BASE, et ce n'est pas une redite. L'index unique est ce qui
+     * tient vraiment — deux envois simultanes se glisseraient entre cette lecture et
+     * l'insertion. Ce test-ci ne sert qu'a rendre une phrase comprehensible plutot qu'une
+     * erreur de contrainte, et la comparaison y est la MEME que celle de l'index : minuscules,
+     * sans espaces ni ponctuation, parce que << BM 12345 >> et << bm12345 >> sont le meme reçu. */
+    if (input.reference) {
+      const deja = (await db.execute(sql`
+        SELECT 1 FROM abonnements_vip
+         WHERE reference IS NOT NULL
+           AND lower(regexp_replace(reference, '[^a-zA-Z0-9]', '', 'g'))
+             = lower(regexp_replace(${input.reference}, '[^a-zA-Z0-9]', '', 'g'))
+         LIMIT 1
+      `)) as unknown as unknown[];
+      if (deja.length > 0) {
+        throw new HttpError(
+          409,
+          'reference_deja_utilisee',
+          'Cette reference de paiement a deja ete declaree pour une autre fiche.',
+        );
+      }
+    }
+
     /* LE MONTANT EST LU MAINTENANT, ET GRAVE. Le telephone n'en envoie aucun ; il affiche celui
      * de /tarifs, qu'il a pu lire il y a dix minutes. Entre les deux, l'administrateur a pu le
      * changer : c'est celui d'ici qui fait foi, et c'est aussi celui qui sera affiche a l'ecran
@@ -141,10 +259,15 @@ const routes: FastifyPluginAsync = async (app) => {
     const cree = await db.transaction(async (tx) => {
       const rows = (await tx.execute(sql`
         INSERT INTO abonnements_vip
-          (place_id, device_id, montant_da, moyen_paiement, reference, distance_m)
+          (place_id, device_id, montant_da, moyen_paiement, reference, distance_m,
+           precision_gps_m, source)
         VALUES
           (${input.placeId}, ${deviceId}, ${montantDa}, ${input.moyenPaiement},
-           ${input.reference ?? null}, ${distanceM})
+           ${input.reference ?? null}, ${distanceM}, ${input.precisionM ?? null},
+           /* Cette route est celle du CHEMIN B de son tableau 4 — le client, devant son
+            * etablissement. Le chemin A, le demarchage par un salarie muni du code d'acces,
+            * ecrira 'salarie' dans la meme colonne le jour ou il sera branche. */
+           'client')
         /* L'index unique partiel garde une seule demande en attente par fiche : un double appui
          * sur « Envoyer pour validation » ne cree pas deux demandes pour un seul paiement. On
          * rend alors la demande existante plutot qu'une erreur — du point de vue du commercant,
@@ -222,11 +345,36 @@ const routes: FastifyPluginAsync = async (app) => {
 
   app.get('/admin/vip/abonnements', { preHandler: [app.requireAdmin] }, async (req) => {
     const statut = (req.query as { statut?: string }).statut ?? 'en_attente';
-    if (!['en_attente', 'actif', 'refuse'].includes(statut)) {
-      throw new HttpError(400, 'etat_invalide', 'Etat attendu : en_attente, actif ou refuse.');
+    if (!['en_attente', 'actif', 'refuse', 'expire'].includes(statut)) {
+      throw new HttpError(
+        400,
+        'etat_invalide',
+        'Etat attendu : en_attente, actif, refuse ou expire.',
+      );
     }
     const rows = (await db.execute(sql`
-      SELECT ${colonnes}, p.city AS "ville", p.phone_mobile AS "telephone"
+      SELECT ${colonnes},
+             p.city AS "ville", p.phone_mobile AS "telephone", p.email AS "courriel",
+             a.precision_gps_m AS "precisionM", a.source,
+             /* LA PHOTO DE LA FICHE — << file "A valider" avec photo, reference de paiement,
+              * distance mesuree >> (section 11 du document).
+              *
+              * Elle n'est pas decorative : c'est elle qui dit si la fiche vaut une mise en
+              * avant doree. Une devanture floue, une photo prise d'une voiture ou l'image
+              * d'un autre commerce sont des motifs de refus que seul l'oeil voit — et les
+              * refuser APRES validation obligerait a retirer un abonnement deja paye.
+              *
+              * LA PREMIERE DANS L'ORDRE D'AFFICHAGE : c'est celle qui ouvre le carrousel,
+              * donc celle que verront les clients. (Pas d'accent grave dans ce commentaire :
+              * il est A L'INTERIEUR du gabarit SQL, et le premier backtick le refermerait.)
+              * La vignette plutot que l'originale — une
+              * file de vingt demandes chargerait vingt photos pleines sur un telephone. */
+             (SELECT COALESCE(${env.PUBLIC_BASE_URL} || '/uploads/' || f.thumb_key,
+                              ${env.PUBLIC_BASE_URL} || '/uploads/' || f.storage_key)
+                FROM place_photos f
+               WHERE f.place_id = a.place_id
+               ORDER BY f.position
+               LIMIT 1) AS "photoUrl"
       FROM abonnements_vip a
       JOIN places p ON p.id = a.place_id
       WHERE a.statut = ${statut}
@@ -249,19 +397,56 @@ const routes: FastifyPluginAsync = async (app) => {
     async (req) => {
       const par = req.admin!.id;
       const fait = await db.transaction(async (tx) => {
+        /* DE QUELLE FICHE PARLE-T-ON. On la lit d'abord, verrouillee, parce que le
+         * renouvellement ci-dessous doit cloturer l'abonnement en cours de CETTE fiche avant
+         * d'en ouvrir un autre — et qu'entre les deux, rien ne doit s'intercaler. */
+        const attente = (await tx.execute(sql`
+          SELECT place_id AS "placeId" FROM abonnements_vip
+           WHERE id = ${req.params.id} AND statut = 'en_attente'
+           FOR UPDATE
+        `)) as unknown as { placeId: string }[];
+        const placeId = attente[0]?.placeId;
+        if (!placeId) return null;
+
+        /* LE RENOUVELLEMENT NE FAIT PERDRE AUCUN JOUR PAYE — section 7 du document.
+         *
+         *   << La nouvelle fin = fin actuelle + 1 an (si encore active) ou aujourd'hui + 1 an
+         *   (si expiree). L'ancien abonnement est clos a la validation (un seul abonnement
+         *   actif par adresse). >>
+         *
+         * Un commercant prudent renouvelle une semaine avant l'echeance. Repartir de
+         * `CURRENT_DATE` lui ferait perdre cette semaine — il paierait un an pour trois cent
+         * cinquante-huit jours, et la seule facon d'etre servi entierement serait d'attendre le
+         * dernier jour. On repart donc de la fin en cours quand elle est encore devant nous.
+         *
+         * L'ANCIEN PASSE A 'expire' DANS LA MEME TRANSACTION : sans cela, deux lignes 'actif'
+         * coexisteraient pour une adresse, et la vue de la regle d'or en rendrait deux. */
+        const anciens = (await tx.execute(sql`
+          UPDATE abonnements_vip
+             SET statut = 'expire'
+           WHERE place_id = ${placeId} AND statut = 'actif'
+          RETURNING fin_le AS "finLe"
+        `)) as unknown as { finLe: string | null }[];
+        const finEnCours = anciens
+          .map((a) => a.finLe)
+          .filter((f): f is string => !!f)
+          .sort()
+          .at(-1);
+        const depart =
+          finEnCours && new Date(finEnCours) > new Date() ? sql`${finEnCours}::date` : sql`CURRENT_DATE`;
+
         const rows = (await tx.execute(sql`
           UPDATE abonnements_vip
              SET statut = 'actif',
                  debut_le = CURRENT_DATE,
-                 fin_le = CURRENT_DATE + INTERVAL '1 year',
+                 fin_le = ${depart} + INTERVAL '1 year',
                  valide_par = ${par},
                  valide_le = now(),
                  motif = NULL
            WHERE id = ${req.params.id} AND statut = 'en_attente'
           RETURNING place_id AS "placeId"
         `)) as unknown as { placeId: string }[];
-        const placeId = rows[0]?.placeId;
-        if (!placeId) return null;
+        if (!rows[0]?.placeId) return null;
 
         await tx.execute(sql`
           UPDATE places

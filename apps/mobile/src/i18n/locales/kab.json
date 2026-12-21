@@ -986,7 +986,38 @@
     "etapeActive": "Takarḍa WIN VIP termed i useggas",
     "attenteInvisible": "Deg ussirem, takarḍa-k ur tettban ara i yiseqdacen nniḍen.",
     "attentePrevenu": "Ad k-id-nexbeṛ s ufran.",
-    "recuMontant": "Azal yettwasekelsen: {{montant}} DA"
+    "recuMontant": "Azal yettwasekelsen: {{montant}} DA",
+    "fileTitre": "Ijerriden WIN VIP",
+    "fileAide": "Sentem ajerrid mi ara tesneqdeḍ lexlaṣ. Skud yettraju usuter, takarḍa n umsaɣ ur d-tettban ara.",
+    "fileVide": "Ulac asuter deg umuɣ-agi.",
+    "filePasDePhoto": "Ulac tawlaft",
+    "fileSansReference": "war tamsisɣelt",
+    "fileDistance": "Yettwaktal ɣef {{m}} m seg tansa",
+    "fileDistanceInconnue": "Tanzagt ur tettwaktal ara",
+    "filePrecision": "GPS s {{m}} m",
+    "fileActifJusqu": "Urmid armi d {{when}}",
+    "fileSansCourriel": "ulac imayl: ur nezmir ara a t-nesmekti",
+    "fileMotifPlaceholder": "Ayɣer i tugiḍ (amsaɣ ad t-iɣer)",
+    "fileValider": "Sentem",
+    "fileRefuser": "Agi",
+    "rappelJours": "Takarḍa-k WIN VIP ad tfak deg {{jours}} n wussan",
+    "rappelDemain": "Takarḍa-k WIN VIP ad tfak azekka",
+    "rappelExpire": "Takarḍa-k WIN VIP tfuk",
+    "rappelDetail": "Smiren s {{montant}} DA iwakken ad teqqimeḍ d uftay. Ussan i d-yeqqimen ur ttruḥun ara: aseggas amaynut ad yebdu seg wass n tagara-k.",
+    "renouveler": "Smiren aseggas",
+    "renouvelerSurPlace": "Asmiren yettili zdat tnezzut-ik, am usekles amezwaru.",
+    "erreurGpsImprecis": "Adig-ik mačči d uṣaḍ. Ffeɣ ɣer berra tɛerḍeḍ tikkelt nniḍen.",
+    "erreurReferenceDeja": "Tamsisɣelt-agi n lexlaṣ tettwasemres yakan i tkarḍa nniḍen.",
+    "vue": {
+      "en_attente": "Ad ttwasentmen",
+      "actif": "Urmiden",
+      "refuse": "Yettwagin",
+      "expire": "Fukken"
+    },
+    "source": {
+      "salarie": "yeskles-it uxeddam",
+      "admin": "teskles-it WIN"
+    }
   },
   "tarifs": {
     "titre": "Ssuma",
