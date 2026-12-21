@@ -305,9 +305,13 @@ verifier(
   /<Pressable\n\s*onPress=\{onVip\}/.test(cartes) && (cartes.match(/<Pressable/g) ?? []).length === 1,
   "la carte Emploi n'est pas un bouton : on y est deja",
 );
+/* DEPUIS LE 21 DECEMBRE, LA CARTE DOREE A DEUX DESTINATIONS, et c'est voulu : la presentation
+ * pour qui n'a rien souscrit, son propre dossier pour qui a deja paye. Ce controle garde les
+ * deux moities — la page Emploi se ferme, et la fleche de retour y ramene. */
 verifier(
   "l'ecran VIP s'ouvre depuis la page Emploi et y revient",
-  /onVip=\{\(\) => \{\n\s*setJobsOpen\(false\);\n\s*setVipOpen\(true\);/.test(accueil) &&
+  /onVip=\{\(\) => \{\n\s*setJobsOpen\(false\);/.test(accueil) &&
+    /else setVipOpen\(true\);/.test(accueil) &&
     /setVipOpen\(false\);\n\s*setJobsOpen\(true\);/.test(accueil),
 );
 verifier(

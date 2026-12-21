@@ -290,7 +290,16 @@ verifier(
 /* ------------------------------------------------------------------ */
 console.log("\nLA PASSE TOURNE TOUTE SEULE, SANS RETENIR LE CONTENEUR");
 
-verifier('un minuteur periodique est pose', /setInterval\([\s\S]*passerLesRelances/.test(APP));
+/* LE MINUTEUR EST PARTAGE DEPUIS LE 21 DECEMBRE. Il appelle `passer()`, qui lance la relance
+ * des annonces ET la fin d'annee des abonnements VIP. Les controles qui suivent cherchent donc
+ * `passer`, et verifient d'abord que cette fonction appelle bien la relance : sans cela, ils
+ * resteraient verts devant un minuteur qui ne relance plus rien. */
+verifier(
+  'la fonction du minuteur lance bien la relance des annonces',
+  /* `\s+` et non `\n\s*` : ce fichier lit app.ts tel quel, et le depot est en CRLF. */
+  /const passer = \(\) => \{\s+void passerLesRelances\(app\.log\);/.test(APP),
+);
+verifier('un minuteur periodique est pose', /setInterval\(passer, PERIODE_PASSE_MS\)/.test(APP));
 verifier(
   'il ne retient pas le processus',
   /periodique\.unref\(\)/.test(APP) && /demarrer\.unref\(\)/.test(APP),
@@ -302,12 +311,12 @@ verifier(
 );
 verifier(
   "il n'existe qu'en production",
-  /if \(isProduction\) \{[\s\S]*passerLesRelances/.test(APP),
+  /if \(isProduction\) \{[\s\S]*passer\(\);/.test(APP),
   'tsx watch recree l application a chaque sauvegarde, et chaque exemplaire relancerait',
 );
 verifier(
   'la premiere passe est differee',
-  /setTimeout\([\s\S]*passerLesRelances[\s\S]*60_000\)/.test(APP),
+  /setTimeout\([\s\S]*passer\(\);[\s\S]*60_000\)/.test(APP),
   'les migrations peuvent encore tourner a la seconde du demarrage',
 );
 

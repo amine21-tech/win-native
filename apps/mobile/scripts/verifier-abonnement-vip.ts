@@ -233,9 +233,17 @@ verifier(
   'la validation rend la fiche partenaire et visible',
   /SET is_partner = true, status = 'published'/.test(route),
 );
+/* LA REGLE S'EST ELARGIE LE 21 DECEMBRE, ET CE CONTROLE AVEC ELLE.
+ *
+ * La tranche 2 ecrivait `fin_le = CURRENT_DATE + INTERVAL '1 year'`, sans exception. La
+ * tranche 3 a ouvert le renouvellement (section 7) : quand une annee court encore, la
+ * nouvelle part de SA DATE DE FIN, et non d'aujourd'hui — sinon renouveler une semaine trop
+ * tot couterait une semaine. Ce qui reste vrai dans les deux cas, et que ce controle garde :
+ * une annee pleine, qui ne commence pas avant la validation. Le detail du depart est eprouve
+ * par verifier-fin-annee-vip.ts, qui porte la section 7. */
 verifier(
-  "elle court un an a partir du jour de la validation",
-  /debut_le = CURRENT_DATE,\n\s*fin_le = CURRENT_DATE \+ INTERVAL '1 year'/.test(route),
+  "elle court un an, et jamais depuis l'envoi de la demande",
+  /debut_le = CURRENT_DATE,\n\s*fin_le = \$\{depart\} \+ INTERVAL '1 year'/.test(route),
   'un paiement verifie en trois jours ne coute pas trois jours au client',
 );
 /* LA TRANCHE DE LA VALIDATION SEULE. Le meme motif existe dans la route du refus : cherche dans
