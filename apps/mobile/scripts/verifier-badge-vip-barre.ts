@@ -10,19 +10,13 @@
  *   interieures d'environ 8 dp (cotes) et 4 dp (haut/bas). [...] La case ne doit pas s'elargir
  *   au point de toucher ou de decaler "Gares & aeroports" [...] jamais de coupure de "VIP". >>
  *
- * CE SCRIPT PORTE AUSSI LE POINT 3 — la barre « Localisation active » de la page Emploi & VIP :
- *
- *   << Fini la bande pleine largeur : une carte arrondie (rayon 16 dp) [...] Fond vert tres clair
- *   #E6F2EA, fine bordure #BFDCC9 (1 dp), texte vert fonce #0F5C2E [...] Point d'etat dore
- *   #D4A017 (10 dp) [...] Accord correct : "0 offre trouvee", "1 offre trouvee", "2 offres
- *   trouvees". >>
- *
- * CE QU'IL NE COUVRE PAS, ET POURQUOI. Le document demandait aussi la pastille doree dans
- * l'en-tete vert de cette page. Le client a vu le rendu et a tranche : << pour la page Emploi &
- * VIP, l'entete est barree, tu ne touches a rien, tu gardes l'ancienne version >>. L'en-tete est
- * donc reste celui d'avant, et un controle veille a ce qu'il le reste — c'est une demande du
- * client, pas un oubli, et rien ne doit la defaire par megarde. Le reste du point 3, lui, a ete
- * demande le 23 decembre au soir : << ajoute le point 3 maintenant >>.
+ * CE QUE CE SCRIPT NE COUVRE PLUS, ET POURQUOI. Le document demandait la meme presentation dans
+ * l'en-tete vert de la page Emploi & VIP, et le point 3 y refaisait la barre « Localisation
+ * active ». Le client a vu le rendu et a tranche : << pour la page Emploi & VIP, l'entete est
+ * barree, tu ne touches a rien, tu gardes l'ancienne version >>. La page est donc revenue telle
+ * quelle, barre comprise, et les controles qui l'eprouvaient sont partis avec elle. Ils ne sont
+ * pas perdus : la regle qu'ils portaient est ecrite dans le document, et le jour ou la page
+ * bougera, ils se reecriront a partir de lui.
  *
  * =============================================================================================
  * CE QUE CE SCRIPT CHERCHE A ATTRAPER
@@ -48,7 +42,6 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleNombre, formeNombre } from '../src/jobs/accord';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = '') {
@@ -129,10 +122,22 @@ verifier(
     !/borderRadius: 999/.test(chips),
   'une deuxieme copie aurait diverge a la premiere retouche',
 );
+/* LA PAGE EMPLOI & VIP NE BOUGE PAS, ET CE CONTROLE EST LA DEMANDE ELLE-MEME.
+ *
+ * Elle a ete refaite deux fois le 23 decembre — l'en-tete d'abord, la barre « Localisation
+ * active » ensuite — et le client a renvoye les deux : << l'entete est barree, tu ne touches a
+ * rien, tu gardes l'ancienne version >>, puis, devant la barre, << tu fais pas ca >>.
+ *
+ * LES TROIS MARQUES VERIFIEES SONT CELLES QUI AVAIENT CHANGE : la pastille doree, absente ; le
+ * titre d'une seule piece, present ; la bande vert fonce de la barre, intacte. C'est une
+ * decision du client, pas un oubli — et une decision qui ne tient qu'a la memoire se defait au
+ * premier coup de main suivant. */
 verifier(
   'et la page Emploi & VIP est restee telle quelle',
-  !/<BadgeVip/.test(page) && /\{t\('jobs\.headerTitle'\)\}/.test(page),
-  "<< l'entete est barree, tu ne touches a rien >> (23 decembre)",
+  !/<BadgeVip/.test(page) &&
+    /\{t\('jobs\.headerTitle'\)\}/.test(page) &&
+    /backgroundColor: '#0A4A24'/.test(page),
+  "<< l'entete est barree >>, puis << tu fais pas ca >> pour la barre (23 decembre)",
 );
 
 /* ------------------------------------------------------------------ 2 */
@@ -175,113 +180,11 @@ for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
   );
 }
 
-/* ------------------------------------------------------------------ 3 */
-console.log("\nLA BARRE « LOCALISATION ACTIVE » EST UNE CARTE, SEPAREE DES DEUX AUTRES");
-
-const VERT_FOND = '#E6F2EA';
-const VERT_BORD = '#BFDCC9';
-const VERT_TEXTE = '#0F5C2E';
-
-verifier(
-  "ce n'est plus une bande pleine largeur",
-  !/backgroundColor: '#0A4A24'/.test(page),
-  '<< elle est trop massive et sa couleur ne va pas avec les cartes >>',
-);
-verifier(
-  'fond vert tres clair et fine bordure',
-  new RegExp(`backgroundColor: '${VERT_FOND}'`).test(page) &&
-    new RegExp(`borderColor: '${VERT_BORD}'`).test(page) &&
-    /borderWidth: 1,/.test(page),
-  `${VERT_FOND} sur ${VERT_BORD}, un point d'epaisseur`,
-);
-verifier('coins arrondis de seize', /borderRadius: 16,/.test(page));
-verifier(
-  'elle est DECOLLEE des deux cartes du haut',
-  /marginTop: 22,/.test(page),
-  "c'est tout l'objet du point 3 : elle y etait collee",
-);
-verifier('et separee du rayon de recherche en dessous', /marginBottom: 16,/.test(page));
-verifier(
-  'elle s aligne sur les cartes du haut',
-  /marginHorizontal: spacing\.md,/.test(page) &&
-    /paddingHorizontal: spacing\.md,/.test(sansCommentaires(lire('apps/mobile/src/components/CartesEmploiVip.tsx'))),
-  'la meme valeur des deux cotes, lue au meme endroit : le document demande un alignement',
-);
-verifier(
-  'texte vert fonce, quatorze points',
-  new RegExp(`sousBandeauTexte: \\{ color: '${VERT_TEXTE}', fontSize: 14`).test(page),
-);
-verifier(
-  'point d etat dore de dix points',
-  /puceOr: \{ width: 10, height: 10, borderRadius: 5, backgroundColor: OR \}/.test(page) &&
-    new RegExp(`const OR = '${OR_POINT}'`).test(page),
-);
-verifier(
-  'marges interieures du document',
-  /paddingHorizontal: 16,\n\s*paddingVertical: 12,/.test(page),
-  'seize sur les cotes, douze en haut et en bas',
-);
-
-/* ------------------------------------------------------------------ 4 */
-console.log("\nL ACCORD DU NOMBRE NE DEPEND PLUS DU TELEPHONE");
-
-verifier(
-  "l'ecran choisit la forme au lieu de la demander",
-  /cleNombre\(cle, i18n\.language, n\)/.test(page) && /accord\('jobs\.count'/.test(page),
-  'le moteur de pluriel du telephone peut ne pas porter les tables du francais',
-);
-verifier(
-  'et plus aucun appel ne la laisse deviner',
-  !/t\('jobs\.count', \{ count/.test(page) && !/t\('jobs\.countMine', \{ count/.test(page),
-  'un seul appel oublie et le defaut revient, sans que rien ne rougisse',
-);
-/* LES TROIS CAS DU DOCUMENT, APPELES POUR DE VRAI. Une regle d'accord se lit mal et se calcule
- * bien : plutot que de chercher sa forme dans le texte du fichier, on la fait repondre. */
-verifier('fr : zero est au singulier', formeNombre('fr', 0) === 'one', '<< 0 offre trouvee >>');
-verifier('fr : un aussi', formeNombre('fr', 1) === 'one', '<< 1 offre trouvee >>');
-verifier(
-  'fr : deux passe au pluriel',
-  formeNombre('fr', 2) === 'other',
-  '<< 2 offres trouvees >>, et au-dela',
-);
-verifier(
-  'fr-FR est du francais',
-  formeNombre('fr-FR', 0) === 'one',
-  'i18next peut rendre la region : une egalite stricte aurait bascule la France sur la regle anglaise',
-);
-verifier(
-  'en : zero est un pluriel',
-  formeNombre('en', 0) === 'other' && formeNombre('en', 1) === 'one',
-  "<< 0 offers found >>, et c'est correct en anglais",
-);
-verifier(
-  'ar, dz, kab : un au singulier, tout le reste au pluriel',
-  (['ar', 'dz', 'kab'] as const).every(
-    (l) => formeNombre(l, 1) === 'one' && formeNombre(l, 0) === 'other' && formeNombre(l, 5) === 'other',
-  ),
-  'les fichiers ne portent que deux formes, et leurs chaines sont ecrites pour cela',
-);
-verifier(
-  'la clef demandee est celle qui existe',
-  cleNombre('jobs.count', 'fr', 0) === 'jobs.count_one' &&
-    cleNombre('jobs.count', 'en', 0) === 'jobs.count_other',
-);
-for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
-  const dico = JSON.parse(lire(`apps/mobile/src/i18n/locales/${langue}.json`)) as Dico;
-  verifier(
-    `${langue} : les deux formes existent pour les offres et pour les annonces`,
-    (['count_one', 'count_other', 'countMine_one', 'countMine_other'] as const).every(
-      (c) => typeof dico.jobs?.[c] === 'string' && !!dico.jobs[c],
-    ),
-    'choisir une forme qui manque rendrait la clef elle-meme',
-  );
-}
-
 /* ------------------------------------------------------------------ */
 console.log(
   fautes === 0
-    ? "\nLe bouton de l'accueil nomme la page qu'il ouvre, sa marque est un seul composant, la\n"
-      + "barre s'est decollee des cartes, et zero offre reste une offre.\n"
+    ? "\nLe bouton de l'accueil nomme la page qu'il ouvre, dans les cinq langues, et sa marque\n"
+      + "est un seul composant.\n"
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);
