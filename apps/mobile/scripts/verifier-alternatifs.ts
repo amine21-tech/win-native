@@ -146,6 +146,28 @@ verifier(
   ecarterDoublons(suivi, [autreChemin]).length === 1,
   "<< si aucun vrai alternatif n'existe, ne rien afficher de plus >> — mais celui-ci en est un",
 );
+/* ENCADRER LE SEUIL, ET NON SEULEMENT LE FRANCHIR. Les deux cas precedents sont a 100 % et a
+ * 7 % de trace commun : ils prouvent que la fonction trie, mais pas OU elle coupe. Le test de
+ * mutation l'a montre sans appel — porter le seuil de 85 % a 99 %, ou le descendre a 20 %,
+ * laissait le script entierement vert. Les deux traces qui suivent se tiennent de part et
+ * d'autre de la coupe, a quatre-vingt-dix et cinquante pour cent : ils ne peuvent pas etre
+ * classes juste par un seuil deplace. */
+const presqueLeMeme = trajet(
+  [...ligne(3.0, 36.75, 270), ...ligne(3.3, 36.95, 30)],
+  1_200,
+);
+verifier(
+  'UN ALTERNATIF A QUATRE-VINGT-DIX POUR CENT COMMUN EST ECARTE',
+  Math.round(partCommune(presqueLeMeme.geometry, droite) * 100) === 90 &&
+    ecarterDoublons(suivi, [presqueLeMeme]).length === 0,
+  `la coupe est a ${Math.round(PART_COMMUNE_MAX * 100)} %, et il est au-dessus`,
+);
+const moitieMoitie = trajet(moitie, 1_200);
+verifier(
+  'UN ALTERNATIF A CINQUANTE POUR CENT COMMUN EST GARDE',
+  ecarterDoublons(suivi, [moitieMoitie]).length === 1,
+  'il quitte la route a mi-chemin : c est un autre trajet, pas une doublure',
+);
 verifier(
   'UN ALTERNATIF PLUS RAPIDE QUE LE TRAJET SUIVI EST ECARTE',
   ecarterDoublons(trajet(droite, 1_000), [trajet(autreChemin.geometry, 1_000 - ECART_DUREE_MIN_S - 1)]).length === 0,
@@ -155,6 +177,15 @@ verifier(
   "une seconde d'ecart ne suffit pas a l'ecarter",
   ecarterDoublons(trajet(droite, 1_000), [trajet(autreChemin.geometry, 1_000 - ECART_DUREE_MIN_S)]).length === 1,
   'la borne est celle du document, au chiffre pres',
+);
+/* LA CONTRE-EPREUVE DE LA BORNE : trente secondes de gagnees, c'est au-dela de la seconde du
+ * document, donc ecarte. Sans ce cas, porter `ECART_DUREE_MIN_S` a une minute entiere ne se
+ * voyait pas — le test de mutation est passe tout vert sur une regle devenue soixante fois plus
+ * permissive. */
+verifier(
+  'TRENTE SECONDES DE GAGNEES, ET IL EST ECARTE',
+  ecarterDoublons(trajet(droite, 1_000), [trajet(autreChemin.geometry, 970)]).length === 0,
+  `la borne vaut ${ECART_DUREE_MIN_S} s : au-dela, c'est le trajet suivi recalcule`,
 );
 verifier(
   'DEUX AU MAXIMUM',
@@ -167,9 +198,14 @@ verifier(
     `${autreChemin.durationS},${encoreUnAutre.durationS}`,
   "l'ordre d'arrivee du serveur ne decide pas de ce qu'on montre",
 );
+/* LE POINT UNIQUE EST LOIN DE LA ROUTE, ET CE DETAIL EST TOUT LE CONTROLE. Pose SUR le trajet
+ * suivi, il etait de toute facon ecarte comme doublon — la part commune d'un seul point
+ * confondu vaut cent pour cent. Le refus venait donc d'un autre filtre que celui qu'on
+ * croyait eprouver, et supprimer la regle des deux points passait inapercu. Loin de la route,
+ * seul le compte de points peut le refuser. */
 verifier(
   'un trace de moins de deux points est refuse',
-  ecarterDoublons(suivi, [trajet([[3.0, 36.75]], 1_200)]).length === 0,
+  ecarterDoublons(suivi, [trajet([[5.0, 38.0]], 1_200)]).length === 0,
   'une ligne a un point ne se dessine pas',
 );
 verifier(
