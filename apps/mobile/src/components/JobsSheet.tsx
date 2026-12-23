@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { dateDepuisServeur, formatDistance, type DureeEmploi, type FormuleEmploi } from '../shared';
 import { adresseLisible } from '../jobs/adresse';
+import { cleNombre } from '../jobs/accord';
 import { CartesEmploiVip } from './CartesEmploiVip';
 import { CurseurRayon, RAYON_MIN_KM } from './CurseurRayon';
 import { CarouselPhotos } from './vip/CarouselPhotos';
@@ -166,7 +167,13 @@ const viber = (n: string) => void Linking.openURL(`viber://chat?number=${n.repla
 const mail = (a: string) => void Linking.openURL(`mailto:${a}`);
 
 export function JobsSheet({ visible, onClose, position, onNavigate, onPublish, onVip }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  /* L'ACCORD NE PASSE PLUS PAR LE MOTEUR DE PLURIEL — voir src/jobs/accord.ts. Sur le telephone
+   * du client il rendait « 0 offres trouvees » alors que les deux formes existent et que la
+   * regle francaise range zero avec le singulier : les tables de pluriel manquent au moteur, et
+   * tout retombe alors sur la regle anglaise. La clef est donc choisie ici, et `count` reste
+   * passe pour l'interpolation du nombre lui-meme. */
+  const accord = (cle: string, n: number) => t(cleNombre(cle, i18n.language, n), { count: n });
   const insets = useSafeAreaInsets();
   const [secteur, setSecteur] = useState<string | null>(null);
   /* « Mes annonces » n'est pas un filtre de plus : c'est la seule facon pour un employeur de
@@ -270,8 +277,8 @@ export function JobsSheet({ visible, onClose, position, onNavigate, onPublish, o
             </View>
             <Text style={styles.sousBandeauTexte}>
               {mesAnnonces
-                ? t('jobs.countMine', { count: miennes.data?.items.length ?? 0 })
-                : t('jobs.count', { count: offres.length })}
+                ? accord('jobs.countMine', miennes.data?.items.length ?? 0)
+                : accord('jobs.count', offres.length)}
             </Text>
           </View>
 
@@ -678,17 +685,44 @@ const styles = StyleSheet.create({
     textAlign: 'center' as const,
   },
 
+  /* LA BARRE N'EST PLUS UNE BANDE, C'EST UNE CARTE — point 3 du document « Trois points ».
+   *
+   *   << Fini la bande pleine largeur : une carte arrondie (rayon 16 dp) avec une marge de 14 dp
+   *   a gauche et a droite, comme les cartes du haut. Fond vert tres clair #E6F2EA, fine bordure
+   *   #BFDCC9 (1 dp), texte vert fonce #0F5C2E, gras moyen, 14 sp. >>
+   *
+   * CE QUI N'ALLAIT PAS, ET QUE LE CLIENT A SU NOMMER : << elle est trop massive et sa couleur ne
+   * va pas avec les cartes >>. Le vert plein #0A4A24 etait celui du BANDEAU, repris trente points
+   * plus bas sur une barre qui, elle, appartient au contenu. Deux blocs vert fonce de pleine
+   * largeur encadraient les deux cartes du haut et les ecrasaient. La carte claire les laisse
+   * respirer et se range AVEC elles plutot que contre elles.
+   *
+   * LES VINGT-DEUX POINTS AU-DESSUS SONT LA SEPARATION DEMANDEE, et c'est a eux que tient tout le
+   * point 3 : la barre etait COLLEE aux cartes. */
   sousBandeau: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#0A4A24',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 8,
+    backgroundColor: '#E6F2EA',
+    borderWidth: 1,
+    borderColor: '#BFDCC9',
+    borderRadius: 16,
+    /* DOUZE ET NON QUATORZE, ET C'EST LE DOCUMENT QU'ON SUIT. Il demande << une marge de 14 dp a
+     * gauche et a droite, COMME LES CARTES DU HAUT >> — or ces cartes-la sont a douze depuis
+     * octobre (CartesEmploiVip, `paddingHorizontal: spacing.md`). Les deux moities de la phrase
+     * ne peuvent pas etre vraies ensemble : a quatorze, la barre rentrerait de deux points par
+     * rapport aux cartes, et le desalignement se verrait — c'est precisement ce que la phrase
+     * cherche a eviter. On garde donc l'alignement, qui est la regle, et non le nombre, qui en
+     * est la mesure approchee. */
+    marginHorizontal: spacing.md,
+    marginTop: 22,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   localisation: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  puceOr: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: OR },
-  sousBandeauTexte: { color: 'rgba(255,255,255,0.88)', fontSize: 12, fontWeight: '700' as const },
+  puceOr: { width: 10, height: 10, borderRadius: 5, backgroundColor: OR },
+  sousBandeauTexte: { color: '#0F5C2E', fontSize: 14, fontWeight: '700' as const },
 
   rangeeChips: { flexGrow: 0, flexShrink: 0 },
   chips: { gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
