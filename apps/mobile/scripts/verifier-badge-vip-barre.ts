@@ -76,10 +76,21 @@ verifier(
   /<LinearGradient/.test(badge) && /start=\{\{ x: 0, y: 0\.5 \}\}/.test(badge) && /end=\{\{ x: 1, y: 0\.5 \}\}/.test(badge),
   'horizontal, de gauche a droite, comme le document le decrit',
 );
+/* TOUTES LES OCCURRENCES, ET NON LA PREMIERE VENUE. Le theme porte DEUX palettes, claire et
+ * sombre, et chacune redefinit les memes noms. Un controle ecrit avec `.test()` restait vert
+ * quand on changeait l'or de la palette claire — celle que la pastille lit — parce que la
+ * palette sombre, intacte, suffisait a satisfaire la recherche. Le test de mutation l'a
+ * montre : la teinte etait fausse a l'ecran et le script ne disait rien. */
+const teintes = (nom: string) =>
+  [...theme.matchAll(new RegExp(`${nom}: '(#[0-9A-Fa-f]{6})'`, 'g'))].map((m) => m[1]);
+const toutes = (nom: string, valeur: string) => {
+  const vues = teintes(nom);
+  return vues.length > 0 && vues.every((v) => v.toUpperCase() === valeur);
+};
 verifier(
-  'ses deux teintes sont celles du document',
-  new RegExp(`gold700: '${OR_SOMBRE}'`).test(theme) && new RegExp(`gold300: '${OR_CLAIR}'`).test(theme),
-  `${OR_SOMBRE} a gauche, ${OR_CLAIR} a droite`,
+  'ses deux teintes sont celles du document, dans les DEUX palettes',
+  toutes('gold700', OR_SOMBRE) && toutes('gold300', OR_CLAIR),
+  `${OR_SOMBRE} a gauche, ${OR_CLAIR} a droite — vu ${teintes('gold700').length} fois et ${teintes('gold300').length} fois`,
 );
 verifier(
   'et elle les lit DANS la palette',
@@ -130,7 +141,7 @@ verifier(
 verifier(
   "il porte l'or du document sur le fond blanc de l'accueil",
   /color: colors\.vipOr \}\]\}\s*>\s*\{t\('jobs\.vipEt'\)\}/.test(chips) &&
-    new RegExp(`vipOr: '${OR_POINT}'`).test(theme),
+    toutes('vipOr', OR_POINT),
   `${OR_POINT}, l'or sombre — le fond est blanc`,
 );
 verifier(
