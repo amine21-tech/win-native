@@ -894,6 +894,24 @@ export function useNavigationSession(params: {
 
   return {
     route,
+    /**
+     * CHANGER DE TRAJET SANS QUITTER LE GUIDAGE — point 1 du document « Trois points ».
+     *
+     *   << Le trajet change alors sans quitter la navigation (nouvelle liste de manoeuvres,
+     *   guidage vocal). >>
+     *
+     * C'est `applyRoute`, celle que les recalculs emploient depuis l'origine, simplement
+     * rendue visible au-dehors. Elle remet a zero tout ce qui appartenait a l'ancien trace :
+     * l'index de manoeuvre, la distance parcourue, la projection, le compteur de hors-piste,
+     * la sortie ratee en cours et ce qui a deja ete annonce. Rien de tout cela ne vaut pour
+     * un autre chemin — et un index garde par megarde ferait annoncer un virage qui n'existe
+     * plus sur la route que l'on vient de prendre.
+     *
+     * ELLE N'EST PAS UN NOUVEAU CHEMIN DE CODE, et c'est la raison de l'exposer plutot que
+     * d'en ecrire un : celui-ci est parcouru a chaque recalcul, donc a chaque trajet reel,
+     * depuis des mois.
+     */
+    appliquerTrajet: applyRoute,
     maneuverIndex,
     currentManeuver,
     nextManeuver,

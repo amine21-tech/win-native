@@ -145,7 +145,9 @@
     "photoAge_heure_one": "il y a {{count}} heure",
     "photoAge_heure_other": "il y a {{count}} heures",
     "photoAge_jour_one": "il y a {{count}} jour",
-    "photoAge_jour_other": "il y a {{count}} jours"
+    "photoAge_jour_other": "il y a {{count}} jours",
+    "prendreTrajet": "Prendre ce trajet",
+    "altCalcul": "Autres trajets…"
   },
   "consent": {
     "title": "Avant de commencer",

@@ -118,6 +118,13 @@ jobs:
       - name: La pastille VIP est unique, et la page Emploi & VIP reste intacte
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-badge-vip-barre.ts
 
+      # LES ALTERNATIFS AFFICHES SONT DE VRAIS TRAJETS, calcules depuis la position courante, et
+      # aucun appui ne change de route sans confirmation. Cette etape fait REPONDRE les regles de
+      # geometrie — part commune, ecart des doublons, placement des bulles — au lieu de relire le
+      # code qui les porte.
+      - name: Les trajets alternatifs sont de vrais trajets, et le choix se confirme
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-alternatifs.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

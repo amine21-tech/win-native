@@ -49,6 +49,7 @@ import {
   type BandeTrafic as BandeTraficPartagee,
 } from '../src/navigation/degradeTrace';
 import { portionsTrafic, resteAParcourir, tronconsQueue } from '../src/navigation/comete';
+import { ecarterDoublons, pointBulle } from '../src/navigation/alternatives';
 import { PlaceSheet, type SelectedPlace } from '../src/components/PlaceSheet';
 import { ProfilePanel } from '../src/components/ProfilePanel';
 import { QiblaPanel } from '../src/components/QiblaPanel';
@@ -115,6 +116,7 @@ import { useSmoothCamera, type SnappedPoint } from '../src/navigation/useSmoothC
 import { useSpeedLimit } from '../src/navigation/useSpeedLimit';
 import { useRoutePreview } from '../src/navigation/useRoutePreview';
 import {
+  fetchRoute,
   locateOnRoute,
   pointOnRoute,
   traveledMeters,
@@ -217,8 +219,31 @@ const HEADER_HEIGHT = 105;
  * LA CLE RESTE NOMMEE `parcouru` meme si elle vaut `main`. Elle nomme une INTENTION — la couleur
  * de ce qui est derriere nous — et c'est elle qu'il faudra changer si cette decision se
  * retourne une troisieme fois. Un seul appelant la lit : le `line-gradient` du trace. */
+/**
+ * Secondes de vue d'ensemble avant que la camera ne revienne seule sur la voiture.
+ *
+ * << Quelques secondes >> dit le document, et douze est la lecture prudente de ces deux mots :
+ * il faut le temps de lire deux ou trois bulles, de comparer deux chiffres, et de revenir a la
+ * route — pas le temps d'oublier qu'on a dezoome. Plus court, la vue se referme sous les yeux
+ * de celui qui compare ; plus long, un conducteur qui a jete un coup d'oeil roule plusieurs
+ * kilometres avec une carte qui ne montre plus son prochain virage.
+ */
+const RETOUR_CAMERA_MS = 12_000;
+
 const ROUTE_COLORS = {
-  day: { main: '#0D6E4F', casing: '#063B2A', halo: '#FFFFFF', alt: '#9AA89F', parcouru: '#0D6E4F' },
+  /* LE VERT CLAIR-GRIS DES ALTERNATIFS, #7FA38D — point 1 du document « Trois points » :
+   * << Trajets alternatifs : vert clair-gris (#7FA38D), plus fins, avec contour blanc. Toujours
+   * sous le trajet suivi. >> L'ancien #9AA89F etait un gris a peine teinte : pose a cote du vert
+   * du trace suivi, il se lisait comme une route du fond de carte et non comme un itineraire
+   * propose. Le nouveau est de la meme famille que le trace suivi, en plus pale — c'est ce qui
+   * le donne a lire comme << l'autre chemin >> plutot que comme un detail de la carte.
+   *
+   * LE TRACE SUIVI, LUI, NE BOUGE PAS. Le document ecrit #0F5C2E pour lui, et ajoute dans la
+   * meme ligne << meme style qu'aujourd'hui >> ; aujourd'hui il vaut #0D6E4F, pose, regle et
+   * valide au volant depuis la v83. Les deux moities de la phrase ne peuvent pas etre vraies
+   * ensemble, et celle qui compte est la seconde : on ne repeint pas le trace de toutes les
+   * navigations pour deux points d'ecart que personne n'a demandes. */
+  day: { main: '#0D6E4F', casing: '#063B2A', halo: '#FFFFFF', alt: '#7FA38D', parcouru: '#0D6E4F' },
   night: { main: '#2EE6A6', casing: '#0B6B4E', halo: '#06251C', alt: '#5B6B63', parcouru: '#2EE6A6' },
 } as const;
 
@@ -1097,10 +1122,35 @@ export default function MapScreen() {
 
   const previewDestination = !navigating && selectedPlace ? { lat: selectedPlace.lat, lon: selectedPlace.lon } : null;
   const preview = useRoutePreview(position, previewDestination, routeMode, lang);
-  const previewRoutes = useMemo(
-    () => (preview.data ? [preview.data.primary, ...preview.data.alternates] : []),
-    [preview.data],
-  );
+  /* LES TROIS TRAJETS, MOINS CEUX QUI N'EN SONT PAS — point 1 du document « Trois points ».
+   *
+   * Le client a photographie l'ecran : trois cartes annoncant toutes << 16 min · Via RN 41 >>,
+   * et trois traces poses exactement l'un sur l'autre. Valhalla avait bien renvoye deux
+   * variantes, mais elles reprenaient la meme nationale a un echangeur pres — ce qui arrive
+   * sans cesse en Algerie, ou une vallee n'a souvent qu'une route.
+   *
+   * L'ECART SE MESURE CONTRE LE TRAJET CHOISI, pas contre le premier de la liste : quand le
+   * conducteur retient un alternatif, c'est LUI que les autres doivent eviter de recopier.
+   * Le choisi reste donc toujours en tete, et le filtre s'applique au reste. */
+  const previewRoutes = useMemo(() => {
+    if (!preview.data) return [];
+    const { primary, alternates } = preview.data;
+    return [primary, ...ecarterDoublons(primary, alternates)];
+  }, [preview.data]);
+
+  /* L'ORDRE NE CHANGE PAS, ET C'EST VOULU. Ecarter un doublon RACCOURCIT la liste ; la
+   * reordonner pour mettre le trajet choisi en tete l'aurait aussi DECALEE, et
+   * `selectedRouteIndex` designe cette liste a cinq endroits — le trace vert, l'ecart de duree
+   * des bulles, les trois cartes du bas et le trajet que lance << C'est parti >>. Le conducteur
+   * aurait vu un itineraire en vert et demarre l'autre.
+   *
+   * Reste le cas ou la liste raccourcit sous un choix deja fait : le rang retenu n'existe plus,
+   * et << C'est parti >> n'aurait plus rien a lancer. On revient alors au plus rapide. */
+  useEffect(() => {
+    if (previewRoutes.length > 0 && selectedRouteIndex >= previewRoutes.length) {
+      setSelectedRouteIndex(0);
+    }
+  }, [previewRoutes.length, selectedRouteIndex]);
 
   /**
    * Routes coupees a contourner lors d'un recalcul (point 5F du client).
@@ -1157,6 +1207,33 @@ export default function MapScreen() {
       blocage: retenus.some((r) => bloqueLaRoute(r.kind)),
     };
   }, []);
+
+  /* ============================================================================================
+   * LES ALTERNATIFS PENDANT LA NAVIGATION — point 1 du document « Trois points », decembre 2026.
+   *
+   *   << Pendant la navigation, le bouton de la colonne de gauche ("vue d'ensemble", icone
+   *   cadre, qui dezoome pour voir tout l'itineraire) doit aussi afficher les autres trajets
+   *   possibles, avec leur duree et leur distance. >>
+   *
+   *   << Les alternatives doivent etre valables a partir de la position actuelle : les trajets
+   *   calcules au depart ne le sont plus apres quelques kilometres. A l'appui sur le bouton
+   *   "vue d'ensemble", recalculer les alternatives depuis la position actuelle vers l'arrivee
+   *   (une requete, quelques secondes), afficher un petit indicateur de chargement, et garder
+   *   le trajet suivi tel quel. >>
+   *
+   * POURQUOI ON NE GARDE PAS CEUX DU DEPART. Ils ont ete calcules depuis le point de depart ;
+   * trente kilometres plus loin ils commencent par un demi-tour vers une bifurcation deja
+   * passee. Les afficher serait pire que de ne rien afficher : le conducteur verrait un choix
+   * qui le ramene en arriere, et il ne le verrait qu'en zoomant.
+   *
+   * CES TRAJETS SONT CALCULES DEPUIS LA POSITION COURANTE, ce qui a une consequence heureuse :
+   * leur duree et leur distance SONT deja celles qui restent. Aucune projection a faire, aucune
+   * somme de troncons — la valeur affichee est celle que le serveur vient de rendre.
+   * ========================================================================================== */
+  const [altNav, setAltNav] = useState<Route[]>([]);
+  const [altNavEnCours, setAltNavEnCours] = useState(false);
+  /** Trace alternatif mis en evidence par un appui, en attente de << Prendre ce trajet >>. */
+  const [altNavChoisi, setAltNavChoisi] = useState<number | null>(null);
 
   const nav = useNavigationSession({
     active: navigating,
@@ -1497,9 +1574,34 @@ ${t(`report.badge_${report.kind}`)}`,
        * Le cout est celui qu'on avait fui en octobre : la geometrie repart a la carte a chaque
        * point GPS. Il se mesure aujourd'hui autrement — la queue de comete, elle, est deja
        * recalculee a chaque point, et personne n'a vu de ralentissement. */
+      /* LES ALTERNATIFS DE LA VUE D'ENSEMBLE S'AJOUTENT SOUS LUI — point 1 du document
+       * « Trois points ». La liste est vide en temps normal : tant que le conducteur n'a pas
+       * appuye sur la vue d'ensemble, ces lignes ne produisent rien et le trace suivi reste
+       * seul, exactement comme hier.
+       *
+       * LEUR BULLE PORTE L'ECART, pas leur duree brute : << ecart de duree avec le trajet suivi
+       * ("+3 min"), puis distance >>. Et comme ces trajets ont ete calcules depuis la position
+       * courante, leur duree EST deja celle qui reste — la comparaison avec `nav.remaining` est
+       * donc juste, terme a terme. */
+      const resteS = nav.remaining?.durationS ?? 0;
       return {
         type: 'FeatureCollection',
         features: [
+          ...altNav.map((r, i) => {
+            const ecartMin = Math.round((r.durationS - resteS) / 60);
+            const ecart =
+              ecartMin === 0 ? t('trip.sameDuration') : `${ecartMin > 0 ? '+' : ''}${ecartMin} min`;
+            return {
+              type: 'Feature' as const,
+              properties: {
+                kind: 'alt',
+                altIndex: i,
+                choisi: altNavChoisi === i,
+                durationLabel: `${ecart} · ${formatDistance(r.distanceM)}`,
+              },
+              geometry: { type: 'LineString' as const, coordinates: r.geometry },
+            };
+          }),
           {
             type: 'Feature',
             properties: { kind: 'primary' },
@@ -1536,12 +1638,16 @@ ${t(`report.badge_${report.kind}`)}`,
             : `${own} · ${deltaMin > 0 ? '+' : ''}${deltaMin} min`;
         return {
           type: 'Feature',
-          properties: { kind: isPrimary ? 'primary' : 'alt', durationLabel },
+          /* `routeIndex` EST CE QUI REND LE TRACE CLIQUABLE : l'appui sur la carte rend la
+           * feature touchee, et c'est ce rang qui dit lequel des trois trajets vient d'etre
+           * choisi. Sans lui, il faudrait rapprocher une geometrie d'une liste — comparer des
+           * milliers de points pour retrouver ce que la carte savait deja. */
+          properties: { kind: isPrimary ? 'primary' : 'alt', routeIndex: i, durationLabel },
           geometry: { type: 'LineString', coordinates: r.geometry },
         };
       }),
     };
-  }, [navigating, nav.route, previewRoutes, selectedRouteIndex, t]);
+  }, [navigating, nav.route, nav.remaining, avanceSurTraceM, altNav, altNavChoisi, previewRoutes, selectedRouteIndex, t]);
 
   /**
    * Part du trajet deja parcourue, de 0 a 1 — la seule chose qui bouge pendant le guidage.
@@ -1681,9 +1787,29 @@ ${t(`report.badge_${report.kind}`)}`,
       const faite = nav.progress ? traveledMeters(route, nav.progress) : 0;
       const at = pointAtDistance(route, (faite + total) / 2);
       if (!at) return { type: 'FeatureCollection', features: [] };
+      /* LA BULLE DU TRAJET SUIVI DIT CE QUI RESTE — << en navigation : duree et distance
+       * restantes ("16 min · 14 km restants") >>. Celles des alternatifs disent leur ECART avec
+       * lui, et elles se posent la ou leur trace s'en ecarte le plus : deux etiquettes au meme
+       * endroit n'en font qu'une illisible. Voir `pointBulle`. */
+      const reste = resteAParcourir(route, avanceSurTraceM);
+      const bullesAlt: GeoJSON.Feature[] = [];
+      for (const f of altNav) {
+        const ou = pointBulle(f.geometry, reste);
+        if (!ou) continue;
+        const i = bullesAlt.length;
+        const ecartMin = Math.round((f.durationS - nav.remaining.durationS) / 60);
+        const ecart =
+          ecartMin === 0 ? t('trip.sameDuration') : `${ecartMin > 0 ? '+' : ''}${ecartMin} min`;
+        bullesAlt.push({
+          type: 'Feature',
+          properties: { label: `${ecart} · ${formatDistance(f.distanceM)}`, altIndex: i },
+          geometry: { type: 'Point', coordinates: ou },
+        });
+      }
       return {
         type: 'FeatureCollection',
         features: [
+          ...bullesAlt,
           {
             type: 'Feature',
             properties: {
@@ -1697,14 +1823,22 @@ ${t(`report.badge_${report.kind}`)}`,
 
     const features: GeoJSON.Feature[] = [];
     for (const f of routeLinesGeoJson.features) {
-      const label = (f.properties as { durationLabel?: string } | null)?.durationLabel;
+      const props = f.properties as { durationLabel?: string; routeIndex?: number } | null;
+      const label = props?.durationLabel;
       if (!label || f.geometry.type !== 'LineString') continue;
       const at = midpointOf(f.geometry.coordinates as [number, number][]);
       if (!at) continue;
-      features.push({ type: 'Feature', properties: { label }, geometry: { type: 'Point', coordinates: at } });
+      /* LA BULLE PORTE LE RANG DE SON TRACE : le document veut qu'on puisse choisir un trajet
+       * en appuyant sur sa bulle autant que sur sa ligne. Sans ce rang, elle ne serait qu'un
+       * dessin — et ce serait le seul des trois endroits annonces qui ne repondrait pas. */
+      features.push({
+        type: 'Feature',
+        properties: { label, routeIndex: props?.routeIndex },
+        geometry: { type: 'Point', coordinates: at },
+      });
     }
     return { type: 'FeatureCollection', features };
-  }, [navigating, nav.route, nav.progress, nav.remaining, routeLinesGeoJson]);
+  }, [navigating, nav.route, nav.progress, nav.remaining, avanceSurTraceM, altNav, routeLinesGeoJson, t]);
 
   /**
    * « Ma position ».
@@ -1752,37 +1886,198 @@ ${t(`report.badge_${report.kind}`)}`,
     }
   }, [position, getFix, permissionDenied, t, navigating]);
 
+  /**
+   * Demande au serveur les autres trajets possibles, DEPUIS LA POSITION COURANTE.
+   *
+   *   << recalculer les alternatives depuis la position actuelle vers l'arrivee (une requete,
+   *   quelques secondes), afficher un petit indicateur de chargement, et garder le trajet suivi
+   *   tel quel. >>
+   *
+   * LE TRAJET SUIVI N'EST PAS TOUCHE, et c'est la phrase la plus importante du paragraphe. Ce
+   * calcul-ci ne passe donc PAS par la session de navigation : `applyRoute` remettrait a zero
+   * l'index de manoeuvre, la distance parcourue et ce qui a deja ete annonce — le guidage
+   * repartirait de zero au milieu du trajet, pour une vue que le conducteur ne regarde que
+   * quelques secondes. Le principal rendu ici est volontairement jete : il ne sert qu'a mesurer
+   * les autres.
+   *
+   * `alternates: 2` est ce que le document demande, et la route serveur l'accepte depuis
+   * l'origine (`alternates` borne de 0 a 2 dans /routing/route) : il n'y a rien a deployer.
+   *
+   * L'ECHEC NE DIT RIEN. Un creux de reseau sur une route de montagne est l'ordinaire du
+   * terrain ; la vue d'ensemble garde alors son seul trace, ce qu'elle faisait hier encore.
+   * Une banniere d'erreur, elle, ferait croire a une panne du guidage — qui, lui, continue.
+   */
+  const demanderAlternatives = useCallback(async () => {
+    const suivi = nav.route;
+    if (!suivi || !navDestination || !position) return;
+    setAltNavChoisi(null);
+    setAltNavEnCours(true);
+    try {
+      const { alternates } = await fetchRoute({
+        from: { lat: position.lat, lon: position.lon },
+        to: { lat: navDestination.lat, lon: navDestination.lon },
+        mode: routeMode,
+        narrationLanguage: lang === 'en' ? 'en-US' : 'fr-FR',
+        alternates: 2,
+        heading: currentHeading() ?? undefined,
+      });
+      /* LA COMPARAISON SE FAIT CONTRE CE QUI RESTE, et non contre le trajet entier : le trajet
+       * suivi porte encore sa geometrie depuis le depart, tandis que les alternatifs partent
+       * d'ici. Les mesurer contre le trace complet ferait passer pour « different » un
+       * alternatif qui reprend la meme route — il ne partage, par construction, que la fin. */
+      const reste = resteAParcourir(suivi, avanceSurTraceM);
+      const vrais = ecarterDoublons(
+        { ...suivi, geometry: reste, durationS: nav.remaining?.durationS ?? suivi.durationS },
+        alternates,
+      );
+      setAltNav(vrais);
+    } catch {
+      setAltNav([]);
+    } finally {
+      setAltNavEnCours(false);
+    }
+  }, [
+    nav.route,
+    nav.remaining?.durationS,
+    navDestination,
+    position,
+    routeMode,
+    lang,
+    currentHeading,
+    avanceSurTraceM,
+  ]);
+
+  /**
+   * << Prendre ce trajet >> : le changement, une fois confirme.
+   *
+   *   << Le trajet change alors sans quitter la navigation (nouvelle liste de manoeuvres,
+   *   guidage vocal). >>
+   *
+   * TROIS GESTES, DANS CET ORDRE. Le trajet remplace l'ancien ; les alternatifs disparaissent,
+   * car ils etaient les alternatifs de l'ANCIEN trajet et ne veulent plus rien dire ; la camera
+   * revient sur la voiture, parce que le conducteur vient de choisir sa route et que ce qu'il
+   * doit voir maintenant est le prochain virage, pas la vue d'ensemble.
+   *
+   * LE GUIDAGE NE S'ARRETE A AUCUN MOMENT. `appliquerTrajet` est la meme porte que celle des
+   * recalculs : la session garde sa destination, sa voix et son abonnement GPS, et repart sur
+   * la nouvelle liste de manoeuvres a la position suivante — une demi-seconde plus tard.
+   */
+  const prendreCeTrajet = useCallback(() => {
+    const choisi = altNavChoisi === null ? null : altNav[altNavChoisi];
+    if (!choisi) return;
+    nav.appliquerTrajet(choisi);
+    setAltNav([]);
+    setAltNavChoisi(null);
+    setFollowMode(true);
+  }, [altNav, altNavChoisi, nav]);
+
+  /**
+   * Cale la camera sur un ou plusieurs traces, en entier.
+   *
+   *   << Cadrage : la carte se cale pour montrer tous les trajets en entier (fitBounds avec
+   *   marge pour la bulle du haut et la feuille du bas). >>
+   *
+   * ELLE PREND UNE LISTE, et c'est tout l'interet : la vue d'ensemble s'ouvre sur le seul
+   * trajet suivi — les alternatifs ne sont pas encore arrives — puis se recale sur l'ensemble
+   * quand ils arrivent. Deux cadrages pour un appui, parce que la reponse du serveur n'est pas
+   * instantanee et que la camera ne doit pas l'attendre.
+   *
+   * Les marges hautes et basses sont celles d'avant, et le document les redemande dans les
+   * memes termes : la bulle du haut et le cadre du bas mangent l'ecran, et un trajet cale au
+   * pixel pres disparaitrait dessous.
+   */
+  const cadrerTraces = useCallback(
+    (traces: [number, number][][]) => {
+      let west = Infinity;
+      let south = Infinity;
+      let east = -Infinity;
+      let north = -Infinity;
+      for (const trace of traces) {
+        for (const [lon, lat] of trace) {
+          if (lon < west) west = lon;
+          if (lon > east) east = lon;
+          if (lat < south) south = lat;
+          if (lat > north) north = lat;
+        }
+      }
+      if (position) {
+        west = Math.min(west, position.lon);
+        east = Math.max(east, position.lon);
+        south = Math.min(south, position.lat);
+        north = Math.max(north, position.lat);
+      }
+      if (!Number.isFinite(west) || !Number.isFinite(south)) return;
+      cameraRef.current?.fitBounds([west, south, east, north], {
+        // En paysage, la colonne de consignes couvre la gauche : le trajet doit tenir a droite.
+        padding: landscape
+          ? { top: 40, bottom: 40, left: navCardWidth + 40, right: 80 }
+          : { top: 120, bottom: 160, left: 60, right: 60 },
+        pitch: 0,
+        duration: 600,
+      });
+    },
+    [position, landscape, navCardWidth],
+  );
+
+  /* LE CADRAGE SE REFAIT QUAND LES ALTERNATIFS ARRIVENT. Sans cela, un contournement qui sort
+   * de la vue resterait hors champ : le conducteur verrait une ligne pale filer hors de l'ecran
+   * et devrait dezoomer a la main pour savoir ou elle va. On ne recadre PAS si la camera est
+   * revenue sur la voiture entre-temps — le conducteur a repris la main, et la lui arracher
+   * serait pire que de mal cadrer. */
+  useEffect(() => {
+    if (followMode || altNav.length === 0 || !nav.route) return;
+    cadrerTraces([nav.route.geometry, ...altNav.map((r) => r.geometry)]);
+  }, [altNav, followMode, nav.route, cadrerTraces]);
+
+  /**
+   * LE RETOUR AUTOMATIQUE SUR LA VOITURE — point 1 du document « Trois points ».
+   *
+   *   << Retour : un nouvel appui sur le bouton (ou apres quelques secondes sans toucher)
+   *   ramene la camera sur la voiture, comme aujourd'hui. Les alternatives disparaissent. >>
+   *
+   * IL NE VAUT QUE POUR LES ALTERNATIFS, et c'est une limite volontaire. La carte deplacee a la
+   * main, elle, reste ou le conducteur l'a mise jusqu'a ce qu'il appuie sur « Recentrer » :
+   * c'est le comportement regle en novembre, et une camera qui se remettrait seule en place
+   * sous le doigt rendrait la carte impossible a lire.
+   *
+   * UN APPUI SUR UN ALTERNATIF SUSPEND LE MINUTEUR : quelqu'un qui compare deux trajets et
+   * s'appete a confirmer ne doit pas voir sa vue se refermer au milieu du geste. Le minuteur
+   * repart a chaque appui, puisque `altNavChoisi` est dans les dependances.
+   */
+  useEffect(() => {
+    if (followMode || altNav.length === 0 || altNavChoisi !== null) return;
+    const minuteur = setTimeout(() => {
+      setAltNav([]);
+      setAltNavChoisi(null);
+      setFollowMode(true);
+    }, RETOUR_CAMERA_MS);
+    return () => clearTimeout(minuteur);
+  }, [followMode, altNav, altNavChoisi]);
+
   /** "Vue d'ensemble" pendant la navigation : dezoome et aplatit la camera pour montrer tout le
    * trajet restant, exactement comme overviewBtn en v83. */
   const showRouteOverview = useCallback(() => {
     const geometry = nav.route?.geometry;
     if (!geometry || geometry.length < 2) return;
-    let west = Infinity;
-    let south = Infinity;
-    let east = -Infinity;
-    let north = -Infinity;
-    for (const [lon, lat] of geometry) {
-      if (lon < west) west = lon;
-      if (lon > east) east = lon;
-      if (lat < south) south = lat;
-      if (lat > north) north = lat;
+    /* UN DEUXIEME APPUI REFERME — << un nouvel appui sur le bouton ramene la camera sur la
+     * voiture, comme aujourd'hui. Les alternatives disparaissent. >> Le bouton est donc une
+     * bascule, et non un aller simple vers une vue dont il faudrait ressortir par un autre
+     * bouton. `followMode` dit exactement cela : vraie tant que la camera suit le conducteur,
+     * fausse des que la vue d'ensemble est ouverte. */
+    if (!followMode) {
+      setAltNav([]);
+      setAltNavChoisi(null);
+      setFollowMode(true);
+      return;
     }
-    if (position) {
-      west = Math.min(west, position.lon);
-      east = Math.max(east, position.lon);
-      south = Math.min(south, position.lat);
-      north = Math.max(north, position.lat);
-    }
+    /* LE RECALCUL PART, LA CAMERA N'ATTEND PAS. Le dezoom doit se faire tout de suite : c'est
+     * lui que le conducteur a demande en appuyant, et il le demande souvent pour une seule
+     * raison — voir ou il en est. Les alternatives arrivent une ou deux secondes plus tard et
+     * se posent sous un trace deja cadre. */
+    void demanderAlternatives();
     setFollowMode(false);
-    cameraRef.current?.fitBounds([west, south, east, north], {
-      // En paysage, la colonne de consignes couvre la gauche : le trajet doit tenir a droite.
-      padding: landscape
-        ? { top: 40, bottom: 40, left: navCardWidth + 40, right: 80 }
-        : { top: 120, bottom: 160, left: 60, right: 60 },
-      pitch: 0,
-      duration: 600,
-    });
-  }, [nav.route, position, landscape, navCardWidth]);
+    cadrerTraces([geometry]);
+  }, [nav.route, followMode, demanderAlternatives, cadrerTraces]);
 
   /** Boutons + / - de la carte, comme sur le site. Le niveau courant est demande a la carte
    * plutot que suivi dans un etat : le zoom change aussi aux pincements, et un etat local
@@ -1793,7 +2088,14 @@ ${t(`report.badge_${report.kind}`)}`,
     });
   }, []);
 
-  const resumeFollow = useCallback(() => setFollowMode(true), []);
+  /* LE RETOUR SUR LA VOITURE EFFACE LES ALTERNATIFS, par ce bouton comme par l'autre : ils
+   * n'ont de sens que dans la vue d'ensemble, et un trace estompe laisse en place sous la
+   * fleche, au zoom 17, ne serait plus qu'une deuxieme route peinte a cote de la vraie. */
+  const resumeFollow = useCallback(() => {
+    setAltNav([]);
+    setAltNavChoisi(null);
+    setFollowMode(true);
+  }, []);
 
   /** Le conducteur (ou son passager) deplace la carte a la main pendant la navigation :
    * le suivi s'interrompt, sinon la camera, repositionnee trente fois par seconde, ramenerait
@@ -2068,6 +2370,43 @@ ${t(`report.badge_${report.kind}`)}`,
   }, [navigating, nav.route, nav.recalculerPourBlocage, liveReports, position, avanceSurTraceM]);
 
   /** Appui sur un lieu du fond de carte : ouvre sa fiche, comme un resultat de recherche. */
+  /**
+   * APPUI SUR UN TRACE — point 1 du document « Trois points ».
+   *
+   *   << Choisir : appui sur le trace d'un alternatif (zone de toucher large, environ 30 px de
+   *   chaque cote de la ligne), sur sa bulle ou sur sa carte en bas. >>
+   *
+   *   << Avant le depart : le choix est immediat ; "C'est parti" lance le trajet choisi. >>
+   *   << En navigation : pour eviter un changement par erreur en roulant, un appui sur un
+   *   alternatif le met en evidence et affiche un bouton "Prendre ce trajet". >>
+   *
+   * DEUX GESTES IDENTIQUES, DEUX CONSEQUENCES DIFFERENTES, et c'est le document qui le veut
+   * ainsi : a l'arret on choisit, au volant on propose. Un doigt qui derape sur l'ecran a
+   * cent-vingt ne doit pas changer de route.
+   *
+   * LES TRENTE POINTS NE SONT PAS DANS CE CODE mais dans `hitbox`, sur la source : c'est
+   * MapLibre qui elargit la zone de toucher autour de la ligne. Interroger les couches
+   * soi-meme avec un rectangle, comme l'esquisse le document en Kotlin, reviendrait a
+   * reecrire ce que la bibliotheque fait deja — et a le faire moins bien, puisqu'elle, elle
+   * rend les features dans l'ordre de leur distance au doigt.
+   */
+  const onTracePress = useCallback(
+    (event: { nativeEvent: { features?: GeoJSON.Feature[] } }) => {
+      const props = event.nativeEvent.features?.[0]?.properties as
+        | { altIndex?: number; routeIndex?: number }
+        | undefined;
+      if (!props) return;
+      if (navigating) {
+        if (typeof props.altIndex === 'number') setAltNavChoisi(props.altIndex);
+        return;
+      }
+      /* Avant le depart, appuyer sur le trace DEJA choisi ne doit rien faire de visible : le
+       * rang est le meme, et `setState` avec la meme valeur ne redessine rien. */
+      if (typeof props.routeIndex === 'number') setSelectedRouteIndex(props.routeIndex);
+    },
+    [navigating],
+  );
+
   const onPoiPress = useCallback(
     (event: { nativeEvent: { features?: GeoJSON.Feature[] } }) => {
       const feature = event.nativeEvent.features?.[0];
@@ -2902,6 +3241,11 @@ ${t(`report.badge_${report.kind}`)}`,
           id="route"
           data={routeLinesGeoJson}
           lineMetrics={navigating}
+          onPress={onTracePress}
+          /* LES TRENTE POINTS DE CHAQUE COTE DE LA LIGNE, demandes par le document : un trace
+             fait quelques points de large, et personne ne pose le doigt a trois points pres —
+             surtout pas en roulant. */
+          hitbox={{ top: 30, right: 30, bottom: 30, left: 30 }}
         >
           {/* Couleurs choisies ici une fois pour les quatre couches ci-dessous. */}
           {/* Alternative(s) estompee(s) sous le trace choisi — memes codes que l'apercu Google Maps.
@@ -2914,9 +3258,23 @@ ${t(`report.badge_${report.kind}`)}`,
             filter={['==', ['get', 'kind'], 'alt']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': routeColors.alt,
+              /* L'ALTERNATIF SUR LEQUEL ON VIENT D'APPUYER SE DETACHE — point 1 du document :
+                 << un appui sur un alternatif le met en evidence et affiche un bouton "Prendre
+                 ce trajet" : le changement n'a lieu qu'apres cet appui. >>
+                 LA MISE EN EVIDENCE N'EST PAS LE CHANGEMENT, et la nuance se joue ici : le
+                 trace touche prend le vert du trajet suivi pour montrer ce qu'il DEVIENDRAIT,
+                 mais il reste sans liseré blanc ni bordure sombre — ces deux couches-la
+                 n'appartiennent qu'au trajet reellement suivi. Le conducteur voit donc une
+                 proposition, pas un fait accompli. */
+              /* `== true` ET NON `['get', 'choisi']` SEUL. Avant le depart, les traces ne
+                 portent pas cette propriete : `get` rend alors `null`, et une condition nulle
+                 fait refuser l'expression a MapLibre, qui retire LA COUCHE ENTIERE en silence.
+                 C'est exactement ce qui avait efface le trace vert en decembre — le meme piege,
+                 a trois lignes d'ici. La comparaison, elle, rend `false` sur une propriete
+                 absente, et la couche tient. */
+              'line-color': ['case', ['==', ['get', 'choisi'], true], routeColors.main, routeColors.alt] as unknown as string,
               'line-width': ROUTE_WIDTH([1, 1.8, 4, 6, 8.5]),
-              'line-opacity': 0.55,
+              'line-opacity': ['case', ['==', ['get', 'choisi'], true], 1, 0.55] as unknown as number,
             }}
           />
           {/* Liseré clair sous TOUT l'itineraire (parcouru comme restant). Sans lui, le trace
@@ -3016,7 +3374,12 @@ ${t(`report.badge_${report.kind}`)}`,
             `maxzoom` les reserve a la vue d'ensemble : en navigation, au zoom 17, elles
             n'apporteraient rien et masqueraient la route — le client les demande justement
             pour le moment ou l'on prend du recul. */}
-        <GeoJSONSource id="route-labels" data={routeLabelsGeoJson}>
+        <GeoJSONSource
+          id="route-labels"
+          data={routeLabelsGeoJson}
+          onPress={onTracePress}
+          hitbox={{ top: 16, right: 16, bottom: 16, left: 16 }}
+        >
           <Layer
             id="route-label"
             type="symbol"
@@ -3366,6 +3729,9 @@ ${t(`report.badge_${report.kind}`)}`,
           onEnd={stopNavigation}
           onShowSteps={() => setStepsOpen(true)}
           onOverview={showRouteOverview}
+          altEnCours={altNavEnCours}
+          altEnAttente={altNavChoisi !== null}
+          onPrendreTrajet={prendreCeTrajet}
           onRecenter={resumeFollow}
           // La fleche quitte le guidage et ramene a l'ecran de depart, comme « Fin » : elle
           // ouvrait jusqu'ici la fiche du lieu, qui est fermee pendant le guidage — donc rien

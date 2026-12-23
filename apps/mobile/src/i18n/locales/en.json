@@ -145,7 +145,9 @@
     "photoAge_heure_one": "{{count}} hour ago",
     "photoAge_heure_other": "{{count}} hours ago",
     "photoAge_jour_one": "{{count}} day ago",
-    "photoAge_jour_other": "{{count}} days ago"
+    "photoAge_jour_other": "{{count}} days ago",
+    "prendreTrajet": "Take this route",
+    "altCalcul": "Other routes…"
   },
   "consent": {
     "title": "Before you start",

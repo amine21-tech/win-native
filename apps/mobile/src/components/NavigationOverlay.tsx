@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '../navigation/routing';
 import { arriveeAtteinte } from '../navigation/arrivee';
 import { BoutonLangueNav } from './BoutonLangueNav';
@@ -92,6 +92,14 @@ type Props = {
    * v83). Reste affiche en permanence, contrairement a "Recentrer" qui n'apparait que quand la
    * camera a quitte le suivi automatique. */
   onOverview: () => void;
+  /** Les autres trajets sont en cours de calcul (point 1, document « Trois points ») : le
+   * bouton de la vue d'ensemble porte alors l'attente, la ou le doigt vient d'appuyer. */
+  altEnCours?: boolean;
+  /** Un alternatif a ete touche et attend sa confirmation : le document interdit de changer de
+   * route sur un seul appui quand le vehicule roule. */
+  altEnAttente?: boolean;
+  /** Confirme le changement de trajet, sans quitter le guidage. */
+  onPrendreTrajet?: () => void;
   onRecenter: () => void;
   /** Retour a la fiche du lieu SANS couper le guidage (bouton « Retour » du cadre du bas en
    * v86). Le conducteur veut revoir l'adresse, le telephone du commerce, sa promotion — pas
@@ -186,6 +194,9 @@ export const NavigationOverlay = memo(function NavigationOverlay({
   onEnd,
   onShowSteps,
   onOverview,
+  altEnCours = false,
+  altEnAttente = false,
+  onPrendreTrajet,
   onRecenter,
   onBack,
   limitKmh,
@@ -515,7 +526,15 @@ export const NavigationOverlay = memo(function NavigationOverlay({
             accessibilityLabel={t('nav.overview')}
             style={[styles.overviewBtn, { backgroundColor: colors.surface, borderColor: colors.goldDeep }]}
           >
-            <Text style={{ fontSize: 17, color: colors.accentDark }}>⛶</Text>
+            {/* L'ATTENTE S'AFFICHE SUR LE BOUTON QU'ON VIENT D'APPUYER — << afficher un petit
+                indicateur de chargement >>. C'est le seul endroit ou le conducteur la cherchera :
+                il a appuye la, et il regarde encore la. Une banniere en haut de l'ecran aurait
+                demande de lever les yeux pour apprendre qu'on travaille. */}
+            {altEnCours ? (
+              <ActivityIndicator size="small" color={colors.accentDark} />
+            ) : (
+              <Text style={{ fontSize: 17, color: colors.accentDark }}>⛶</Text>
+            )}
           </Pressable>
           {/* Raccourci tamazight / derija, et appui long pour couper la voix — point 6 du 21,
               DERNIER depuis le point 5 du 22. */}
@@ -532,6 +551,37 @@ export const NavigationOverlay = memo(function NavigationOverlay({
           gauche, le temps restant en gros au centre, les etapes a droite. La duree est ce
           qu'on regarde le plus souvent — elle est donc au centre et en grand, et la distance
           l'accompagne sur la meme ligne que l'heure d'arrivee, plus discretement. */}
+      {/* « PRENDRE CE TRAJET » — point 1 du document « Trois points ».
+       *
+       *   << un appui sur un alternatif le met en evidence et affiche un bouton "Prendre ce
+       *   trajet" : le changement n'a lieu qu'apres cet appui. >>
+       *
+       * IL EST POSE AU-DESSUS DE « Recentrer », et les deux cohabitent : ouvrir la vue
+       * d'ensemble a justement quitte le suivi, donc « Recentrer » est la. Les empiler, plutot
+       * que de cacher l'un, garde les deux sorties ouvertes — confirmer, ou revenir a la
+       * voiture sans rien changer.
+       *
+       * IL EST DORE, ET C'EST UN AVERTISSEMENT AUTANT QU'UNE INVITATION : c'est le seul bouton
+       * de l'ecran de navigation qui modifie la route suivie. Le vert est partout ailleurs. */}
+      {altEnAttente && onPrendreTrajet ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.resumeRow,
+            { bottom: (bottomOpen ? bottomBarHeight : bottomInset) + spacing.md + 48 },
+          ]}
+        >
+          <Pressable
+            onPress={onPrendreTrajet}
+            accessibilityRole="button"
+            accessibilityLabel={t('nav.prendreTrajet')}
+            style={[styles.resumePill, { backgroundColor: colors.goldDeep }]}
+          >
+            <Text style={[styles.resumeText, { color: '#FFFFFF' }]}>➜ {t('nav.prendreTrajet')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* « Recentrer » flottant (point 12) : des que la carte a ete deplacee ou zoomee a la
           main, il reste a l'ecran — meme cadre du bas ferme — pour revenir a tout moment au
           suivi du vehicule. Il se place au-dessus du cadre, jamais dessus. */}
