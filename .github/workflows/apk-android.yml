@@ -113,9 +113,11 @@ jobs:
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-fin-annee-vip.ts
 
       # LE BOUTON NOMME LA PAGE QU'IL OUVRE, dans les cinq langues — et la conjonction s'ecrit
-      # « و » en arabe et en derja. Cette etape garde aussi la page Emploi & VIP telle qu'elle
-      # est : le client a demande le 23 decembre qu'on n'y touche pas.
-      - name: La pastille VIP est unique, et la page Emploi & VIP reste intacte
+      # « و » en arabe et en derja. Cette etape garde aussi la barre « Localisation active »
+      # decollee des cartes, l'accord du nombre — « 0 offres trouvees » ne se voyait ni dans les
+      # traductions, ou les deux formes existent, ni dans le code, qui etait correct, mais
+      # seulement sur le telephone — et l'en-tete vert tel que le client l'a voulu.
+      - name: La pastille VIP est unique, la barre est decollee, zero offre reste une offre
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-badge-vip-barre.ts
 
       # LES ALTERNATIFS AFFICHES SONT DE VRAIS TRAJETS, calcules depuis la position courante, et
