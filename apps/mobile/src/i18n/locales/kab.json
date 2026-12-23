@@ -852,7 +852,8 @@
     "photosHint": "Arma d {{max}} n tewlafin : axxam, tarbaɛt, acaḍi.",
     "photoPermission": "Serreḥ i unekcum ɣer tewlafin akken a ternuḍ yiwet.",
     "searchRadius": "Azday n unadi: {{km}} km",
-    "vipChip": "& ★ VIP"
+    "vipChip": "★ VIP",
+    "vipEt": "&"
   },
   "share": {
     "title": "Adeg WIN DZ",

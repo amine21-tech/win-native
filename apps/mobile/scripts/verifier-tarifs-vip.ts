@@ -288,31 +288,29 @@ verifier(
 /* ------------------------------------------------------------------ 8 */
 console.log('\nLES ECRANS DEMANDES SONT MONTES, ET A LEUR PLACE');
 
+/* « SOUS » EST DEVENU « A COTE » LE 23 DECEMBRE, et le controle suit la maquette, pas son
+ * ancienne formulation : la mention VIP etait une deuxieme ligne sous le mot ; elle est
+ * maintenant une pastille a la suite, sur le meme rang. Ce qui ne change pas, et qui est tout
+ * l'objet de ce controle, c'est que le bouton porte les DEUX — le nom de la rubrique et sa
+ * marque. */
 verifier(
-  "le bouton d'accueil porte « ★ VIP » sous « Emploi »",
-  /t\('jobs\.shortTitle'\)/.test(chips) && /t\('jobs\.vipChip'\)/.test(chips),
+  "le bouton d'accueil porte « ★ VIP » a cote de « Emploi »",
+  /t\('jobs\.shortTitle'\)/.test(chips) && /<BadgeVip/.test(chips),
 );
 /* LE BOUTON ANNONCE LE TITRE DE LA PAGE QU'IL OUVRE — demande du 22 decembre 2026.
  *
  * La page s'appelle « Emploi & VIP » depuis l'origine du module ; le bouton de l'accueil, lui,
  * disait « Emploi ★ VIP ». Deux noms pour une seule rubrique, a un doigt d'ecart.
  *
- * CE CONTROLE EST ECRIT PAR LANGUE, et non sur le signe « & » : en arabe et en derja la
- * conjonction est « و ». Exiger l'esperluette partout aurait fige dans le depot un bouton
- * illisible dans deux des cinq langues — et l'aurait fait au nom de la coherence. */
-for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
-  const dico = JSON.parse(lire(`apps/mobile/src/i18n/locales/${langue}.json`)) as {
-    jobs?: { headerTitle?: string; vipChip?: string };
-  };
-  const entete = dico.jobs?.headerTitle ?? '';
-  const chip = dico.jobs?.vipChip ?? '';
-  const conjonction = entete.includes(' و ') ? 'و' : '&';
-  verifier(
-    `${langue} : le bouton porte la conjonction de l'en-tete`,
-    chip.startsWith(`${conjonction} `) && chip.includes('★'),
-    `en-tete « ${entete} », bouton « ${chip} »`,
-  );
-}
+ * LA CONJONCTION ET LA PASTILLE SE SONT SEPAREES LE 23 DECEMBRE : le document « Trois points »
+ * fait du « ★ VIP » un BADGE a degrade, et non plus la suite d'une phrase. Ce qui restait a
+ * garder ici est le lien entre les deux ecrans — le bouton nomme la page. Le detail de la
+ * pastille, ses couleurs et ses marges sont eprouves par verifier-badge-vip-barre.ts, qui
+ * porte le point 2. */
+verifier(
+  "le bouton pose la conjonction puis la pastille",
+  /\{t\('jobs\.vipEt'\)\}/.test(chips) && /<BadgeVip/.test(chips),
+);
 verifier(
   'les deux cartes sont en tete du module Emploi',
   /<CartesEmploiVip onVip=\{onVip\} \/>/.test(jobsSheet),

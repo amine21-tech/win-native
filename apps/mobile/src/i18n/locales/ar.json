@@ -852,7 +852,8 @@
     "photosHint": "حتى {{max}} صور: المحل، الفريق، الورشة.",
     "photoPermission": "اسمح بالوصول إلى الصور لإضافة واحدة.",
     "searchRadius": "نطاق البحث: {{km}} كم",
-    "vipChip": "و ★ VIP"
+    "vipChip": "★ VIP",
+    "vipEt": "و"
   },
   "share": {
     "title": "موقع WIN DZ",

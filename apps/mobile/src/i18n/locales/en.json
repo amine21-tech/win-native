@@ -852,7 +852,8 @@
     "photosHint": "Up to {{max}} photos: the premises, the team, the site.",
     "photoPermission": "Allow access to photos to add one.",
     "searchRadius": "Search radius: {{km}} km",
-    "vipChip": "& ★ VIP"
+    "vipChip": "★ VIP",
+    "vipEt": "&"
   },
   "share": {
     "title": "WIN DZ position",

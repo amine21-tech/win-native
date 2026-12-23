@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from 'react-native';
+import { BadgeVip } from './BadgeVip';
 import { CATEGORY_GROUPS } from '../search/categories';
 import { radius, spacing, typography, type Palette } from '../theme';
 
@@ -67,7 +68,14 @@ export function CategoryChips({ onPick, onEmploi, colors }: Props) {
                 De jour cela donne le meme noir a six millièmes près ; de nuit, le blanc cassé
                 de la palette sombre. Une couleur ecrite en dur dans une application qui a deux
                 themes est une erreur en attente. */}
-            <Text style={[typography.caption, styles.grpLabel, { color: colors.text }]}>
+            {/* `numberOfLines` ET `shrink` : la case ne doit pas s'elargir au point de
+                toucher « Gares & aeroports » (document, point 2). Sur un telephone etroit,
+                c'est « Emploi » qui se serre — jamais « VIP », qui ne doit jamais etre
+                coupe et porte donc son propre `numberOfLines` dans la pastille. */}
+            <Text
+              style={[typography.caption, styles.grpLabel, { color: colors.text }]}
+              numberOfLines={1}
+            >
               {t('jobs.shortTitle')}
             </Text>
             {/* « ★ VIP » SOUS LE MOT EMPLOI — document de decembre 2026, ecran 1 :
@@ -88,9 +96,18 @@ export function CategoryChips({ onPick, onEmploi, colors }: Props) {
                 visait le LIBELLE de la rubrique, qui devait rester lisible au soleil comme les
                 autres. Cette ligne-ci n'est pas un libelle mais une marque — elle doit se
                 distinguer, et elle n'est jamais seule a porter le sens. */}
-            <Text style={[typography.caption, styles.grpVip, { color: colors.gold500 }]}>
-              {t('jobs.vipChip')}
+            {/* LE « & » EN DORE, ENTRE LE MOT ET LA PASTILLE — point 2 du document
+                « Trois points » : << Gras, dore (#D4A017), a la suite de "Emploi",
+                espacement d'environ 4 dp de chaque cote >>. C'est `vipOr` dans la palette,
+                au point pres.
+                IL EST TRADUIT, et ce n'est pas un detail d'erudition : en arabe et en derja
+                la conjonction s'ecrit « و ». L'en-tete de la page qui s'ouvre la porte deja
+                dans ces deux langues ; un « & » latin ici aurait donne un bouton qui ne se
+                lit pas comme l'ecran qu'il annonce. */}
+            <Text style={[typography.caption, styles.grpEt, { color: colors.vipOr }]}>
+              {t('jobs.vipEt')}
             </Text>
+            <BadgeVip taille={10} />
           </Pressable>
         ) : null}
 
@@ -189,7 +206,10 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
-  grpVip: { fontWeight: '800', fontSize: 10, marginTop: -1 },
+  /* 4 dp de chaque cote du « & », comme le document les chiffre. Le `gap: 6` de la case
+     * ecarte deja les elements : ces marges-ci les rapprochent pour que « Emploi & ★ VIP » se
+     * lise comme un seul titre et non comme trois etiquettes posees cote a cote. */
+  grpEt: { fontWeight: '800', fontSize: 13, marginHorizontal: -2 },
   emoji: { fontSize: 15 },
   grpLabel: { fontWeight: '700' as const },
 });
