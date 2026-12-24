@@ -1,4 +1,9 @@
-import { countryFromCoords } from '../shared';
+/* LE FICHIER, ET NON LE BARIL. `../shared` reexporte tout le module partage : l'importer tire
+ * la recherche, les signalements et leurs dependances, zod compris. Les verificateurs tournent
+ * sur la machine de compilation AVANT que les dependances du telephone y soient installees —
+ * celui de cette regle passait ici et echouait la-bas sur « Cannot find module 'zod' ».
+ * `geo.ts` n'importe rien, et c'est tout ce dont on a besoin. */
+import { countryFromCoords } from '../shared/geo';
 import { dansLePays, kmDansLePays, KM_MIN_DANS_LE_PAYS, type Contour, type PointLonLat } from './frontieres';
 
 /**

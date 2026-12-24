@@ -304,6 +304,50 @@ verifier(
   "<< Prevoir la meme verification pour le trajet a pied >> : un seul passage, donc les deux modes",
 );
 
+/* ------------------------------------------------------------------ 7 */
+console.log("\nCE SCRIPT TIENT DEBOUT SUR LA MACHINE DE COMPILATION, PAS SEULEMENT ICI");
+
+/* IL EST PASSE AU VERT EN LOCAL ET A ECHOUE LA-BAS : << Cannot find module 'zod' >>. La cause
+ * n'est pas dans la regle eprouvee mais dans un import — `../shared` est un BARIL qui
+ * reexporte tout le module partage, et l'importer tire la recherche, les signalements et leurs
+ * dependances. Les verificateurs tournent AVANT que les dependances du telephone soient
+ * installees sur la machine de compilation : seuls des fichiers sans dependance exterieure
+ * peuvent etre atteints depuis ici.
+ *
+ * LE CONTROLE SUIT LES IMPORTS DE PROCHE EN PROCHE plutot que de lire une liste ecrite a la
+ * main : une liste aurait vieilli au premier fichier ajoute, et ce defaut-la ne se voit qu'une
+ * fois le build rouge. */
+const vus = new Set<string>();
+const aVisiter = ['apps/mobile/scripts/verifier-acces-tunisie.ts'];
+const horsDuDepot: string[] = [];
+while (aVisiter.length > 0) {
+  const fichier = aVisiter.pop()!;
+  if (vus.has(fichier)) continue;
+  vus.add(fichier);
+  const source = lire(fichier);
+  for (const m of source.matchAll(/^import[\s\S]*?from '([^']+)';/gm)) {
+    const cible = m[1] ?? '';
+    if (cible.startsWith('node:')) continue;
+    if (!cible.startsWith('.')) {
+      horsDuDepot.push(`${fichier} -> ${cible}`);
+      continue;
+    }
+    const base = resolve(resolve(racine, fichier), '..', cible).replace(/\\/g, '/');
+    const rel = base.slice(base.indexOf('apps/'));
+    aVisiter.push(rel.endsWith('.ts') ? rel : `${rel}.ts`);
+  }
+}
+verifier(
+  'aucun fichier atteint ne depend d un paquet installe',
+  horsDuDepot.length === 0,
+  horsDuDepot.join(' ; '),
+);
+verifier(
+  'et le baril du module partage n est jamais emprunte',
+  ![...vus].some((f) => /\/shared'?$/.test(f) || f.endsWith('/shared.ts')),
+  "`../shared` reexporte tout : un seul import suffit a faire tomber l etape",
+);
+
 /* ------------------------------------------------------------------ */
 console.log(
   fautes === 0
