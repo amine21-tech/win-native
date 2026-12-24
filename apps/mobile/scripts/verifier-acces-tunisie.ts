@@ -336,6 +336,18 @@ for (const [nom, lat, lon, attendu] of [
     attendu === 'TN' ? 'une ile, ou un morceau separe du contour' : '',
   );
 }
+/* LA FRANCE N'A PAS DE CONTOUR, ET DOIT QUAND MEME REPONDRE. Elle est servie par le rectangle
+ * historique, qui ne touche ni l'Algerie ni la Tunisie : il commence au-dessus du
+ * quarante-et-unieme parallele, quatre degres au nord du point le plus septentrional des deux.
+ * Rien ne le defendait, et supprimer tout le repli laissait le script entierement vert — alors
+ * qu'un conducteur a Marseille y perdait son pays, et donc l'etiquette de ses resultats de
+ * recherche. */
+for (const [nom, lat, lon] of [
+  ['Paris', 48.8566, 2.3522],
+  ['Marseille', 43.2965, 5.3698],
+] as const) {
+  verifier(`${nom} reste francaise, par le repli`, paysDuLieu({ lat, lon }) === 'FR');
+}
 verifier(
   "LES DEUX CONTOURS NE SE CHEVAUCHENT PAS",
   (['DZ', 'TN'] as const).every((code) =>
@@ -343,6 +355,10 @@ verifier(
   ),
   "c'est le chevauchement des rectangles qui a tout declenche : deux contours reels ne peuvent pas se le permettre",
 );
+/* CE CONTROLE EN PROUVE UN AUTRE, PAR LA BANDE. Intervertir l'ordre dans lequel les contours
+ * sont interroges ne change aucune reponse, et le test de mutation le confirme — ce qui est
+ * exactement ce qu'on veut lire : si l'ordre importait, c'est qu'un point appartiendrait aux
+ * deux pays a la fois. L'ordre etait decisif avec les rectangles ; il ne l'est plus. */
 
 /* ------------------------------------------------------------------ 6 ter */
 console.log("\nLES ALERTES DE VIGILANCE REVIENNENT AU NORD-EST ALGERIEN");
