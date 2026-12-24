@@ -114,7 +114,14 @@ function dansAnneau(lon: number, lat: number, anneau: Anneau): boolean {
 /** Le point est-il dans ce morceau de pays, trous exclus ? */
 function dansMorceau(lon: number, lat: number, m: Morceau): boolean {
   const [ouest, sud, est, nord] = m.boite;
-  /* LE RECTANGLE SERT ICI, ET SEULEMENT ICI : ecarter vite ce qui est manifestement loin. */
+  /* LE RECTANGLE SERT ICI, ET SEULEMENT ICI : ecarter vite ce qui est manifestement loin.
+   *
+   * CETTE LIGNE NE CHANGE AUCUNE REPONSE, ET AUCUN CONTROLE NE PEUT DONC LA DEFENDRE. Le
+   * lancer de rayon qui suit ecarte les memes points, simplement en parcourant tout le
+   * contour : la supprimer laisse le script entierement vert, et le test de mutation l'a
+   * confirme. Ce qu'elle change est le TEMPS — quelques milliers de sommets parcourus pour
+   * chacun des milliers de points d'un trajet, au moment ou le conducteur attend que la
+   * navigation demarre. Elle est gardee pour cela, et pas pour la justesse. */
   if (lon < ouest || lon > est || lat < sud || lat > nord) return false;
   if (!dansAnneau(lon, lat, m.exterieur)) return false;
   for (const trou of m.trous) if (dansAnneau(lon, lat, trou)) return false;

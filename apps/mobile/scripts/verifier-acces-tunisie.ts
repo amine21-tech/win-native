@@ -116,16 +116,44 @@ verifier(
 /* ------------------------------------------------------------------ 3 */
 console.log('\nLE DOUTE PROFITE AU CONDUCTEUR');
 
+/* UN CARRE D'UN DEGRE AVEC UN TROU AU MILIEU, ET UN ILOT A PART. Fabrique, et c'est voulu :
+ * une frontiere reelle ne dirait pas si la fonction gere les trous et les morceaux separes,
+ * parce qu'on ne saurait pas ou se placer pour la piquer. Ici, chaque point d'epreuve est
+ * choisi. Il sert des cette section : eprouver le repli en cas de panne demande que la mesure
+ * soit reellement lancee, donc qu'un contour existe. */
+const carreAvance = prepareContour({
+  type: 'MultiPolygon',
+  coordinates: [
+    [
+      [[9, 36], [10, 36], [10, 37], [9, 37], [9, 36]],
+      [[9.4, 36.4], [9.6, 36.4], [9.6, 36.6], [9.4, 36.6], [9.4, 36.4]],
+    ],
+    [[[11, 34], [11.2, 34], [11.2, 34.2], [11, 34.2], [11, 34]]],
+  ],
+});
+
 verifier(
   "l'abonnement paye ferme la question",
   !accesTunisieRequis({ countryCode: 'TN', lat: 36.8, lon: 10.18 }, [], true, haversine),
   '<< Si l acces Tunisie est deja paye et active pour ce telephone, aucun panneau >>',
 );
+/* CE CONTROLE N'EXECUTAIT RIEN, ET IL ETAIT VERT. Il passait une trace VIDE : la fonction
+ * rendait `false` sur le trajet trop court bien avant d'appeler la mesure, l'exception n'etait
+ * jamais levee, et le `catch` n'etait jamais atteint. Le test de mutation l'a montre — on
+ * pouvait remplacer << en cas d'erreur, laisser rouler >> par << en cas d'erreur, bloquer >>
+ * sans que rien ne rougisse. Il faut un contour ET une vraie trace pour que la mesure soit
+ * appelee, donc pour que la panne se produise. */
 verifier(
   'une erreur de calcul ne bloque pas',
-  !accesTunisieRequis({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }, [], false, () => {
-    throw new Error('panne');
-  }),
+  !accesTunisieRequis(
+    { countryCode: 'DZ', lat: 36.9, lon: 7.77 },
+    [[9.1, 36.1], [9.3, 36.1]],
+    false,
+    () => {
+      throw new Error('panne');
+    },
+    { TN: carreAvance },
+  ),
   '<< En cas de doute ou d erreur de la verification, ne pas bloquer >>',
 );
 verifier(
@@ -137,19 +165,7 @@ verifier(
 /* ------------------------------------------------------------------ 4 */
 console.log('\nLA GEOMETRIE REPOND, SUR UN CONTOUR FABRIQUE');
 
-/* UN CARRE D'UN DEGRE AVEC UN TROU AU MILIEU. Fabrique, et c'est voulu : une frontiere reelle
- * ne dirait pas si la fonction gere les trous et les morceaux separes, parce qu'on ne saurait
- * pas ou se placer pour la piquer. Ici, chaque point d'epreuve est choisi. */
-const carre = prepareContour({
-  type: 'MultiPolygon',
-  coordinates: [
-    [
-      [[9, 36], [10, 36], [10, 37], [9, 37], [9, 36]],
-      [[9.4, 36.4], [9.6, 36.4], [9.6, 36.6], [9.4, 36.6], [9.4, 36.4]],
-    ],
-    [[[11, 34], [11.2, 34], [11.2, 34.2], [11, 34.2], [11, 34]]],
-  ],
-});
+const carre = carreAvance;
 
 verifier('dedans est dedans', dansLePays(9.2, 36.2, carre));
 verifier('dehors est dehors', !dansLePays(8.5, 36.5, carre));
@@ -166,7 +182,23 @@ verifier(
 verifier(
   'un point a l autre bout du monde est ecarte',
   !dansLePays(-74, 40.7, carre),
-  'la boite englobante doit le refuser sans parcourir le contour',
+  "il est hors de la boite englobante, et hors du contour : les deux doivent le refuser",
+);
+/* UN POINT PILE SUR UN SOMMET, ET LA CONVENTION QUI LE TRANCHE.
+ *
+ * (9,5 ; 36,4) est exactement sur le bord bas du trou. Le lancer de rayon ne rend une reponse
+ * stable sur les sommets que si la comparaison de latitude est STRICTE d'un cote et pas de
+ * l'autre : ecrire `>=` des deux cotes compte le sommet deux fois, le trou disparait, et le
+ * point bascule a l'interieur du pays.
+ *
+ * Ce n'est pas une subtilite d'ecole. La frontiere algero-tunisienne reelle porte des milliers
+ * de sommets, et une position GPS arrondie peut tomber pile sur l'un d'eux. Ce qui compte
+ * n'est pas de quel cote on range ce point — c'est que la reponse ne depende pas du sommet
+ * qu'on a frole. */
+verifier(
+  'UN POINT PILE SUR UN SOMMET EST TRANCHE SANS HESITER',
+  !dansLePays(9.5, 36.4, carre),
+  'sur le bord du trou : la comparaison de latitude doit rester stricte d un seul cote',
 );
 
 /* ------------------------------------------------------------------ 5 */
@@ -254,6 +286,11 @@ for (const f of [
     '<< Supprimer toute detection de la Tunisie par rectangle, partout dans le code >>',
   );
 }
+verifier(
+  'la recherche etiquette avec la fonction unique',
+  /countryCode: paysDuLieu\(p\) \?\? p\.country/.test(sansCommentaires(lire('apps/mobile/src/search/usePlaceSearch.ts'))),
+  "constater l absence du rectangle ne suffit pas : il faut que QUELQUE CHOSE ait pris sa place",
+);
 verifier(
   'le depart passe par la fonction unique',
   /accesTunisieRequis\(selectedPlace, chosen\?\.geometry \?\? \[\], tunisia\.unlocked, haversine\)/.test(
