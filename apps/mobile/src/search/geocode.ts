@@ -110,6 +110,11 @@ type NominatimRow = {
   lon?: string;
   addresstype?: string;
   type?: string;
+  /* `addressdetails=1` est demande par notre passe-plat (routes/geocode.ts), donc Nominatim
+   * renvoie TOUJOURS ce bloc. Il n'etait simplement pas declare ici, et ce qui n'est pas
+   * declare n'est pas lu : le code du pays arrivait sur le telephone et mourait a cette
+   * frontiere de type. */
+  address?: { country_code?: string };
 };
 
 function mapNominatimRow(r: NominatimRow): GeocodedResult | null {
@@ -124,6 +129,10 @@ function mapNominatimRow(r: NominatimRow): GeocodedResult | null {
     lat,
     lon,
     type: r.addresstype || r.type,
+    /* Nominatim l'ecrit en minuscules (« dz »), Photon en majuscules : on range les deux sous
+     * la meme forme, sans quoi la comparaison echouerait sur une seule des deux sources — et
+     * un defaut qui ne frappe qu'une source sur deux est un defaut qu'on met des mois a voir. */
+    countryCode: (r.address?.country_code || '').toUpperCase() || undefined,
     source: 'nominatim',
   };
 }
@@ -201,6 +210,15 @@ function mapPhotonFeature(f: PhotonFeature, lang: Language): GeocodedResult | nu
     osmValue: p.osm_value,
     type: p.type,
     postcode,
+    /* LE PAYS DECLARE PAR LA SOURCE, ET NON DEDUIT DE LA POSITION.
+     *
+     * Il etait lu quatre lignes plus haut pour fabriquer l'etiquette, puis jete. Le champ
+     * `countryCode` existe pourtant dans `RankableResult` depuis le classement << Algerie
+     * d'abord >>, qui s'en sert au quatrieme palier — et qui travaillait donc a vide.
+     *
+     * Le porter ici repare deux choses d'un coup : ce classement, et la detection du pays, qui
+     * se rabattait sur un rectangle de coordonnees et declarait Annaba tunisienne. */
+    countryCode: (p.countrycode || '').toUpperCase() || undefined,
     source: 'photon',
   };
 }

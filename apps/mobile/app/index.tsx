@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, countryFromCoords, doitPoserLaQuestion, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, type Language, type Place, type PlacePhoto, type Report, type ReportKind } from '../src/shared';
+import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, type Language, type Place, type PlacePhoto, type Report, type ReportKind } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -71,6 +71,7 @@ import { TripSummary, type Trip } from '../src/components/TripSummary';
 import { useRealtime } from '../src/hooks/useRealtime';
 import { NavArrow, TAILLE_HALO } from '../src/components/NavArrow';
 import { TunisiaUnlockSheet } from '../src/components/TunisiaUnlockSheet';
+import { accesTunisieRequis, paysDuLieu } from '../src/pays/pays';
 import { useTunisiaUnlock } from '../src/unlock/useTunisiaUnlock';
 import { LocateIcon } from '../src/components/LocateIcon';
 import { NavDestinationPicker } from '../src/components/NavDestinationPicker';
@@ -2632,11 +2633,16 @@ ${t(`report.badge_${report.kind}`)}`,
     if (!selectedPlace) return;
     // Guidage vers la Tunisie : reserve aux appareils qui ont debloque l'acces. Le lieu reste
     // consultable (fiche, distance, apercu) — seul le guidage est payant, comme sur le site.
-    if (countryFromCoords(selectedPlace.lat, selectedPlace.lon) === 'TN' && !tunisia.unlocked) {
+    //
+    // LE PAYS VIENT DE LA SOURCE, PLUS D'UN RECTANGLE. `countryFromCoords` declarait Annaba
+    // tunisienne — 36,90 nord et 7,77 est tombent dans ses bornes — et reclamait donc 200 DA
+    // pour un trajet qui ne quitte pas l'Algerie. El Tarf, El Kala, Souk Ahras et Tebessa
+    // tombaient de meme. Voir src/pays/pays.ts.
+    const chosen = previewRoutes[selectedRouteIndex] ?? null;
+    if (accesTunisieRequis(selectedPlace, chosen?.geometry ?? [], tunisia.unlocked, haversine)) {
       setTnSheetOpen(true);
       return;
     }
-    const chosen = previewRoutes[selectedRouteIndex] ?? null;
     setNavDestination(destinationNavDepuis(selectedPlace));
     setNavInitialRoute(chosen);
     // La duree ANNONCEE au depart est retenue ici, pas relue a l'arrivee : un recalcul en

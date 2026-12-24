@@ -1,0 +1,277 @@
+/**
+ * LE PANNEAU TUNISIE NE BLOQUE PLUS UN TRAJET ALGERIEN.
+ *
+ * Correctif « Acces Tunisie » de decembre. Le client a filme le defaut : on cherche Annaba,
+ * l'application calcule 527 km et 4 h 59 vers << Annaba, Algerie >>, et l'appui sur
+ * « C'est parti » affiche << Tunisie : 200 DA par an >> et refuse de partir.
+ *
+ *   << Un trajet entierement en Algerie ne declenche jamais le panneau, meme pres de la
+ *   frontiere (Annaba, El Tarf, El Kala, Souk Ahras, Tebessa). >>
+ *
+ * CE SCRIPT APPELLE LES VRAIES FONCTIONS SUR LES VRAIES VILLES DU DOCUMENT. Le tableau de la
+ * page 2 donne leurs coordonnees et le resultat attendu pour chacune : il est recopie tel quel
+ * plus bas, et c'est `accesTunisieRequis` qui repond, pas une lecture du code.
+ *
+ * POURQUOI AUSSI DES ANCRES DE CODE. Certaines regles ne se laissent pas interroger : qu'un
+ * champ soit declare dans un type, qu'un appel ait disparu d'un fichier. Elles sont verifiees
+ * par lecture, et c'est dit a chaque fois.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { accesTunisieRequis, paysDuLieu } from '../src/pays/pays';
+import {
+  dansLePays,
+  kmDansLePays,
+  prepareContour,
+  KM_MIN_DANS_LE_PAYS,
+  PAS_ECHANTILLON_M,
+  type PointLonLat,
+} from '../src/pays/frontieres';
+import { haversine } from '../src/shared/geo';
+
+const racine = resolve(__dirname, '../../..');
+const lire = (p: string) => readFileSync(resolve(racine, p), 'utf8').replace(/\r\n/g, '\n');
+const sansCommentaires = (s: string) =>
+  s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+let fautes = 0;
+function verifier(titre: string, vrai: boolean, pourquoi = '') {
+  if (vrai) {
+    console.log(`  ok  ${titre}`);
+  } else {
+    fautes += 1;
+    console.log(`  FAUX  ${titre}${pourquoi ? ` — ${pourquoi}` : ''}`);
+  }
+}
+
+/* ------------------------------------------------------------------ 1 */
+console.log('\nLES VILLES DU DOCUMENT, INTERROGEES UNE PAR UNE');
+
+/* LE TABLEAU DE LA PAGE 2, RECOPIE. Les coordonnees sont celles du document, et le pays est
+ * celui que le geocodeur rend reellement pour ces villes — « dz » pour toutes les algeriennes,
+ * « tn » pour les tunisiennes. */
+const VILLES = [
+  { nom: 'Annaba', lat: 36.9, lon: 7.77, code: 'DZ', tunisienne: false },
+  { nom: 'El Tarf', lat: 36.77, lon: 8.31, code: 'DZ', tunisienne: false },
+  { nom: 'El Kala', lat: 36.9, lon: 8.44, code: 'DZ', tunisienne: false },
+  { nom: 'Souk Ahras', lat: 36.29, lon: 7.96, code: 'DZ', tunisienne: false },
+  { nom: 'Tebessa', lat: 35.4, lon: 8.12, code: 'DZ', tunisienne: false },
+  { nom: 'Constantine', lat: 36.37, lon: 6.61, code: 'DZ', tunisienne: false },
+  { nom: 'Alger', lat: 36.75, lon: 3.06, code: 'DZ', tunisienne: false },
+  { nom: 'Oran', lat: 35.7, lon: -0.63, code: 'DZ', tunisienne: false },
+  { nom: 'Tizi-Ouzou', lat: 36.72, lon: 4.05, code: 'DZ', tunisienne: false },
+  { nom: 'Tunis', lat: 36.8, lon: 10.18, code: 'TN', tunisienne: true },
+  { nom: 'Tabarka', lat: 36.95, lon: 8.76, code: 'TN', tunisienne: true },
+  { nom: 'Ghardimaou', lat: 36.45, lon: 8.44, code: 'TN', tunisienne: true },
+] as const;
+
+for (const v of VILLES) {
+  const lieu = { countryCode: v.code, lat: v.lat, lon: v.lon };
+  const bloque = accesTunisieRequis(lieu, [], false, haversine);
+  verifier(
+    `${v.nom} : ${v.tunisienne ? 'panneau Tunisie' : 'navigation lancee, gratuitement'}`,
+    bloque === v.tunisienne,
+    v.tunisienne ? '' : 'le document : << Gratuit, navigation lancee >>',
+  );
+}
+
+/* LA CONTRE-EPREUVE QUI DESIGNE LE COUPABLE. Les cinq villes du tableau tombent dans le
+ * rectangle historique ; si elles n'y tombaient plus, le script passerait au vert sans que la
+ * correction ait rien prouve — c'est le defaut lui-meme qu'il faut tenir sous la main. */
+const RECTANGLE_TN = (lat: number, lon: number) =>
+  lat > 30 && lat < 37.6 && lon > 7.5 && lon < 11.8 && !(lat < 34 && lon < 8.3);
+verifier(
+  'LE RECTANGLE HISTORIQUE SE TROMPAIT BIEN SUR CES CINQ VILLES',
+  (['Annaba', 'El Tarf', 'El Kala', 'Souk Ahras', 'Tebessa'] as const).every((nom) => {
+    const v = VILLES.find((x) => x.nom === nom)!;
+    return RECTANGLE_TN(v.lat, v.lon);
+  }) && !RECTANGLE_TN(36.37, 6.61),
+  'sans cela, ce script prouverait une correction sans defaut',
+);
+
+/* ------------------------------------------------------------------ 2 */
+console.log("\nL'ORDRE DES SOURCES : LE PAYS DECLARE PASSE AVANT LES COORDONNEES");
+
+verifier(
+  'le code rendu par le geocodeur fait foi',
+  paysDuLieu({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }) === 'DZ',
+  'Annaba est algerienne, et sa source le dit',
+);
+verifier(
+  'en minuscules aussi',
+  paysDuLieu({ countryCode: 'dz', lat: 36.9, lon: 7.77 }) === 'DZ',
+  'Nominatim rend « dz », Photon rend « DZ » : les deux doivent passer',
+);
+verifier(
+  'un code inconnu ne fait pas foi',
+  paysDuLieu({ countryCode: 'XX', lat: 36.75, lon: 3.06 }) === 'DZ',
+  'on retombe sur la position plutot que de rendre un pays que WIN ne dessert pas',
+);
+verifier(
+  'sans code declare, la position repond encore',
+  paysDuLieu({ lat: 36.8, lon: 10.18 }) === 'TN',
+  'Tunis reste tunisienne : le repli existe toujours, il est juste passe en dernier',
+);
+
+/* ------------------------------------------------------------------ 3 */
+console.log('\nLE DOUTE PROFITE AU CONDUCTEUR');
+
+verifier(
+  "l'abonnement paye ferme la question",
+  !accesTunisieRequis({ countryCode: 'TN', lat: 36.8, lon: 10.18 }, [], true, haversine),
+  '<< Si l acces Tunisie est deja paye et active pour ce telephone, aucun panneau >>',
+);
+verifier(
+  'une erreur de calcul ne bloque pas',
+  !accesTunisieRequis({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }, [], false, () => {
+    throw new Error('panne');
+  }),
+  '<< En cas de doute ou d erreur de la verification, ne pas bloquer >>',
+);
+verifier(
+  'un contour absent ne bloque pas',
+  !accesTunisieRequis({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }, [[7.7, 36.9], [7.8, 37.0]], false, haversine, {}),
+  'le polygone n est pas encore embarque : on laisse rouler',
+);
+
+/* ------------------------------------------------------------------ 4 */
+console.log('\nLA GEOMETRIE REPOND, SUR UN CONTOUR FABRIQUE');
+
+/* UN CARRE D'UN DEGRE AVEC UN TROU AU MILIEU. Fabrique, et c'est voulu : une frontiere reelle
+ * ne dirait pas si la fonction gere les trous et les morceaux separes, parce qu'on ne saurait
+ * pas ou se placer pour la piquer. Ici, chaque point d'epreuve est choisi. */
+const carre = prepareContour({
+  type: 'MultiPolygon',
+  coordinates: [
+    [
+      [[9, 36], [10, 36], [10, 37], [9, 37], [9, 36]],
+      [[9.4, 36.4], [9.6, 36.4], [9.6, 36.6], [9.4, 36.6], [9.4, 36.4]],
+    ],
+    [[[11, 34], [11.2, 34], [11.2, 34.2], [11, 34.2], [11, 34]]],
+  ],
+});
+
+verifier('dedans est dedans', dansLePays(9.2, 36.2, carre));
+verifier('dehors est dehors', !dansLePays(8.5, 36.5, carre));
+verifier(
+  'LE TROU EST DEHORS',
+  !dansLePays(9.5, 36.5, carre),
+  'un lac frontalier, une enclave : le contour exterieur ne suffit pas',
+);
+verifier(
+  'LE SECOND MORCEAU COMPTE AUSSI',
+  dansLePays(11.1, 34.1, carre),
+  'Djerba et les Kerkennah sont tunisiennes, et ce sont des contours separes',
+);
+verifier(
+  'un point a l autre bout du monde est ecarte',
+  !dansLePays(-74, 40.7, carre),
+  'la boite englobante doit le refuser sans parcourir le contour',
+);
+
+/* ------------------------------------------------------------------ 5 */
+console.log('\nLA LONGUEUR DU TRAJET DANS LE PAYS, MESUREE');
+
+/** Une ligne droite de `n` points entre deux longitudes, a latitude constante. */
+function ligne(lonA: number, lonB: number, lat: number, n: number): PointLonLat[] {
+  return Array.from({ length: n }, (_, i) => [lonA + ((lonB - lonA) * i) / (n - 1), lat] as PointLonLat);
+}
+
+verifier(
+  'un trajet entierement dehors mesure zero',
+  kmDansLePays(ligne(8, 8.5, 36.5, 50), carre, haversine) === 0,
+);
+const dedans = kmDansLePays(ligne(9.1, 9.3, 36.1, 50), carre, haversine);
+verifier(
+  'un trajet entierement dedans mesure sa longueur',
+  Math.abs(dedans - haversine(36.1, 9.1, 36.1, 9.3) / 1000) < 0.05,
+  `mesure ${dedans.toFixed(2)} km`,
+);
+/* LE SEGMENT UNIQUE ET LONG, qui est tout l'objet du pas de deux cents metres. Deux points,
+ * cent kilometres, et la frontiere au milieu : le programme du document compterait les cent
+ * kilometres du cote ou tombe le milieu. */
+const traversant = kmDansLePays([[8.5, 36.5], [9.5, 36.5]] as PointLonLat[], carre, haversine);
+/* CE QUI COMPTE VRAIMENT SUR CE SEGMENT : il entre dans le carre a 9,0 et replonge dans le
+ * trou a 9,4 — seuls ces quatre dixiemes de degre sont dans le pays. Mon premier attendu
+ * disait 9,0 a 9,5 et le controle est parti rouge sur du code juste : la fonction avait raison,
+ * le trou etait oublie par l'epreuve, pas par elle. Le cas est garde tel quel : il prouve
+ * desormais le decoupage ET le trou d'un seul coup. */
+const dansLeCarre = haversine(36.5, 9, 36.5, 9.4) / 1000;
+verifier(
+  'UN SEGMENT DE DEUX POINTS EST DECOUPE, ET NON JUGE SUR SON MILIEU',
+  Math.abs(traversant - dansLeCarre) < 0.5,
+  `${traversant.toFixed(1)} km mesures pour ${dansLeCarre.toFixed(1)} attendus`,
+);
+verifier(
+  'le pas est bien celui du document',
+  PAS_ECHANTILLON_M === 200 && KM_MIN_DANS_LE_PAYS === 1,
+  '<< echantillonnage tous les ~200 m >>, << plus de 1 km >>',
+);
+/* LE SEUIL, DES DEUX COTES. Huit cents metres dans le pays ne declenchent rien ; un kilometre
+ * et demi declenchent. Sans ces deux-la, le seuil pourrait valoir n'importe quoi. */
+const contourTN = { TN: carre };
+const court: PointLonLat[] = [[9.1, 36.1], [9.1 + 0.0089, 36.1]];
+const long: PointLonLat[] = [[9.1, 36.1], [9.1 + 0.0167, 36.1]];
+verifier(
+  'HUIT CENTS METRES EN TUNISIE NE DECLENCHENT PAS',
+  !accesTunisieRequis({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }, court, false, haversine, contourTN),
+  `mesure ${kmDansLePays(court, carre, haversine).toFixed(2)} km`,
+);
+verifier(
+  'UN KILOMETRE ET DEMI DECLENCHENT',
+  accesTunisieRequis({ countryCode: 'DZ', lat: 36.9, lon: 7.77 }, long, false, haversine, contourTN),
+  `mesure ${kmDansLePays(long, carre, haversine).toFixed(2)} km — << Annaba vers Tunis >> est ce cas`,
+);
+
+/* ------------------------------------------------------------------ 6 */
+console.log("\nPLUS AUCUN RECTANGLE NE DECIDE, ET LE PAYS ARRIVE JUSQU'ICI");
+
+const geocode = sansCommentaires(lire('apps/mobile/src/search/geocode.ts'));
+verifier(
+  'Nominatim : le bloc adresse est declare',
+  /address\?: \{ country_code\?: string \}/.test(geocode),
+  'ce qui n est pas declare n est pas lu, et le pays mourait a cette frontiere de type',
+);
+verifier(
+  'Nominatim : le code remonte dans le resultat',
+  /countryCode: \(r\.address\?\.country_code \|\| ''\)\.toUpperCase\(\)/.test(geocode),
+);
+verifier(
+  'Photon : le code remonte aussi',
+  /countryCode: \(p\.countrycode \|\| ''\)\.toUpperCase\(\)/.test(geocode),
+  'il etait lu pour l etiquette, puis jete',
+);
+
+for (const f of [
+  'apps/mobile/app/index.tsx',
+  'apps/mobile/src/search/usePlaceSearch.ts',
+  'apps/mobile/src/place/placePhoto.ts',
+  'apps/mobile/src/components/AddPlaceSheet.tsx',
+]) {
+  verifier(
+    `${f.split('/').pop()} ne consulte plus le rectangle`,
+    !/countryFromCoords/.test(sansCommentaires(lire(f))),
+    '<< Supprimer toute detection de la Tunisie par rectangle, partout dans le code >>',
+  );
+}
+verifier(
+  'le depart passe par la fonction unique',
+  /accesTunisieRequis\(selectedPlace, chosen\?\.geometry \?\? \[\], tunisia\.unlocked, haversine\)/.test(
+    sansCommentaires(lire('apps/mobile/app/index.tsx')),
+  ),
+  '<< Une seule fonction decide, utilisee partout >>',
+);
+verifier(
+  'le trajet a pied emprunte le meme chemin',
+  sansCommentaires(lire('apps/mobile/app/index.tsx')).split('accesTunisieRequis(').length === 2,
+  "<< Prevoir la meme verification pour le trajet a pied >> : un seul passage, donc les deux modes",
+);
+
+/* ------------------------------------------------------------------ */
+console.log(
+  fautes === 0
+    ? '\nAnnaba est algerienne, et le panneau Tunisie ne se leve que sur un vrai trajet\n'
+      + 'tunisien.\n'
+    : `\n${fautes} controle(s) a corriger.\n`,
+);
+process.exit(fautes === 0 ? 0 : 1);

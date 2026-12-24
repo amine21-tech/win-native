@@ -9,7 +9,6 @@ import {
   corrigerLieu,
   CURATED_AIRPORTS,
   CURATED_PORTS,
-  countryFromCoords,
   countryLabel,
   mergeCurated,
   normalizeCity,
@@ -34,6 +33,7 @@ import {
   type Coords,
   type GeocodedResult,
 } from './geocode';
+import { paysDuLieu } from '../pays/pays';
 
 const DEBOUNCE_MS = 150;
 
@@ -112,11 +112,15 @@ export function clearSearchCache() {
 function mapPlace(p: Place, lang: Language): GeocodedResult {
   const line1 = [p.houseNumber, p.street].filter(Boolean).join(' ') || p.enseigne || p.name;
   const line2 = [p.postalCode, p.city].filter(Boolean).join(' ');
-  // Le pays vient des COORDONNEES, avec le champ enregistre en secours : des fiches ajoutees
-  // par une version anterieure portent « DZ » en dur, d'ou une adresse parisienne etiquetee
-  // « Algerie » dans les resultats.
+  // LE PAYS VIENT DE LA SOURCE QUI L'A DONNE, et des coordonnees seulement a defaut.
+  //
+  // Il venait des COORDONNEES, parce que des fiches ajoutees par une version anterieure
+  // portent « DZ » en dur et faisaient apparaitre une adresse parisienne en « Algerie ». Le
+  // remede a cree l'autre defaut : le rectangle des coordonnees etiquetait Annaba « Tunisie ».
+  // `paysDuLieu` garde les deux garde-fous en les ordonnant — le code ISO rendu par Photon ou
+  // Nominatim d'abord, qui n'existait pas quand ce commentaire a ete ecrit, le reste ensuite.
   const pays = countryLabel(
-    { countryCode: countryFromCoords(p.lat, p.lon) ?? p.country },
+    { countryCode: paysDuLieu(p) ?? p.country },
     /* LE GEOCODEUR NE PARLE NI DARIJA NI KABYLE. La darija passe par l'arabe, dont elle
      * partage l'ecriture et les noms de pays. Le kabyle passe par le FRANCAIS : les noms de
      * lieux d'Algerie y sont ceux que tout le monde lit sur les panneaux, alors qu'une

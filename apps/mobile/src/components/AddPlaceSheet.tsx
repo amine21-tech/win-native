@@ -2,6 +2,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { paysDuLieu } from '../pays/pays';
 import {
   ActivityIndicator,
   Image,
@@ -18,7 +19,6 @@ import { api, ApiError, uploadPhoto, uploadVideo } from '../api/client';
 import { clearSearchCache } from '../search/usePlaceSearch';
 import * as Location from 'expo-location';
 import {
-  countryFromCoords,
   DISTANCE_MAX_VIP_M,
   formatDistance,
   haversine,
@@ -653,7 +653,11 @@ export function AddPlaceSheet({
           category: form.category,
           lat: saveLat,
           lon: saveLon,
-          country: countryFromCoords(saveLat, saveLon) ?? 'DZ',
+          /* LE PAYS ENREGISTRE AVEC LA FICHE, et il la suit pour toujours. Le rectangle
+           * inscrivait « TN » dans la base pour un commerce d'Annaba ; la fiche restait
+           * tunisienne bien apres la correction de l'affichage, puisque c'est la valeur
+           * ECRITE qui compte ensuite. Voir src/pays/pays.ts. */
+          country: paysDuLieu({ lat: saveLat, lon: saveLon }) ?? 'DZ',
           street: form.street.trim() || undefined,
           houseNumber: form.houseNumber.trim() || undefined,
           city: form.city.trim() || undefined,

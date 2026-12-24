@@ -1,4 +1,5 @@
-import { countryFromCoords, normalizeCity } from '../shared';
+import { normalizeCity } from '../shared';
+import { paysDuLieu } from '../pays/pays';
 
 /**
  * Photo illustrant un lieu DEJA REFERENCE (ville, village, site) — jamais un commerce.
@@ -163,6 +164,10 @@ export async function lookupPlacePhoto(place: {
   type?: string;
   lat?: number;
   lon?: number;
+  /* Le code ISO rendu par Photon ou Nominatim, quand la fiche vient d'une recherche. Sans lui,
+   * le pays retombe sur les coordonnees — et c'est ce repli qui envoyait la fiche d'Annaba
+   * chercher un article tunisien. */
+  countryCode?: string;
 }): Promise<string | null> {
   const name = place.name?.trim();
   if (!name) return null;
@@ -181,7 +186,7 @@ export async function lookupPlacePhoto(place: {
 
 /** Une passe de recherche, sans cache ni nouvelle tentative. */
 async function lookupOnce(
-  place: { osmKey?: string; osmValue?: string; type?: string; lat?: number; lon?: number },
+  place: { osmKey?: string; osmValue?: string; type?: string; lat?: number; lon?: number; countryCode?: string },
   name: string,
 ): Promise<string | null> {
   const curated = CURATED[normalizeCity(name)];
@@ -199,8 +204,16 @@ async function lookupOnce(
    * — le nom seul — ramener la premiere homonymie venue. En reprenant le pays deduit des
    * coordonnees, l'article vise est le bon pour l'Algerie, la Tunisie et la France, les trois
    * pays couverts par la carte. Le nom seul reste le dernier recours.
+   *
+   * LE PAYS NE SE DEDUIT PLUS DES SEULES COORDONNEES. Pour Annaba, le rectangle repondait
+   * « TN » : la fiche allait chercher l'article << Annaba (Tunisie) >>, qui n'existe pas, et
+   * retombait sur la premiere homonymie venue. Personne ne l'a signale — une photo manquante
+   * ou etrangere sur une fiche ne se remarque pas comme un panneau de paiement.
    */
-  const country = place.lat != null && place.lon != null ? countryFromCoords(place.lat, place.lon) : null;
+  const country =
+    place.lat != null && place.lon != null
+      ? paysDuLieu({ countryCode: place.countryCode, lat: place.lat, lon: place.lon })
+      : null;
   const qualifier = country === 'TN' ? 'Tunisie' : country === 'FR' ? 'France' : country === 'DZ' ? 'Algérie' : null;
   if (qualifier) {
     const disambiguated = await wikipediaThumb('fr', `${name} (${qualifier})`);
