@@ -122,22 +122,40 @@ verifier(
     !/borderRadius: 999/.test(chips),
   'une deuxieme copie aurait diverge a la premiere retouche',
 );
-/* LA PAGE EMPLOI & VIP NE BOUGE PAS, ET CE CONTROLE EST LA DEMANDE ELLE-MEME.
+/* CE QUI BOUGE SUR LA PAGE EMPLOI & VIP, ET CE QUI NE BOUGE PAS. Elle a ete refaite deux fois
+ * le 23 decembre et renvoyee deux fois — l'en-tete, puis la barre « Localisation active » :
+ * << tu gardes l'ancienne version >>, puis << tu fais pas ca >>. Le 25, le client est revenu
+ * sur l'en-tete, capture a l'appui : << par le meme de titre de module, celui-ci >>, en
+ * entourant le bouton de l'accueil.
  *
- * Elle a ete refaite deux fois le 23 decembre — l'en-tete d'abord, la barre « Localisation
- * active » ensuite — et le client a renvoye les deux : << l'entete est barree, tu ne touches a
- * rien, tu gardes l'ancienne version >>, puis, devant la barre, << tu fais pas ca >>.
- *
- * LES TROIS MARQUES VERIFIEES SONT CELLES QUI AVAIENT CHANGE : la pastille doree, absente ; le
- * titre d'une seule piece, present ; la bande vert fonce de la barre, intacte. C'est une
- * decision du client, pas un oubli — et une decision qui ne tient qu'a la memoire se defait au
- * premier coup de main suivant. */
+ * LA BARRE, ELLE, N'A PAS ETE REDEMANDEE : sa bande vert fonce reste sous controle. Une
+ * decision qui ne tient qu'a la memoire se defait au premier coup de main suivant, et
+ * celle-la a deja coute deux allers-retours. */
 verifier(
-  'et la page Emploi & VIP est restee telle quelle',
-  !/<BadgeVip/.test(page) &&
-    /\{t\('jobs\.headerTitle'\)\}/.test(page) &&
-    /backgroundColor: '#0A4A24'/.test(page),
-  "<< l'entete est barree >>, puis << tu fais pas ca >> pour la barre (23 decembre)",
+  "LE TITRE DE LA PAGE EST CELUI DU BOUTON QUI L'OUVRE",
+  /<BadgeVip taille=\{11\} \/>/.test(page) &&
+    /\{t\('jobs\.shortTitle'\)\}/.test(page) &&
+    /\{t\('jobs\.vipEt'\)\}/.test(page),
+  'les memes clefs et la meme pastille que le bouton, et non une copie qui divergera',
+);
+verifier(
+  "et il n'est plus d'une seule piece",
+  !/\{t\('jobs\.headerTitle'\)\}/.test(page),
+  "<< Emploi & VIP >> en un seul texte ne peut pas porter la pastille",
+);
+verifier(
+  'LA BARRE « LOCALISATION ACTIVE », ELLE, N A PAS BOUGE',
+  /backgroundColor: '#0A4A24'/.test(page),
+  "<< tu fais pas ca >> (23 decembre) : elle n a pas ete redemandee",
+);
+/* LES DEUX ECRANS NE SE REGARDENT JAMAIS COTE A COTE, alors c'est ce controle qui le fait : la
+ * meme pastille, la meme conjonction, le meme nom de module, pris aux memes clefs. Deux
+ * compositions ecrites separement auraient diverge au premier changement de teinte. */
+verifier(
+  'le bouton et le titre puisent aux memes clefs',
+  (["jobs\\.shortTitle", "jobs\\.vipEt"] as const).every(
+    (cle) => new RegExp(`t\\('${cle}'\\)`).test(page) && new RegExp(`t\\('${cle}'\\)`).test(chips),
+  ) && /<BadgeVip/.test(chips),
 );
 
 /* ------------------------------------------------------------------ 2 */
@@ -183,8 +201,8 @@ for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
 /* ------------------------------------------------------------------ */
 console.log(
   fautes === 0
-    ? "\nLe bouton de l'accueil nomme la page qu'il ouvre, dans les cinq langues, et sa marque\n"
-      + "est un seul composant.\n"
+    ? "\nLe bouton de l'accueil et le titre de la page qu'il ouvre portent la meme marque, aux\n"
+      + "memes clefs, dans les cinq langues — et la barre n'a pas bouge.\n"
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);

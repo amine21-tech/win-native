@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { dateDepuisServeur, formatDistance, type DureeEmploi, type FormuleEmploi } from '../shared';
 import { adresseLisible } from '../jobs/adresse';
+import { BadgeVip } from './BadgeVip';
 import { CartesEmploiVip } from './CartesEmploiVip';
 import { CurseurRayon, RAYON_MIN_KM } from './CurseurRayon';
 import { CarouselPhotos } from './vip/CarouselPhotos';
@@ -226,9 +227,32 @@ export function JobsSheet({ visible, onClose, position, onNavigate, onPublish, o
               <Text style={styles.retour}>←</Text>
             </Pressable>
             <View style={{ flex: 1, minWidth: 0 }}>
-              {/* « Emploi - WIN DZ », le titre exact de la maquette : le module porte le nom
-                  de l'application parce qu'il est une partie d'elle, pas une autre application. */}
-              <Text style={styles.bandeauTitre}>{t('jobs.headerTitle')}</Text>
+              {/* LE TITRE DE LA PAGE EST CELUI DU BOUTON QUI L'OUVRE — demande du 25 decembre,
+                  capture a l'appui : << par le meme de titre de module, celui-ci >>.
+                  
+                  LES TROIS MORCEAUX SONT CEUX DU BOUTON D'ACCUEIL, dans le meme ordre et avec
+                  les memes clefs : la mallette, le nom du module, la conjonction doree, la
+                  pastille. Rien n'est recopie — `jobs.shortTitle`, `jobs.vipEt` et `BadgeVip`
+                  existent depuis le bouton, et c'est ce qui garantit que les deux resteront
+                  pareils. Une pastille redessinee ici aurait diverge de l'autre au premier
+                  changement de teinte, sans que personne ne s'en apercoive : les deux ecrans
+                  ne se regardent jamais cote a cote.
+
+                  LA CONJONCTION EST TRADUITE : « و » en arabe et en derja. Le titre precedent,
+                  « Emploi & VIP », la portait deja dans ces deux langues — on ne la perd pas en
+                  passant a une composition.
+
+                  SUR UNE SEULE LIGNE, ET C'EST LE MOT QUI CEDE. Le bandeau tient la fleche, ce
+                  titre et le bouton « Deposer une annonce » : s'il faut rogner, c'est le nom du
+                  module qui se tronque, jamais la pastille, qui ne veut plus rien dire amputee. */}
+              <View style={styles.bandeauTitreLigne}>
+                <Text style={styles.bandeauEmoji}>💼</Text>
+                <Text style={styles.bandeauTitre} numberOfLines={1}>
+                  {t('jobs.shortTitle')}
+                </Text>
+                <Text style={styles.bandeauEt}>{t('jobs.vipEt')}</Text>
+                <BadgeVip taille={11} />
+              </View>
               <Text style={styles.bandeauSousTitre}>{t('jobs.headerSub')}</Text>
             </View>
             {/* L'ACCES EMPLOYEUR DIT CE QU'IL FAIT — demande du 21 novembre.
@@ -655,7 +679,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   retour: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' as const },
-  bandeauTitre: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' as const },
+  /* `flexShrink: 1` sur le mot et pas sur le reste : la mallette et la pastille gardent leur
+   * taille, le nom du module absorbe ce qui manque. */
+  bandeauTitreLigne: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bandeauEmoji: { fontSize: 16 },
+  bandeauTitre: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' as const, flexShrink: 1 },
+  bandeauEt: { color: OR, fontSize: 15, fontWeight: '800' as const },
   bandeauSousTitre: { color: 'rgba(255,255,255,0.78)', fontSize: 12, marginTop: 1 },
   /* Meme or et meme coin arrondi que le carre qu'il remplace : seul le contenu change, pour que
    * le bandeau reste celui de la maquette. `maxWidth` est ce qui force le repli sur deux lignes
