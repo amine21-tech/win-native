@@ -2,7 +2,7 @@
   "expo": {
     "name": "WIN",
     "slug": "win-dz",
-    "version": "1.0.200",
+    "version": "1.0.201",
     "orientation": "default",
     "scheme": "win",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.windz.app",
-      "versionCode": 200,
+      "versionCode": 201,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0A5840"

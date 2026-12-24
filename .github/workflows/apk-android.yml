@@ -112,6 +112,14 @@ jobs:
       - name: Un abonnement VIP finit tout seul, et se renouvelle sans perdre un jour
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-fin-annee-vip.ts
 
+      # UN TRAJET QUI NE QUITTE PAS L'ALGERIE NE SE PAIE PAS. Le rectangle qui tenait lieu de
+      # frontiere declarait Annaba tunisienne — 36,90 nord et 7,77 est tombent dans ses bornes
+      # — et reclamait 200 DA pour aller d'Alger a Annaba. Les villes du document repondent
+      # une par une dans cette etape, et le rectangle fautif y est garde sous la main : sans
+      # lui, le script prouverait une correction sans defaut.
+      - name: Annaba reste algerienne, et le panneau Tunisie ne se leve que sur un vrai trajet tunisien
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-acces-tunisie.ts
+
       # LE BOUTON NOMME LA PAGE QU'IL OUVRE, dans les cinq langues — et la conjonction s'ecrit
       # « و » en arabe et en derja. Cette etape garde aussi la page Emploi & VIP telle qu'elle
       # est : le client a demande le 23 decembre qu'on n'y touche pas.
