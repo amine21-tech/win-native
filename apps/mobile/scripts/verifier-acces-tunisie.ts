@@ -28,6 +28,7 @@ import {
   type PointLonLat,
 } from '../src/pays/frontieres';
 import { haversine } from '../src/shared/geo';
+import { wilayaLaPlusProche } from '../src/shared/wilayas';
 
 const racine = resolve(__dirname, '../../..');
 const lire = (p: string) => readFileSync(resolve(racine, p), 'utf8').replace(/\r\n/g, '\n');
@@ -302,6 +303,72 @@ verifier(
   'le trajet a pied emprunte le meme chemin',
   sansCommentaires(lire('apps/mobile/app/index.tsx')).split('accesTunisieRequis(').length === 2,
   "<< Prevoir la meme verification pour le trajet a pied >> : un seul passage, donc les deux modes",
+);
+
+/* ------------------------------------------------------------------ 6 bis */
+console.log('\nLE CONTOUR REEL, SANS AUCUN PAYS DECLARE — LES MEMES VILLES, PAR LA POSITION SEULE');
+
+/* ICI, PLUS DE CODE ISO : seules les coordonnees parlent. C'est le cas de l'appui long sur la
+ * carte et de la position du conducteur, que le pays rendu par le geocodeur ne couvre pas.
+ * Chaque ville du document est posee sur le contour reel telechargé de Natural Earth, et c'est
+ * `paysDuLieu` qui repond. */
+for (const v of VILLES) {
+  verifier(
+    `${v.nom} par ses seules coordonnees : ${v.code}`,
+    paysDuLieu({ lat: v.lat, lon: v.lon }) === v.code,
+    `le rectangle historique repondait ${RECTANGLE_TN(v.lat, v.lon) ? 'TN' : v.code}`,
+  );
+}
+/* DES POINTS QUE LE TABLEAU DU DOCUMENT NE DONNE PAS, et qui eprouvent autre chose : le grand
+ * sud, les iles, et la mer entre les deux pays. */
+for (const [nom, lat, lon, attendu] of [
+  ['Tamanrasset', 22.79, 5.53, 'DZ'],
+  ['Djanet', 24.55, 9.48, 'DZ'],
+  ['Djerba', 33.81, 10.86, 'TN'],
+  ['Tataouine', 32.93, 10.45, 'TN'],
+  ['Sfax', 34.74, 10.76, 'TN'],
+  ['la mer, au large de Bone', 37.3, 8.1, null],
+  ['le Sahara libyen', 26.0, 13.0, null],
+] as const) {
+  verifier(
+    `${nom} : ${attendu ?? 'aucun des deux'}`,
+    paysDuLieu({ lat, lon }) === attendu,
+    attendu === 'TN' ? 'une ile, ou un morceau separe du contour' : '',
+  );
+}
+verifier(
+  "LES DEUX CONTOURS NE SE CHEVAUCHENT PAS",
+  (['DZ', 'TN'] as const).every((code) =>
+    VILLES.filter((v) => v.code === code).every((v) => paysDuLieu({ lat: v.lat, lon: v.lon }) === code),
+  ),
+  "c'est le chevauchement des rectangles qui a tout declenche : deux contours reels ne peuvent pas se le permettre",
+);
+
+/* ------------------------------------------------------------------ 6 ter */
+console.log("\nLES ALERTES DE VIGILANCE REVIENNENT AU NORD-EST ALGERIEN");
+
+/* CE DEFAUT N'EST DANS AUCUN DOCUMENT, et il touche la securite et non la facturation. La
+ * banniere des vigilances cherche la wilaya la plus proche, et ne cherche rien du tout hors
+ * d'Algerie — a juste titre : un conducteur a Tunis ne doit pas lire une alerte algerienne.
+ * Mais le pays venait du meme rectangle : a Annaba, a El Tarf, a Tebessa, l'application tenait
+ * le conducteur pour etranger et ne lui passait NI pluie, NI vent, NI route barree. */
+const banniere = sansCommentaires(lire('apps/mobile/src/components/SeasonalBanner.tsx'));
+verifier(
+  'la banniere dit elle-meme le pays, au lieu de le laisser deviner',
+  /wilayaLaPlusProche\(position, position \? paysDuLieu\(position\) : null\)/.test(banniere),
+  'le module partage sert aussi au serveur : il n embarque pas les contours, donc l appelant tranche',
+);
+for (const v of VILLES.filter((x) => x.code === 'DZ')) {
+  verifier(
+    `${v.nom} : le conducteur recoit de nouveau les vigilances`,
+    wilayaLaPlusProche({ lat: v.lat, lon: v.lon }, paysDuLieu({ lat: v.lat, lon: v.lon })) !== null,
+    RECTANGLE_TN(v.lat, v.lon) ? "le rectangle le tenait pour etranger : aucune alerte" : '',
+  );
+}
+verifier(
+  'et Tunis reste sans vigilance algerienne',
+  wilayaLaPlusProche({ lat: 36.8, lon: 10.18 }, paysDuLieu({ lat: 36.8, lon: 10.18 })) === null,
+  "la regle d origine est conservee : c'est son entree qui etait fausse",
 );
 
 /* ------------------------------------------------------------------ 7 */

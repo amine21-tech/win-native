@@ -12,6 +12,7 @@ import {
   type Alerte,
   type Language,
 } from '../shared';
+import { paysDuLieu } from '../pays/pays';
 import { HAUTEUR_PHOTO, photoEvenement } from '../alertes/photosEvenements';
 import { radius, spacing } from '../theme';
 
@@ -210,7 +211,7 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
         {/* « 📍 Vous etes dans une zone concernee » : la SEULE difference entre un utilisateur
             dans la zone et un autre. Les wilayas nomment les zones, elles ne cachent rien —
             voir packages/shared/src/alertes.ts. */}
-        {alerte.type === 'weather' && dansLesZones(wilayaLaPlusProche(position), alerte.wilayas ?? []) &&
+        {alerte.type === 'weather' && dansLesZones(wilayaLaPlusProche(position, position ? paysDuLieu(position) : null), alerte.wilayas ?? []) &&
         (alerte.wilayas?.length ?? 0) > 0 ? (
           <Text style={styles.zoneMoi}>📍 {t('alertes.inZone')}</Text>
         ) : null}

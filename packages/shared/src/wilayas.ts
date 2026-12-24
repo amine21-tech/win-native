@@ -117,12 +117,30 @@ export const PORTEE_CHEF_LIEU_M = 300_000;
  * avec la liste des zones mais sans la ligne << Vous etes dans une zone concernee >>. Ne rien
  * savoir n'est pas une raison de se taire.
  */
-export function wilayaLaPlusProche(position: { lat: number; lon: number } | null): string | null {
+export function wilayaLaPlusProche(
+  position: { lat: number; lon: number } | null,
+  /**
+   * Le pays de cette position, quand l'appelant sait mieux que nous.
+   *
+   * IL VAUT MIEUX QU'IL SACHE, ET VOICI POURQUOI. Le repli ci-dessous est le rectangle
+   * historique, qui declarait tunisienne toute position du nord-est algerien : un conducteur a
+   * Annaba, El Tarf, El Kala, Souk Ahras ou Tebessa etait donc tenu pour etranger, et ne
+   * recevait AUCUNE vigilance algerienne — ni pluie, ni vent, ni route barree. Ce defaut-la
+   * n'etait dans aucun document et personne ne l'a signale : une alerte qui n'arrive pas ne
+   * se remarque pas comme un panneau de paiement.
+   *
+   * Le telephone, lui, dispose des contours reels (apps/mobile/src/pays/). Le module partage
+   * n'en depend pas — il sert aussi au serveur — alors c'est l'appelant qui tranche et nous
+   * le dit.
+   */
+  pays?: string | null,
+): string | null {
   if (!position) return null;
   /* HORS D'ALGERIE, AUCUNE WILAYA. WIN guide aussi en Tunisie et en France : un conducteur a
    * Tunis ou a Marseille ne doit pas se voir annoncer qu'il est << dans une zone concernee >>
    * par une vigilance algerienne. */
-  if (countryFromCoords(position.lat, position.lon) !== 'DZ') return null;
+  const code = pays !== undefined ? pays : countryFromCoords(position.lat, position.lon);
+  if (code !== 'DZ') return null;
 
   let meilleure: ChefLieu | null = null;
   let meilleureDistance = Infinity;
