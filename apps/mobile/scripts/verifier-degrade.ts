@@ -253,7 +253,7 @@ function couleur(nom: string, ok: boolean, detail = '') {
  * (ses trois `stop()` portent les memes 26, 92, 55). Le vert clair #B4E6D2 du 8 novembre, qui
  * distinguait la portion parcourue par sa TEINTE, est retire. */
 const TRACE = {
-  jour: { main: '#0D6E4F', parcouru: '#0D6E4F' },
+  jour: { main: '#0F5C2E', parcouru: '#0F5C2E' },
   nuit: { main: '#2EE6A6', parcouru: '#2EE6A6' },
 } as const;
 

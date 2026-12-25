@@ -147,7 +147,9 @@
     "photoAge_jour_one": "منذ يوم",
     "photoAge_jour_other": "منذ {{count}} يوم",
     "prendreTrajet": "اسلك هذا المسار",
-    "altCalcul": "مسارات أخرى…"
+    "altCalcul": "مسارات أخرى…",
+    "trajetChoisi": "المسار المختار · بديل {{n}}",
+    "annulerTrajet": "إلغاء"
   },
   "consent": {
     "title": "قبل أن نبدأ",
@@ -513,6 +515,12 @@
     "via": "عبر {{nom}}",
     "viaAutoroute": "عبر {{nom}} · الطريق السيار",
     "sameDuration": "نفس المدة",
+    "carteRapide": "الأسرع",
+    "carteAlt": "بديل {{n}}",
+    "motRapide": "الأسرع",
+    "bulleRapide": "الأسرع",
+    "voirCarte": "عرض المسارات على الخريطة",
+    "ficheComplete": "كل التفاصيل",
     "onTime": "وصلت في الوقت المتوقع.",
     "late": "{{minutes}} دقيقة أكثر من المتوقع.",
     "early": "{{minutes}} دقيقة أقل من المتوقع.",

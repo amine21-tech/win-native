@@ -147,7 +147,9 @@
     "photoAge_jour_one": "هاك نهار",
     "photoAge_jour_other": "هاك {{count}} أيام",
     "prendreTrajet": "خود هاد الطريق",
-    "altCalcul": "طرقات أخرى…"
+    "altCalcul": "طرقات أخرى…",
+    "trajetChoisi": "الطريق اللي خيرت · بديل {{n}}",
+    "annulerTrajet": "إلغاء"
   },
   "consent": {
     "title": "قبل ما نبداو",
@@ -513,6 +515,12 @@
     "via": "عبر {{nom}}",
     "viaAutoroute": "عبر {{nom}} · لوتوروت",
     "sameDuration": "نفس الوقت",
+    "carteRapide": "الأسرع",
+    "carteAlt": "بديل {{n}}",
+    "motRapide": "الأسرع",
+    "bulleRapide": "الأسرع",
+    "voirCarte": "شوف الطرقات في الخريطة",
+    "ficheComplete": "كل التفاصيل",
     "onTime": "وصلت في الوقت لي قالك.",
     "late": "{{minutes}} دقيقة زيادة على لي كان متوقع.",
     "early": "{{minutes}} دقيقة أقل من لي كان متوقع.",

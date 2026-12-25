@@ -10,13 +10,10 @@
  *   interieures d'environ 8 dp (cotes) et 4 dp (haut/bas). [...] La case ne doit pas s'elargir
  *   au point de toucher ou de decaler "Gares & aeroports" [...] jamais de coupure de "VIP". >>
  *
- * CE QUE CE SCRIPT NE COUVRE PLUS, ET POURQUOI. Le document demandait la meme presentation dans
- * l'en-tete vert de la page Emploi & VIP, et le point 3 y refaisait la barre « Localisation
- * active ». Le client a vu le rendu et a tranche : << pour la page Emploi & VIP, l'entete est
- * barree, tu ne touches a rien, tu gardes l'ancienne version >>. La page est donc revenue telle
- * quelle, barre comprise, et les controles qui l'eprouvaient sont partis avec elle. Ils ne sont
- * pas perdus : la regle qu'ils portaient est ecrite dans le document, et le jour ou la page
- * bougera, ils se reecriront a partir de lui.
+ * LA PAGE EST REVENUE SOUS CONTROLE. Son en-tete et sa barre « Localisation active » avaient ete
+ * renvoyes le 23 decembre. L'en-tete a ete redemande le 25 ; la barre aussi, le meme jour, par le
+ * document « Deux points », avec l'accord explicite de l'utilisateur. Ce qui l'avait fait
+ * renvoyer etait un texte replie sur deux lignes : c'est donc controle.
  *
  * =============================================================================================
  * CE QUE CE SCRIPT CHERCHE A ATTRAPER
@@ -42,6 +39,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { cleNombre, formeNombre } from '../src/jobs/accord';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = '') {
@@ -128,9 +126,7 @@ verifier(
  * sur l'en-tete, capture a l'appui : << par le meme de titre de module, celui-ci >>, en
  * entourant le bouton de l'accueil.
  *
- * LA BARRE, ELLE, N'A PAS ETE REDEMANDEE : sa bande vert fonce reste sous controle. Une
- * decision qui ne tient qu'a la memoire se defait au premier coup de main suivant, et
- * celle-la a deja coute deux allers-retours. */
+ * La barre a suivi, le meme jour : voir la troisieme partie. */
 verifier(
   "LE TITRE DE LA PAGE EST CELUI DU BOUTON QUI L'OUVRE",
   /<BadgeVip taille=\{11\} \/>/.test(page) &&
@@ -142,11 +138,6 @@ verifier(
   "et il n'est plus d'une seule piece",
   !/\{t\('jobs\.headerTitle'\)\}/.test(page),
   "<< Emploi & VIP >> en un seul texte ne peut pas porter la pastille",
-);
-verifier(
-  'LA BARRE « LOCALISATION ACTIVE », ELLE, N A PAS BOUGE',
-  /backgroundColor: '#0A4A24'/.test(page),
-  "<< tu fais pas ca >> (23 decembre) : elle n a pas ete redemandee",
 );
 /* LES DEUX ECRANS NE SE REGARDENT JAMAIS COTE A COTE, alors c'est ce controle qui le fait : la
  * meme pastille, la meme conjonction, le meme nom de module, pris aux memes clefs. Deux
@@ -198,11 +189,63 @@ for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
   );
 }
 
+/* ------------------------------------------------------------------ 3 */
+console.log('\nLA BARRE « LOCALISATION ACTIVE » EST UNE CARTE, DETACHEE DES DEUX AUTRES');
+
+const barre = /sousBandeau: \{([\s\S]*?)\n  \},/.exec(page)?.[1] ?? '';
+verifier(
+  'fond, bordure et arrondi du document',
+  /backgroundColor: '#E6F2EA'/.test(barre) && /borderWidth: 1,/.test(barre) && /borderColor: '#BFDCC9'/.test(barre) &&
+    /borderRadius: 16/.test(barre),
+);
+verifier(
+  'VINGT-DEUX POINTS LA SEPARENT DES CARTES, seize du rayon de recherche',
+  /marginTop: 22/.test(barre) && /marginBottom: 16/.test(barre),
+  '<< collee aux deux cartes >> : c est tout le reproche',
+);
+const cartesHaut = lire('apps/mobile/src/components/CartesEmploiVip.tsx');
+verifier(
+  'elle est alignee sur les cartes du haut',
+  /marginHorizontal: spacing\.md/.test(barre) && /paddingHorizontal: spacing\.md/.test(cartesHaut),
+  '<< comme les cartes du haut >> : la meme marge que la leur',
+);
+verifier(
+  'texte vert fonce de quatorze points, puce doree de dix',
+  /sousBandeauTexte: \{ color: '#0F5C2E', fontSize: 14/.test(page) && /puceOr: \{ width: 10, height: 10/.test(page),
+);
+const balises = page.match(/<Text style=\{styles\.sousBandeauTexte\}[^>]*>/g) ?? [];
+verifier(
+  'AUCUN DE SES DEUX TEXTES NE PEUT PASSER A LA LIGNE',
+  balises.length === 2 && balises.every((x) => /numberOfLines=\{1\}/.test(x)),
+  'c est ce repli qui l avait fait renvoyer le 23 decembre',
+);
+verifier(
+  'L ACCORD EST CELUI DU DOCUMENT : 0 offre, 1 offre, 2 offres',
+  formeNombre('fr', 0) === 'one' && formeNombre('fr-FR', 1) === 'one' && formeNombre('fr', 2) === 'other',
+);
+verifier(
+  'et l anglais garde sa regle',
+  formeNombre('en', 0) === 'other' && formeNombre('en', 1) === 'one' && cleNombre('jobs.count', 'fr', 0) === 'jobs.count_one',
+);
+verifier(
+  'la barre passe par lui, et non par le moteur du telephone',
+  /accord\('jobs\.count', offres\.length\)/.test(page) && /accord\('jobs\.countMine',/.test(page) &&
+    /t\(cleNombre\(cle, i18n\.language, n\), \{ count: n \}\)/.test(page),
+);
+for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
+  const jobs = (JSON.parse(lire(`apps/mobile/src/i18n/locales/${langue}.json`)) as Dico).jobs ?? {};
+  verifier(
+    `${langue} : les quatre formes existent`,
+    ['count_one', 'count_other', 'countMine_one', 'countMine_other'].every((k) => !!jobs[k]?.trim()),
+    `« ${jobs.count_one} » / « ${jobs.count_other} »`,
+  );
+}
+
 /* ------------------------------------------------------------------ */
 console.log(
   fautes === 0
     ? "\nLe bouton de l'accueil et le titre de la page qu'il ouvre portent la meme marque, aux\n"
-      + "memes clefs, dans les cinq langues — et la barre n'a pas bouge.\n"
+      + "memes clefs, dans les cinq langues — et la barre est une carte detachee des autres.\n"
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);

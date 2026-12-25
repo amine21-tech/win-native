@@ -147,7 +147,9 @@
     "photoAge_jour_one": "il y a {{count}} jour",
     "photoAge_jour_other": "il y a {{count}} jours",
     "prendreTrajet": "Prendre ce trajet",
-    "altCalcul": "Autres trajets…"
+    "altCalcul": "Autres trajets…",
+    "trajetChoisi": "TRAJET CHOISI · ALTERNATIVE {{n}}",
+    "annulerTrajet": "Annuler"
   },
   "consent": {
     "title": "Avant de commencer",
@@ -513,6 +515,12 @@
     "via": "Via {{nom}}",
     "viaAutoroute": "Via {{nom}} · Autoroute",
     "sameDuration": "Même durée",
+    "carteRapide": "RAPIDE",
+    "carteAlt": "ALTERN. {{n}}",
+    "motRapide": "rapide",
+    "bulleRapide": "LE PLUS RAPIDE",
+    "voirCarte": "Voir les trajets sur la carte",
+    "ficheComplete": "Fiche complète",
     "onTime": "Arrivée à l'heure annoncée.",
     "late": "{{minutes}} min de plus que prévu.",
     "early": "{{minutes}} min de moins que prévu.",

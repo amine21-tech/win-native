@@ -93,6 +93,8 @@ type Props = {
   selectedRouteIndex: number;
   onSelectRoute: (index: number) => void;
   onStartNavigation: () => void;
+  /** Hauteur reelle de la fiche : la carte cadre les trajets dans ce qui reste visible. */
+  onHauteur?: (hauteur: number) => void;
 };
 
 /**
@@ -148,6 +150,7 @@ export function PlaceSheet({
   selectedRouteIndex,
   onSelectRoute,
   onStartNavigation,
+  onHauteur,
 }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -198,6 +201,15 @@ export function PlaceSheet({
    * verifier-hooks.py relit desormais tout le projet pour qu'aucun hook ne repasse sous un
    * retour anticipe. */
   const [vipActionOpen, setVipActionOpen] = useState(false);
+  /* LA FICHE REDUITE — document « Deux points », ecran 1. Sa maquette montre la carte sur les
+   * deux tiers de l'ecran et, dessous, seulement les trois cartes et « C'est parti ». La fiche
+   * complete en couvre jusqu'a soixante-douze pour cent : les traces y seraient, mais dans une
+   * bande trop mince pour leurs bulles. Elle reste le defaut, rien n'en est retire ; un bouton
+   * la replie pour regarder les trajets, et la rouvre. */
+  const [reduiteVoulue, setReduite] = useState(false);
+  useEffect(() => setReduite(false), [place]);
+  const reductible = hasUserPosition && routes.length > 1;
+  const reduite = reductible && reduiteVoulue;
   if (!place) return null;
 
   const isContributed = place.source === 'win';
@@ -357,6 +369,7 @@ export function PlaceSheet({
    * La marge se calcule donc a partir de ce que le telephone declare lui-meme. */
   return (
     <View
+      onLayout={(e) => onHauteur?.(Math.round(e.nativeEvent.layout.height))}
       style={[
         styles.sheet,
         { backgroundColor: colors.surface, paddingBottom: insets.bottom + spacing.lg },
@@ -400,6 +413,33 @@ export function PlaceSheet({
           texte, comme le lisere avant lui. Les fiches ordinaires n'en ont pas, et c'est tout
           l'interet : la difference se voit avant d'avoir lu un mot. */}
       {place.isPartner ? <BandeauVip /> : null}
+      {reductible ? (
+        <Pressable
+          onPress={() => setReduite((v) => !v)}
+          accessibilityRole="button"
+          hitSlop={6}
+          style={[styles.replier, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+        >
+          <Text style={[styles.replierTexte, { color: colors.text }]} numberOfLines={1}>
+            {reduite ? `⌃  ${t('trip.ficheComplete')}` : `🗺️  ${t('trip.voirCarte')}`}
+          </Text>
+        </Pressable>
+      ) : null}
+      {reduite ? (
+        <TripCard
+          reduite
+          routes={routes}
+          selectedIndex={selectedRouteIndex}
+          onSelect={onSelectRoute}
+          loading={routesLoading}
+          error={routesError}
+          mode={routeMode}
+          onModeChange={onRouteModeChange}
+          onStart={onStartNavigation}
+          colors={colors}
+        />
+      ) : (
+      <>
       {/* `flexShrink` EST INDISPENSABLE, et son absence est un piege connu de React Native :
           il vaut zero par defaut, la liste garde alors la hauteur de son contenu, et les
           boutons epingles en dessous sont simplement pousses hors du cadre. C'est exactement
@@ -725,6 +765,8 @@ export function PlaceSheet({
           onManage={() => setManageOpen(true)}
         />
       ) : null}
+      </>
+      )}
 
       <Pressable
         accessibilityRole="button"
@@ -1078,6 +1120,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sansPositionBtn: { borderRadius: radius.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  /* A GAUCHE, et jamais plus large que la place que laisse la croix flottante de droite. */
+  replier: {
+    alignSelf: 'flex-start',
+    maxWidth: '82%',
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    marginBottom: spacing.sm,
+  },
+  replierTexte: { fontSize: 12.5, fontWeight: '700' as const },
   grip: { width: 42, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: spacing.md },
   /* De quoi passer SOUS la croix : elle s'arrete a quarante-huit points du haut de la fiche,
    * le contenu en commencait vingt-neuf. Vingt-six de plus mettent le coeur a six points

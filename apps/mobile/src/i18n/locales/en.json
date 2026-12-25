@@ -147,7 +147,9 @@
     "photoAge_jour_one": "{{count}} day ago",
     "photoAge_jour_other": "{{count}} days ago",
     "prendreTrajet": "Take this route",
-    "altCalcul": "Other routes…"
+    "altCalcul": "Other routes…",
+    "trajetChoisi": "CHOSEN ROUTE · ALTERNATIVE {{n}}",
+    "annulerTrajet": "Cancel"
   },
   "consent": {
     "title": "Before you start",
@@ -513,6 +515,12 @@
     "via": "Via {{nom}}",
     "viaAutoroute": "Via {{nom}} · Motorway",
     "sameDuration": "Same duration",
+    "carteRapide": "FASTEST",
+    "carteAlt": "ALTERN. {{n}}",
+    "motRapide": "fastest",
+    "bulleRapide": "FASTEST",
+    "voirCarte": "See the routes on the map",
+    "ficheComplete": "Full details",
     "onTime": "Arrived on the announced time.",
     "late": "{{minutes}} min longer than expected.",
     "early": "{{minutes}} min shorter than expected.",

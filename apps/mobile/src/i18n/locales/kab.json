@@ -147,7 +147,9 @@
     "photoAge_jour_one": "send {{count}} wass",
     "photoAge_jour_other": "send {{count}} wussan",
     "prendreTrajet": "Awi abrid-agi",
-    "altCalcul": "Iberdan nniḍen…"
+    "altCalcul": "Iberdan nniḍen…",
+    "trajetChoisi": "ABRID YETTWAFERNEN · WAYEḌ {{n}}",
+    "annulerTrajet": "Sefsex"
   },
   "consent": {
     "title": "Uqbel ad nebdu",
@@ -513,6 +515,12 @@
     "via": "Seg {{nom}}",
     "viaAutoroute": "Seg {{nom}} · Azrug ameqqran",
     "sameDuration": "Tanzagt yiwet",
+    "carteRapide": "ARURAD",
+    "carteAlt": "WAYEḌ {{n}}",
+    "motRapide": "arurad",
+    "bulleRapide": "ARURAD AKK",
+    "voirCarte": "Wali iberdan deg tkarḍa",
+    "ficheComplete": "Akk talqayt",
     "onTime": "Tawaḍt deg usrag yettwannan.",
     "late": "{{minutes}} n tesdidin ugar n wayen yettwaḥesben.",
     "early": "{{minutes}} n tesdidin drus ɣef wayen yettwaḥesben.",
