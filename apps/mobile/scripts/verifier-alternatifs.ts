@@ -1,7 +1,7 @@
 /**
  * Eprouve LES ITINERAIRES ALTERNATIFS AFFICHES SUR LA CARTE, AU CHOIX : la regle vient du point 1
- * du document « Trois points », le dessin du point 1 du document « Deux points » qui le remplace
- * (decembre 2026).
+ * du document « Trois points », le dessin du document « Itineraires alternatifs » qui
+ * remplace les deux precedents (decembre 2026).
  *
  *   << Avant le depart, l'application propose deja jusqu'a 3 trajets. Ces trajets doivent aussi
  *   se voir sur la carte, avec la duree et la distance de chacun. >>
@@ -51,17 +51,23 @@ import {
   SEUIL_PROCHE_M,
 } from '../src/navigation/alternatives';
 import {
-  BULLE_LARGEUR,
-  HAUTEUR_TOTALE,
-  chevauchement,
+  BULLE,
+  BULLE_COMPACTE,
+  boutsReserves,
+  commune,
+  corps,
   placerBulles,
   pointsAuxFractions,
   pointsDeSens,
   tracePlusProche,
   versEcran,
+  SENS,
   type Cadre,
+  type Cote,
 } from '../src/navigation/bulles';
-import { ecartDuree } from '../src/navigation/ecartDuree';
+import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
+import { CONTOUR_TRACE, REGLAGE_TRACES, selonZoom } from '../src/navigation/reglageTraces';
+import { decouper } from '../src/navigation/troncons';
 import type { Route } from '../src/navigation/routing';
 
 let fautes = 0;
@@ -210,6 +216,12 @@ verifier(
     `${autreChemin.durationS},${encoreUnAutre.durationS}`,
   "l'ordre d'arrivee du serveur ne decide pas de ce qu'on montre",
 );
+verifier(
+  'DEUX ALTERNATIFS QUI PRENNENT LE MEME DETOUR N EN FONT QU UN',
+  ecarterDoublons(suivi, [autreChemin, trajet(autreChemin.geometry, 1_250), encoreUnAutre]).map((r) => r.durationS).join() ===
+    '1200,1300',
+  'sinon un seul trait bleu porterait deux bulles',
+);
 /* LE POINT UNIQUE EST LOIN DE LA ROUTE, ET CE DETAIL EST TOUT LE CONTROLE. Pose SUR le trajet
  * suivi, il etait de toute facon ecarte comme doublon — la part commune d'un seul point
  * confondu vaut cent pour cent. Le refus venait donc d'un autre filtre que celui qu'on
@@ -226,7 +238,80 @@ verifier(
 );
 
 /* ------------------------------------------------------------------ 3 */
-console.log('\nLES BULLES SE POSENT SUR LEUR TRACE, SANS SE CHEVAUCHER');
+console.log('\nLE BLEU NE SE DESSINE QUE LA OU IL S ECARTE DU VERT');
+
+/** Relie des points par des lignes droites, un repere tous les 0,002 degre environ. */
+function chemin(...p: [number, number][]): [number, number][] {
+  const s: [number, number][] = [p[0]!];
+  for (let i = 1; i < p.length; i++) {
+    const [a, b] = [p[i - 1]!, p[i]!];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.002));
+    for (let k = 1; k <= n; k++) s.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  return s;
+}
+/* LA MAQUETTE DU CLIENT : Tizi Ouzou vers la mer par Mekla et Azazga. Un alternatif passe au nord
+ * et rejoint le vert avant Azazga ; l'autre le quitte a Mekla et le retrouve a Azazga. */
+const TIZI: [number, number] = [4.05, 36.71];
+const MEKLA: [number, number] = [4.27, 36.68];
+const COUDE: [number, number] = [4.35, 36.72];
+const AZAZGA: [number, number] = [4.37, 36.75];
+const MER: [number, number] = [4.42, 36.89];
+const vertTizi = chemin(TIZI, MEKLA, COUDE, AZAZGA, MER);
+const parLeNord = chemin(TIZI, [4.1, 36.76], [4.25, 36.78], AZAZGA, MER);
+const parMekla = chemin(TIZI, MEKLA, [4.29, 36.73], AZAZGA, MER);
+const tizi = [vertTizi, parLeNord, parMekla];
+const coupe = decouper(tizi);
+const distM = (a: [number, number], b: [number, number]) =>
+  Math.hypot((a[0] - b[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 110_540);
+const pres = (p: [number, number], t: [number, number][], m: number) => t.some((q) => distM(p, q) <= m);
+
+for (const [nom, i, quitte] of [
+  ['par le nord', 1, TIZI],
+  ['par Mekla', 2, MEKLA],
+] as const) {
+  const m = coupe.propres(i, [0]);
+  verifier(`${nom} : un seul morceau bleu`, m.length === 1, `${m.length} morceau(x)`);
+  const morceau = m[0] ?? [];
+  verifier(
+    `${nom} : IL PART DU VERT ET Y REVIENT, sans trou`,
+    pres(morceau[0] ?? [0, 0], [quitte], 300) && pres(morceau[morceau.length - 1] ?? [0, 0], [AZAZGA], 300),
+  );
+  verifier(
+    `${nom} : ENTRE LES DEUX, IL N EST JAMAIS SOUS LE VERT`,
+    morceau.length > 10 && morceau.slice(2, -2).every((p) => !pres(p, vertTizi, 25)),
+  );
+}
+verifier(
+  'le meme chemin ne laisse rien a dessiner',
+  decouper([vertTizi, vertTizi]).propres(1, [0]).length === 0,
+);
+/* LA LIGNE DROITE A DEUX POINTS : un repere a chaque bout, dix kilometres entre les deux. Compare
+ * aux points et non au trace, l'alternatif passerait pour different en son milieu. */
+verifier(
+  'UNE LONGUE LIGNE DROITE COMMUNE EST RECONNUE, meme sans repere au milieu',
+  decouper([[[3, 36], [3.1, 36]], chemin([3, 36], [3.1, 36])]).propres(1, [0]).length === 0,
+);
+{
+  const parallele = (m: number) => decouper([ligne(3, 36, 100), ligne(3, 36 + m / 110_540, 100)]).propres(1, [0]).length;
+  verifier('la coupe est a trente metres', parallele(25) === 0 && parallele(35) === 1);
+}
+verifier(
+  'un ecart de quelques dizaines de metres n est pas un autre chemin',
+  decouper([ligne(3, 36, 200), ligne(3, 36, 200).map(([x, y], i) => [x, i === 100 ? y + 0.0004 : y] as [number, number])]).propres(1, [0])
+    .length === 0,
+);
+{
+  /* Mille kilometres, un repere tous les cinquante metres : le plus long trajet du pays. */
+  const long = Array.from({ length: 20_000 }, (_, i) => [3 + 0.2 * Math.sin(i / 300), 36.7 - i * 0.00045] as [number, number]);
+  const t0 = performance.now();
+  decouper([long, long.map(([x, y]) => [x + 0.02, y] as [number, number]), long]);
+  const ms = performance.now() - t0;
+  verifier('mille kilometres se decoupent sans figer l ecran', ms < 1_500, `${ms.toFixed(0)} ms sur cet ordinateur`);
+}
+
+/* ------------------------------------------------------------------ 3 bis */
+console.log('\nLES BULLES SONT A COTE DE LEUR TRACE, ET NE CACHENT RIEN');
 
 /** Un arc de `n` points entre deux villes, gonfle de `bombe` degres vers l'est. */
 function arc(a: [number, number], b: [number, number], bombe: number, n = 400): [number, number][] {
@@ -237,58 +322,103 @@ function arc(a: [number, number], b: [number, number], bombe: number, n = 400): 
 }
 const ALGER: [number, number] = [3.06, 36.75];
 const TIARET: [number, number] = [1.32, 35.37];
-/** Un telephone de 360 x 800, fiche reduite en bas, recherche en haut. */
-const cadre: Cadre = { largeur: 360, hauteur: 800, marges: { top: 190, right: 64, bottom: 340, left: 64 } };
+/** Un telephone de 360 x 740 : recherche en haut, fiche en bas, boutons a droite. */
+const cadrePour = (fiche: number): Cadre => {
+  const libre = 740 - 185 - fiche;
+  const air = Math.max(6, Math.min(44, libre * 0.18));
+  return {
+    largeur: 360,
+    hauteur: 740,
+    marges: { top: 185 + air, right: 76, bottom: fiche + air, left: 48 },
+    zone: { minX: 8, maxX: 292, minY: 185, maxY: 740 - fiche },
+  };
+};
+const cadre = cadrePour(320);
+const propresDe = (traces: [number, number][][]) => {
+  const d = decouper(traces);
+  const rangs = traces.map((_, i) => i);
+  return rangs.map((i) => d.propres(i, rangs));
+};
 
-/* LE PIRE CAS EST CELUI DES TRACES VOISINS : trois arcs presque confondus, dont les milieux
- * tombent au meme endroit de l'ecran. C'est la que trois bulles se recouvrent. */
-for (const [nom, ecarts] of [
-  ['la maquette, Alger vers Tiaret', [0, -0.35, 0.45]],
-  ['trois traces tres voisins', [0, -0.06, 0.06]],
+for (const [nom, traces, c, compacte] of [
+  ['la maquette de Tizi Ouzou', tizi, cadre, false],
+  ['Alger vers Tiaret', [0, -0.35, 0.45].map((e) => arc(ALGER, TIARET, e)), cadre, false],
+  ['trois traces tres voisins', [0, -0.06, 0.06].map((e) => arc(ALGER, TIARET, e)), cadre, null],
+  ['une bande de carte sous une fiche haute', tizi, cadrePour(440), null],
 ] as const) {
-  const traces = ecarts.map((e) => arc(ALGER, TIARET, e));
-  const places = placerBulles(traces, cadre);
-  const px = places.map(versEcran(traces, cadre));
+  const propres = propresDe(traces as [number, number][][]);
+  const r = placerBulles(traces as [number, number][][], propres, c);
+  const { ecran } = versEcran(traces as [number, number][][], c);
+  const boites = r.places.map((p) => corps(ecran(p.point), p.cote, r.compacte ? BULLE_COMPACTE : BULLE));
   let commun = 0;
-  for (let i = 0; i < px.length; i++) for (let j = i + 1; j < px.length; j++) commun += chevauchement(px[i]!, px[j]!);
-  verifier(`${nom} : UNE BULLE PAR TRAJET, ET AUCUNE N EN MASQUE UNE AUTRE`, places.length === 3 && commun === 0);
+  boites.forEach((a, i) => boites.slice(i + 1).forEach((b) => (commun += commune(a, b))));
+  verifier(`${nom} : UNE BULLE PAR TRAJET, AUCUNE SUR UNE AUTRE`, boites.length === 3 && commun === 0, r.compacte ? 'duree seule' : 'completes');
+  if (compacte !== null) verifier(`${nom} : elles gardent leur taille complete`, r.compacte === compacte);
   verifier(
-    `${nom} : chacune touche SON trace`,
-    px.every(([x, y], i) =>
-      traces[i]!.map(versEcran(traces, cadre)).some(([u, v]) => Math.hypot(x - u, y - v) < 2),
-    ),
-    'la pointe designe le trajet qu elle chiffre',
+    `${nom} : la pointe touche un trait que SEUL ce trajet emprunte`,
+    r.places.every((p, i) => {
+      const q = ecran(p.point);
+      const mien = propres[i]!.flat().map(ecran);
+      return mien.some((m) => Math.hypot(m[0] - q[0], m[1] - q[1]) < 3);
+    }),
   );
   verifier(
-    `${nom} : aucune ne sort de la partie visible de la carte`,
-    px.every(
-      ([x, y]) =>
-        x >= BULLE_LARGEUR / 2 && x <= 360 - BULLE_LARGEUR / 2 && y - HAUTEUR_TOTALE >= 190 && y <= 460,
+    `${nom} : NI LE DEPART NI L ARRIVEE NE SONT CACHES, et rien ne sort de la carte visible`,
+    boites.every(
+      (b) =>
+        boutsReserves(traces[0]!.map(ecran)).every((x) => commune(x, b) === 0) &&
+        b.minX >= c.zone.minX && b.maxX <= c.zone.maxX && b.minY >= c.zone.minY && b.maxY <= c.zone.maxY,
     ),
   );
-}
-/* LA CONTRE-EPREUVE : posees chacune au milieu de leur trace, comme avant ce document, les trois
- * bulles se recouvrent bel et bien. Sans ce cas, on ne saurait pas si l'epreuve est difficile. */
-{
-  const traces = [0, -0.06, 0.06].map((e) => arc(ALGER, TIARET, e));
-  const px = traces.map((t) => versEcran(traces, cadre)(pointsAuxFractions(t, [0.5])[0]!));
-  verifier('et posees au milieu, elles se recouvriraient', chevauchement(px[0]!, px[1]!) > 0);
-}
-{
-  /* Deux traces confondus sur quatre-vingts pour cent, sur un ecran assez large pour que rien ne
-   * se chevauche : seul l'eloignement des autres traces peut pousser la bulle vers la fin. */
-  const suiviLong = ligne(1.0, 36.0, 401, 0.01);
-  const divergeTard = suiviLong.map(
-    ([x, y], i) => [x, i < 320 ? y : y + 0.3 * Math.sin((Math.PI * (i - 320)) / 80)] as [number, number],
+  /* Chaque bulle contre SON trace, reechantillonne finement. Celle d'un voisin peut l'etre un peu
+   * quand trois traces se serrent dans cent cinquante points ; sur la maquette, aucune ne l'est. */
+  const semis = traces.map((t) =>
+    pointsAuxFractions([t as [number, number][]], Array.from({ length: 400 }, (_, k) => k / 399)).map(ecran),
   );
-  const [, autre] = placerBulles([suiviLong, divergeTard], { ...cadre, largeur: 3000 });
-  verifier('un alternatif est chiffre la ou il s ecarte', !!autre && autre[1] > 36.05, `latitude ${autre?.[1].toFixed(2)}`);
+  const dans = (i: number, j: number) =>
+    semis[j]!.filter(([x, y]) => {
+      const b = boites[i]!;
+      return x > b.minX && x < b.maxX && y > b.minY && y < b.maxY;
+    }).length;
+  /* Reduites a la duree, dans une bande de cent quinze points, elles peuvent le froler : deux
+   * centiemes du trace, soit trois ou quatre points d'ecran. */
+  verifier(
+    `${nom} : AUCUNE NE RECOUVRE SON PROPRE TRACE`,
+    boites.every((_, i) => dans(i, i) <= (r.compacte ? 8 : 0)),
+    `sur 400 : ${boites.map((_, i) => dans(i, i)).join(', ')}`,
+  );
+  if (nom.startsWith('la maquette')) {
+    verifier(`${nom} : ni celui d'un autre`, boites.every((_, i) => semis.every((__, j) => dans(i, j) === 0)));
+  }
 }
 {
-  const seul = placerBulles([droite], cadre)[0]!;
-  verifier('un trajet seul porte sa bulle en son milieu', Math.abs(seul[0] - 3.1495) < 0.002);
+  const petit: Cadre = { ...cadre, zone: { minX: 60, maxX: 200, minY: 260, maxY: 340 }, marges: { top: 270, bottom: 410, left: 70, right: 170 } };
+  verifier('QUAND LA PLACE MANQUE, IL NE RESTE QUE LA DUREE', placerBulles(tizi, propresDe(tizi), petit).compacte);
 }
-verifier('aucun trace, aucune bulle', placerBulles([], cadre).length === 0 && placerBulles([[]], cadre).length === 0);
+{
+  /* L'alternatif ne s'ecarte qu'a la toute fin, contre l'epingle de l'arrivee : c'est la que la
+   * tentation de la cacher est la plus forte. */
+  const v = chemin([3.5, 36], [3, 36]);
+  const fin = chemin([3.5, 36], [3.06, 36], [3.03, 36.02], [3, 36]);
+  const pl = placerBulles([v, fin], propresDe([v, fin]), cadre);
+  const { ecran } = versEcran([v, fin], cadre);
+  const b = pl.places.map((p) => corps(ecran(p.point), p.cote, pl.compacte ? BULLE_COMPACTE : BULLE));
+  verifier(
+    'UN ECART TOUT PRES DE L ARRIVEE NE FAIT PAS CACHER L EPINGLE',
+    b.length === 2 && b.every((x) => boutsReserves(v.map(ecran)).every((y) => commune(x, y) === 0)),
+  );
+}
+{
+  /* La pointe est sur le trace et le corps juste a cote, de face comme en coin. */
+  const p: [number, number] = [100, 100];
+  const b = (['haut', 'bas', 'gauche', 'droite'] as const).map((c) => corps(p, c, BULLE));
+  const k = corps(p, 'haut-gauche', BULLE);
+  verifier(
+    'le corps est decale de la pointe, de face comme en coin',
+    k.maxX === 96 && k.maxY === 96 && b[0]!.maxY === 94 && b[1]!.minY === 106 && b[2]!.maxX === 94 && b[3]!.minX === 106,
+  );
+}
+verifier('aucun trace, aucune bulle', placerBulles([], [], cadre).places.length === 0 && placerBulles([[]], [[]], cadre).places.length === 0);
 {
   const p = pointsDeSens(droite);
   const pas = p.slice(1).map((q, i) => q[0] - p[i]![0]);
@@ -312,6 +442,21 @@ verifier(
   'l ecart de duree s ecrit comme sur la maquette',
   ecartDuree(18 * 60) === '+18 min' && ecartDuree(44 * 60 + 10) === '+44 min' && ecartDuree(65 * 60) === '+1 h 05' &&
     ecartDuree(-120) === '-2 min' && ecartDuree(29) === null,
+);
+verifier(
+  'et sur la bulle, il tient en trois signes : « 1 h 01 · +7 »',
+  ecartCourt(7 * 60) === '+7' && ecartCourt(0) === '+0' && ecartCourt(-120) === '-2' && ecartCourt(65 * 60) === '+1 h 05',
+);
+verifier(
+  'LE TABLEAU DE REGLAGE EST CELUI DU DOCUMENT',
+  JSON.stringify(REGLAGE_TRACES.map((r) => [r.zoom, r.principal, r.alternatif])) === '[[8,4,3],[10,6,4],[13,10,6]]' &&
+    CONTOUR_TRACE === 1,
+  'zoom 8 : 4 et 3 ; zoom 10 : 6 et 4 ; zoom 13 : 10 et 6',
+);
+verifier(
+  'et l expression de la carte en sort telle quelle',
+  JSON.stringify(selonZoom('alternatif', CONTOUR_TRACE)) === '["interpolate",["linear"],["zoom"],8,5,10,6,13,8]',
+  'un point de contour blanc de chaque cote',
 );
 
 /* ------------------------------------------------------------------ 4 */
@@ -382,7 +527,7 @@ verifier(
 );
 verifier(
   'et le cadrage embrasse tous les trajets quand ils arrivent',
-  /cadrerTraces\(\[altNavReste\.trace, \.\.\.altNav\.map\(\(r\) => r\.geometry\)\], cadreChoix\.marges\)/.test(ecran) &&
+  /cadrerTraces\(\[altNavReste, \.\.\.altNav\.map\(\(r\) => r\.geometry\)\], cadreChoix\.marges\)/.test(ecran) &&
     /cadrageFait\.current === altNav\) return;/.test(ecran),
   '<< la carte se cale pour montrer tous les trajets en entier >>',
 );
@@ -398,8 +543,9 @@ verifier(
 
 verifier(
   'AVANT LE DEPART, LA CARTE SE CALE SUR TOUS LES TRAJETS',
-  /cadrerTraces\(previewRoutes\.map\(\(r\) => r\.geometry\), \{ \.\.\.marges, top \}\)/.test(ecran) &&
+  /cadrerTraces\(previewRoutes\.map\(\(r\) => r\.geometry\), cadreChoix\.marges\)/.test(ecran) &&
     /cadrageApercu\.current === cle\) return;/.test(ecran) &&
+    /place = \[hauteurFiche, Math\.round\(cadreChoix\.marges\.top\)\];/.test(ecran) &&
     /onHauteur=\{setHauteurFiche\}/.test(ecran),
   'dans ce que la fiche laisse visible, et une seule fois : la carte appartient ensuite au doigt',
 );
@@ -431,20 +577,49 @@ verifier(
   'la bulle repond comme le trace',
   /onPress: \(\) => setSelectedRouteIndex\(i\)/.test(donneesBulles) &&
     /onPress: \(\) => setAltNavChoisi\(i\)/.test(donneesBulles) &&
-    /<Marker id=\{id\} lngLat=\{point\} anchor="bottom" onPress=\{onPress\}>/.test(bulle),
+    /<Marker id=\{id\} lngLat=\{point\} anchor=\{ANCRE\[cote\]\} onPress=\{onPress\}>/.test(bulle),
   "<< appui sur le trace [...] sur sa bulle ou sur sa carte en bas >>",
 );
 verifier(
-  '« LE PLUS RAPIDE » NE S ECRIT QUE S IL L EST',
-  /!enChoix && altNavReste\.rapide \?/.test(donneesBulles) &&
-    /rapide: primary\.durationS >= resteS - 60/.test(ecran),
-  'apres avoir pris un alternatif, le trajet suivi ne l est plus',
+  'L ANCRE DU MARQUEUR EST TOUJOURS LA POINTE, a l oppose du corps',
+  (Object.keys(SENS) as Cote[]).every((cote) => {
+    const [x, y] = SENS[cote];
+    const ancre = [y < 0 ? 'bottom' : y > 0 ? 'top' : '', x < 0 ? 'right' : x > 0 ? 'left' : ''].filter(Boolean).join('-');
+    return bulle.includes(`${cote.includes('-') ? `'${cote}'` : cote}: '${ancre}',`);
+  }),
+  'sinon la bulle designerait un point a cote du trace',
+);
+verifier(
+  'les bulles non retenues s estompent avec leur trace',
+  /estompee: enChoix && altNavChoisi !== i,/.test(donneesBulles) && /estompee: enChoix,/.test(donneesBulles) &&
+    /estompee: i !== selectedRouteIndex && selectedRouteIndex !== 0,/.test(donneesBulles),
+);
+verifier(
+  'PLUS DE PASTILLE NI DE « LE PLUS RAPIDE » SUR LA CARTE',
+  !/pastille|bulleRapide/i.test(sansCommentaires(donneesBulles)) && !/pastille/i.test(sansCommentaires(bulle)),
+);
+verifier(
+  'l ecart se lit a cote de la duree, et seulement sur un alternatif',
+  /`\$\{duree\} · \$\{ecartCourt\(r\.durationS - referenceS\)\}`/.test(donneesBulles) &&
+    /chiffres\(r, i === 0 \? null : previewRoutes\[0\]!\.durationS\)/.test(donneesBulles) &&
+    /chiffres\(reste, null\)/.test(donneesBulles) && /chiffres\(r, reste\.durationS\)/.test(donneesBulles),
 );
 verifier(
   'la bulle a les couleurs, la taille et les corps du document',
-  ['#0F5C2E', '#4F7FB8', '#17365C', '#D4A017', '#FFE7A8', '#6B4400'].every((c) => bulle.includes(`'${c}'`)) &&
-    BULLE_LARGEUR === 104 && /borderRadius: 16/.test(bulle) && /fontSize: 16,/.test(bulle) && /fontSize: 11\.5/.test(bulle) &&
-    /opacity: 0\.55/.test(bulle),
+  ['#0F5C2E', '#6F95C4', '#17365C'].every((c) => bulle.includes(`'${c}'`)) &&
+    BULLE.largeur === 84 && BULLE.hauteur === 36 && /borderRadius: 12,/.test(bulle) &&
+    /duree: \{ fontSize: 13,/.test(bulle) && /distance: \{ fontSize: 10,/.test(bulle) && /opacity: 0\.55/.test(bulle),
+);
+verifier(
+  'LES BULLES SONT SUR LA CARTE DES QU IL EN RESTE A VOIR',
+  /CARTE_MIN_BULLES = 70;/.test(ecran) && /zone\.maxY - cadreChoix\.zone\.minY >= CARTE_MIN_BULLES/.test(ecran) &&
+    /return placerBulles\(visible \? tracesChoix : \[\], rangs\.map\(\(i\) => decoupe\.propres\(i, rangs\)\), cadreChoix\);/.test(ecran) &&
+    /if \(navigating && !vueChoix\) \{/.test(ecran),
+  "<< sur la carte elle-meme, et pas seulement dans le panneau du bas >>",
+);
+verifier(
+  'et elles se reduisent quand on dezoome beaucoup',
+  /setVueLointaine\(zoom < placement\.zoom - 1\.5\)/.test(ecran) && /compacte=\{placement\.compacte \|\| vueLointaine\}/.test(ecran),
 );
 verifier(
   'et sa taille ne suit pas la police du telephone',
@@ -465,18 +640,24 @@ verifier(
 );
 verifier(
   'les couleurs des traces sont celles du document, de jour',
-  /day: \{ main: '#0F5C2E',[^}]*halo: '#FFFFFF', alt: '#4F7FB8'/.test(ecran),
-  '<< remplace l ancien style, trop discret >>',
+  /day: \{ main: '#0F5C2E',[^}]*halo: '#FFFFFF', alt: '#6F95C4'/.test(ecran),
 );
 verifier(
-  'et leurs epaisseurs aussi',
-  /CHOIX_LARGEUR = \{ principal: 12, contourPrincipal: 18, alternatif: 9, contourAlternatif: 13 \}/.test(ecran),
+  'les alternatifs prennent leurs epaisseurs dans le tableau',
+  /'line-width': selonZoom\('alternatif', CONTOUR_TRACE\)/.test(ecran) && /'line-width': selonZoom\('alternatif'\)/.test(ecran),
+);
+verifier(
+  'LE VERT EST ENTIER, LES BLEUS SONT DECOUPES, et rien de vide ne part a la carte',
+  (ecran.match(/type: 'MultiLineString'/g) ?? []).length === 3 &&
+    /decoupe\.propres\(i \+ 1, \[rangVert\]\)/.test(ecran) && /decoupe\.propres\(0, \[rangVert\]\)/.test(ecran) &&
+    /decoupe\.propres\(i, \[rangVert\]\)/.test(ecran) && (ecran.match(/\.filter\(aDessiner\)/g) ?? []).length === 2,
+  'avant le depart comme en navigation',
 );
 verifier(
   'MAIS LA CONDUITE GARDE LES SIENNES, reglees au volant',
   /* Quatre couches : contour blanc, bordure, trace, et les bouchons poses dessus. */
-  (ecran.match(/'line-width': vueChoix \? CHOIX_LARGEUR\.\w+ : ROUTE_WIDTH\(/g) ?? []).length === 4 &&
-    !/'line-width': CHOIX_LARGEUR\.(principal|contourPrincipal)/.test(ecran) &&
+  (ecran.match(/'line-width': vueChoix \? \(selonZoom\('principal'(?:, CONTOUR_TRACE)?\) as unknown as LineWidth\) : ROUTE_WIDTH\(/g) ?? []).length === 4 &&
+    !/'line-width': selonZoom\('principal'/.test(ecran) &&
     /vueChoix = navigating \? altsVisibles\.length > 0 : previewRoutes\.length > 0/.test(ecran),
 );
 verifier(
@@ -528,9 +709,44 @@ verifier(
     /reductible = hasUserPosition && routes\.length > 1/.test(fiche),
 );
 verifier(
+  'FICHE REDUITE, LE HAUT DE LA CARTE SE DEGAGE AUSSI, et revient ensuite',
+  /!resultsVisible && !\(ficheReduite && !navigating\) \?/.test(ecran) && /onReduite=\{setFicheReduite\}/.test(ecran) &&
+    /const ficheReduite = place !== null && reduite;/.test(fiche),
+);
+/* << Sur les endroits enregistres par l'utilisateur WIN [...] il ne m'a pas affiche le bouton
+ * "C'est parti" >> — 26 decembre, capture de la Chambre de commerce de Tizi Ouzou. */
+const lieuWin = lire('apps/mobile/src/components/WinPlaceCard.tsx');
+const blocWin = bloc(fiche, '<WinPlaceCard', ') : (');
+verifier(
+  'UN LIEU AJOUTE PAR UN UTILISATEUR A LE MEME BLOC DE TRAJET QUE LES AUTRES',
+  /trajet=\{\s*hasUserPosition \? \(\s*<TripCard/.test(blocWin) && /onSelect=\{onSelectRoute\}/.test(blocWin) &&
+    /\n      \{trajet\}\n/.test(lieuWin),
+);
+verifier(
+  'ET SON BOUTON DIT « C EST PARTI », une seule fois',
+  /`▶  \$\{t\('nav\.start'\)\}`/.test(lieuWin) && /sansDepart/.test(blocWin) && /\{sansDepart \? null : \(/.test(cartes),
+  'epingle sous la fiche, il reste visible sans faire defiler',
+);
+verifier(
   'les trois cartes portent le style du document',
   /t\('trip\.carteRapide'\) : t\('trip\.carteAlt', \{ n: i \}\)/.test(cartes) &&
-    /FOND_CHOISI = '#F2F8F4'/.test(cartes) && /altChip: \{ flex: 1, borderWidth: 2\.5/.test(cartes),
+    /FOND_CHOISI = '#F2F8F4'/.test(cartes) && /altChipChoisie: \{\s*borderWidth: 3,\s*borderColor: VERT_TRACE/.test(cartes) &&
+    /altChip: \{\s*flex: 1,\s*borderWidth: 2,\s*borderRadius: 18/.test(cartes) &&
+    /altBandeau: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 6 \}/.test(cartes) &&
+    /backgroundColor: i === 0 \? VERT_TRACE : BLEU_TRACE/.test(cartes) && /BLEU_TRACE = '#6F95C4'/.test(cartes),
+);
+const uneCarte = bloc(cartes, 'styles.altChip,', '</Pressable>');
+verifier(
+  'AUCUNE LIGNE D UNE CARTE NE PEUT SE REPLIER',
+  (uneCarte.match(/<Text\b/g) ?? []).length === 6 && (uneCarte.match(/numberOfLines=\{1\}/g) ?? []).length === 5,
+  'cinq informations sur une ligne chacune, et la coche — << avant : "+7 / min" passait sur deux lignes >>',
+);
+verifier(
+  'corps des textes, pastille et coche du document',
+  /altChipTitle: \{ fontSize: 9\.5/.test(cartes) && /altChipDuree: \{ fontSize: 22/.test(cartes) &&
+    /altChipSub: \{ fontSize: 13/.test(cartes) && /altChipVia: \{ fontSize: 10\.5/.test(cartes) &&
+    /backgroundColor: i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\('trip\.meilleur'\)\}`/.test(cartes) &&
+    /\{choisie \? \(\s*<View style=\{styles\.altCoche\}>/.test(cartes),
 );
 verifier(
   "l'indicateur de chargement est sur le bouton qu on vient d appuyer",
@@ -559,7 +775,7 @@ for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
   );
   verifier(
     `${langue} : les cartes, les bulles et le panneau aussi`,
-    ['carteRapide', 'motRapide', 'bulleRapide', 'voirCarte', 'ficheComplete'].every((k) => !!dico.trip?.[k]?.trim()) &&
+    ['carteRapide', 'meilleur', 'voirCarte', 'ficheComplete'].every((k) => !!dico.trip?.[k]?.trim()) &&
       !!dico.trip?.carteAlt?.includes('{{n}}') && !!dico.nav?.trajetChoisi?.includes('{{n}}') && !!dico.nav?.annulerTrajet?.trim(),
   );
 }

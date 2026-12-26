@@ -12,13 +12,16 @@ import { radius, spacing, typography, type Palette } from '../theme';
  * lisible de jour comme de nuit. */
 const VERT_DISTANCE = '#0B5B2C';
 const GRIS_DUREE = '#F3F4F6';
-/* Les trois cartes de trajet du document « Deux points » : le bleu est celui des traces
- * alternatifs sur la carte, l'or sombre celui de leur ecart de duree. La carte choisie a un fond
- * fige, donc des textes figes — meme regle que les cartes metriques. */
-const VERT_CHOISI = '#0F5C2E';
+/* Les trois cartes de trajet — document « Itineraires alternatifs », section 2 bis. Le bandeau de
+ * chaque carte a la couleur de son trace ; l'etiquette bleue est un cran plus foncee, sinon neuf
+ * points et demi de bleu clair sur blanc ne se lisent pas au soleil. */
+const VERT_TRACE = '#0F5C2E';
 const FOND_CHOISI = '#F2F8F4';
-const BLEU_ALTERNATIF = '#4F7FB8';
-const OR_ECART = '#B4771E';
+const BLEU_TRACE = '#6F95C4';
+const BLEU_ETIQUETTE = '#4F7FB8';
+const OR_MEILLEUR = '#D4A017';
+const OR_CLAIR = '#FFE7A8';
+const BRUN = '#6B4400';
 
 /* LE DOUBLE CADRE DU 8 NOVEMBRE, point 7 : un cadre exterieur vert de 3 points en rayon 16, un
  * cadre interieur dore de 1,5 point en rayon 10, a 12 points du premier.
@@ -46,6 +49,8 @@ type Props = {
   colors: Palette;
   /** Fiche reduite : seuls les trajets et « C'est parti » restent, la carte prend la place. */
   reduite?: boolean;
+  /** Le bouton de depart est deja epingle ailleurs sur la fiche : ne pas en mettre un second. */
+  sansDepart?: boolean;
 };
 
 /**
@@ -75,7 +80,7 @@ type Props = {
 
 /** Carte "resume de trajet" : reprise de `.tripcard` en v83 — distance/duree, bascule voiture/pied,
  * itineraires alternatifs, bouton demarrer. */
-export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode, onModeChange, onStart, colors, reduite = false }: Props) {
+export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode, onModeChange, onStart, colors, reduite = false, sansDepart = false }: Props) {
   const { t } = useTranslation();
   const selected = routes[selectedIndex];
 
@@ -171,6 +176,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                  * c'est l'ecran noir qu'on a deja paye deux fois. */
                 const via = voiePrincipale(r.maneuvers);
                 const choisie = i === selectedIndex;
+                /* La carte choisie a un fond fige : ses textes le sont donc aussi. */
                 const texte = choisie ? '#15201C' : colors.text;
                 const discret = choisie ? '#5E6B64' : colors.textMuted;
                 const ecart = ecartDuree(r.durationS - routes[0]!.durationS);
@@ -182,35 +188,49 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                   accessibilityState={{ selected: choisie }}
                   style={[
                     styles.altChip,
-                    choisie
-                      ? { borderColor: VERT_CHOISI, backgroundColor: FOND_CHOISI }
-                      : { borderColor: colors.border, backgroundColor: colors.surface },
+                    choisie ? styles.altChipChoisie : { borderColor: colors.border, backgroundColor: colors.surface },
                   ]}
                 >
-                  {/* L'OR DESIGNE LE TRAJET RECOMMANDE, le bleu les alternatifs — comme leurs
-                      traces sur la carte. Le choix, lui, se lit a la bordure : ce sont deux
-                      choses differentes. */}
+                  <View style={[styles.altBandeau, { backgroundColor: i === 0 ? VERT_TRACE : BLEU_TRACE }]} />
+                  {choisie ? (
+                    <View style={styles.altCoche}>
+                      <Text allowFontScaling={false} style={styles.altCocheTexte}>✓</Text>
+                    </View>
+                  ) : null}
+                  {/* UNE INFORMATION PAR LIGNE, ET AUCUNE NE SE REPLIE — << avant : "+7 / min"
+                      passait sur deux lignes >>. Ce qui est trop long se serre ; seul le nom de
+                      la route se coupe, par des points de suspension. */}
                   <Text
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    style={[styles.altChipTitle, { color: i === 0 ? OR_ECART : BLEU_ALTERNATIF }]}
+                    style={[
+                      styles.altChipTitle,
+                      { color: i === 0 ? (choisie ? VERT_TRACE : colors.accent) : BLEU_ETIQUETTE },
+                      choisie && { marginRight: 18 },
+                    ]}
                   >
-                    ● {i === 0 ? t('trip.carteRapide') : t('trip.carteAlt', { n: i })}
+                    {i === 0 ? t('trip.carteRapide') : t('trip.carteAlt', { n: i })}
                   </Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipDuree, { color: texte }]}>
                     {formatDuration(r.durationS)}
                   </Text>
-                  <Text style={[styles.altChipSub, { color: discret }]}>
-                    {formatDistance(r.distanceM)} ·{' '}
-                    <Text style={{ fontWeight: '800', color: i === 0 ? (choisie ? VERT_CHOISI : colors.accent) : OR_ECART }}>
-                      {i === 0 ? t('trip.motRapide') : (ecart ?? t('trip.sameDuration'))}
+                  <View style={[styles.altPastille, { backgroundColor: i === 0 ? OR_MEILLEUR : OR_CLAIR }]}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[styles.altPastilleTexte, { color: i === 0 ? '#FFFFFF' : BRUN }]}
+                    >
+                      {i === 0 ? `★ ${t('trip.meilleur')}` : (ecart ?? t('trip.sameDuration'))}
                     </Text>
+                  </View>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipSub, { color: texte }]}>
+                    {formatDistance(r.distanceM)}
                   </Text>
                   {/* << Via A1 · Autoroute >>. La ligne DISPARAIT quand la route n'a pas de nom
                       — le cas le plus courant en Algerie, ou la plupart des voies ne sont pas
                       nommees dans OpenStreetMap : une ligne vide y serait pire que rien. */}
                   {via.nom !== '' ? (
-                    <Text numberOfLines={2} style={[styles.altChipVia, { color: discret }]}>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.altChipVia, { color: discret }]}>
                       {t(via.surAutoroute ? 'trip.viaAutoroute' : 'trip.via', { nom: via.nom })}
                     </Text>
                   ) : null}
@@ -223,6 +243,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
           {/* « C'est parti ! » : vert plein, fleche de lecture, et une ombre portee. L'ombre
               n'est pas un ornement — c'est elle qui detache le geste principal du reste de la
               feuille, ou tout le monde est plat. */}
+          {sansDepart ? null : (
           <Pressable
             onPress={onStart}
             style={({ pressed }) => [
@@ -232,6 +253,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
           >
             <Text style={styles.startBtnText}>▶  {t('nav.start')}</Text>
           </Pressable>
+          )}
         </>
       )}
       </View>
@@ -297,14 +319,44 @@ const styles = StyleSheet.create({
    * de texte, pas ses lignes entre elles, et la seconde ligne resterait collee a gauche. */
   modeLabel: { fontSize: 12.5, fontWeight: '700' as const, textAlign: 'center' as const },
   altRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  altChip: { flex: 1, borderWidth: 2.5, borderRadius: 14, paddingHorizontal: 7, paddingVertical: spacing.sm },
-  altChipTitle: { fontSize: 10, fontWeight: '800' as const, letterSpacing: 0.2 },
-  altChipDuree: { fontSize: 17, lineHeight: 21, fontWeight: '800' as const, marginTop: 2 },
-  /* La mention de route, un cran plus discrete que la duree : c'est un complement, pas le
-   * titre. `fontSize` explicite plutot que `typography.caption` — on la veut sous la duree
-   * dans la hierarchie de lecture, et non a egalite. */
-  altChipVia: { fontSize: 10, lineHeight: 13, marginTop: 2 },
-  altChipSub: { fontSize: 11, lineHeight: 14, marginTop: 1 },
+  altChip: {
+    flex: 1,
+    borderWidth: 2,
+    borderRadius: 18,
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingTop: 13,
+    paddingBottom: 9,
+  },
+  /* Un point de bordure de plus, un point de marge de moins : le texte ne bouge pas d'une carte
+   * a l'autre quand on choisit. */
+  altChipChoisie: {
+    borderWidth: 3,
+    borderColor: VERT_TRACE,
+    backgroundColor: FOND_CHOISI,
+    paddingHorizontal: 7,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  altBandeau: { position: 'absolute', top: 0, left: 0, right: 0, height: 6 },
+  altCoche: {
+    position: 'absolute',
+    top: 9,
+    right: 5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: VERT_TRACE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  altCocheTexte: { color: '#FFFFFF', fontSize: 11, lineHeight: 14, fontWeight: '800' as const },
+  altChipTitle: { fontSize: 9.5, lineHeight: 13, fontWeight: '800' as const, letterSpacing: 0.2 },
+  altChipDuree: { fontSize: 22, lineHeight: 27, fontWeight: '800' as const, marginTop: 1 },
+  altPastille: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 2, marginTop: 2 },
+  altPastilleTexte: { fontSize: 10, lineHeight: 13, fontWeight: '800' as const },
+  altChipSub: { fontSize: 13, lineHeight: 17, fontWeight: '700' as const, marginTop: 4 },
+  altChipVia: { fontSize: 10.5, lineHeight: 14, marginTop: 1 },
   startBtn: {
     marginTop: spacing.md,
     borderRadius: radius.lg,

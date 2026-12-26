@@ -95,6 +95,8 @@ type Props = {
   onStartNavigation: () => void;
   /** Hauteur reelle de la fiche : la carte cadre les trajets dans ce qui reste visible. */
   onHauteur?: (hauteur: number) => void;
+  /** La fiche vient d'etre reduite, ou rouverte : l'ecran degage alors le haut de la carte. */
+  onReduite?: (reduite: boolean) => void;
 };
 
 /**
@@ -151,6 +153,7 @@ export function PlaceSheet({
   onSelectRoute,
   onStartNavigation,
   onHauteur,
+  onReduite,
 }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -210,6 +213,8 @@ export function PlaceSheet({
   useEffect(() => setReduite(false), [place]);
   const reductible = hasUserPosition && routes.length > 1;
   const reduite = reductible && reduiteVoulue;
+  const ficheReduite = place !== null && reduite;
+  useEffect(() => onReduite?.(ficheReduite), [ficheReduite, onReduite]);
   if (!place) return null;
 
   const isContributed = place.source === 'win';
@@ -252,9 +257,7 @@ export function PlaceSheet({
    * FICHE COMPACTE pour une adresse enregistree par un utilisateur WIN (point 12 du client).
    *
    * Elle ne remplace pas la fiche generale, elle vient a cote — voir WinPlaceCard pour ce qui
-   * justifie les deux. Le partage se fait sur une seule question : y a-t-il quelque chose a
-   * comparer ? Devant un lieu d'OpenStreetMap, oui (duree, variantes, horaires). Devant une
-   * adresse qu'on a soi-meme saisie, non : on sait ou l'on va.
+   * justifie les deux. Depuis le 26 decembre elle porte le meme bloc de trajet que l'autre.
    *
    * Les fiches PARTENAIRES restent sur la fiche generale, bien qu'elles viennent aussi de chez
    * nous : elles portent un telephone, un WhatsApp, une promotion — tout ce pour quoi elles ont
@@ -462,6 +465,22 @@ export function PlaceSheet({
             onToggleFavorite={onToggleFavorite}
             peutGerer={peutGerer}
             onEdit={() => setMyEditOpen(true)}
+            trajet={
+              hasUserPosition ? (
+                <TripCard
+                  sansDepart
+                  routes={routes}
+                  selectedIndex={selectedRouteIndex}
+                  onSelect={onSelectRoute}
+                  loading={routesLoading}
+                  error={routesError}
+                  mode={routeMode}
+                  onModeChange={onRouteModeChange}
+                  onStart={onStartNavigation}
+                  colors={colors}
+                />
+              ) : null
+            }
           />
         ) : (
         <>

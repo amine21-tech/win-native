@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SelectedPlace } from './PlaceSheet';
@@ -22,6 +22,8 @@ type Props = {
   peutGerer: boolean;
   /** Ouvre directement le formulaire de correction (crayon sur la photo). */
   onEdit: () => void;
+  /** Le bloc de trajet de la fiche generale : distance, duree, mode, alternatifs. */
+  trajet?: ReactNode;
 };
 
 /**
@@ -44,6 +46,13 @@ type Props = {
  *   corriger et supprimer cote a cote, parce qu'ils vont ensemble — qui ouvre l'un envisage
  *     souvent l'autre.
  *
+ * LE BLOC DE TRAJET Y EST REVENU LE 26 DECEMBRE, a la demande de l'utilisateur : << sur les
+ * endroits enregistres par l'utilisateur WIN [...] il ne m'a pas affiche le bouton "C'est
+ * parti" >>. L'idee qu'<< il n'y a rien a comparer >> devant une adresse connue ne tient plus :
+ * ces lieux sont trouves par TOUT LE MONDE, dans la recherche, et la duree comme les autres
+ * trajets y manquaient. Le bloc est celui de la fiche generale, pas une copie ; seul son bouton
+ * n'y est pas, puisque « C'est parti » est epingle en dessous, toujours visible.
+ *
  * Les fiches PARTENAIRES gardent la fiche generale : elles portent un telephone, un WhatsApp,
  * une promotion, et les resumer serait leur retirer ce pour quoi elles ont ete payees.
  */
@@ -58,6 +67,7 @@ export function WinPlaceCard({
   onToggleFavorite,
   peutGerer,
   onEdit,
+  trajet,
 }: Props) {
   const { t } = useTranslation();
   const [copie, setCopie] = useState(false);
@@ -154,6 +164,8 @@ export function WinPlaceCard({
         {t('place.addedByWin')}
       </Text>
 
+      {trajet}
+
       {/* COORDONNEES ET << COPIER >>. Elles sont dans un cadre a part, en chiffres fixes : ce
           sont des donnees qu'on relit et qu'on transmet, pas une phrase. */}
       <View style={[styles.gpsBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -230,7 +242,7 @@ export function WinPlaceActions({
         ]}
       >
         <Text style={[styles.startBtnText, hasUserPosition ? null : { color: colors.text }]}>
-          {hasUserPosition ? `🧭  ${t('place.startRoute')}` : `📍 ${t('place.enableLocation')}`}
+          {hasUserPosition ? `▶  ${t('nav.start')}` : `📍 ${t('place.enableLocation')}`}
         </Text>
       </Pressable>
 

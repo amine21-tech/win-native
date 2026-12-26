@@ -1,121 +1,131 @@
 import { Marker } from '@maplibre/maplibre-react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import { BULLE_HAUTEUR, BULLE_LARGEUR, PASTILLE_DEPASSE, POINTE_HAUTEUR } from '../navigation/bulles';
+import { BULLE, BULLE_COMPACTE, POINTE, POINTE_COIN, SENS, type Cote } from '../navigation/bulles';
 
-/* Les couleurs du document « Deux points », page 2. FIGEES : la bulle porte son propre fond, et
- * son texte doit rester lisible dessus de jour comme de nuit. */
+/* Les couleurs du document « Itineraires alternatifs ». FIGEES : la bulle porte son propre fond,
+ * et son texte doit rester lisible dessus de jour comme de nuit. */
 const VERT = '#0F5C2E';
-const BLEU = '#4F7FB8';
+const BLEU = '#6F95C4';
 const BLEU_NUIT = '#17365C';
-const OR = '#D4A017';
-const OR_CLAIR = '#FFE7A8';
-const BRUN = '#6B4400';
 
 type Props = {
   id: string;
   point: [number, number];
+  /** Cote du trace ou se tient la bulle ; la pointe est a l'oppose, sur le trace. */
+  cote: Cote;
+  /** « 54 min », ou « 1 h 01 · +7 » pour un alternatif. */
+  titre: string;
+  /** La duree sans l'ecart, seule affichee quand la place manque. */
   duree: string;
   distance: string;
-  /** « ★ LE PLUS RAPIDE », ou l'ecart : « +18 min ». Absente sur une bulle estompee. */
-  pastille: string | null;
+  compacte: boolean;
   /** Le trajet suivi ou choisi : bulle verte. Les autres sont blanches, bordees de bleu. */
   principale: boolean;
   estompee: boolean;
   onPress: () => void;
 };
 
+/* Le point de la vue qui se pose sur le trace : toujours celui de la pointe. */
+const ANCRE = {
+  haut: 'bottom',
+  bas: 'top',
+  gauche: 'right',
+  droite: 'left',
+  'haut-gauche': 'bottom-right',
+  'haut-droite': 'bottom-left',
+  'bas-gauche': 'top-right',
+  'bas-droite': 'top-left',
+} as const;
+
 /**
- * LA BULLE D'UN TRAJET — document « Deux points », decembre 2026.
- *
- *   << Toutes de meme taille (environ 104 x 46 dp), coins arrondis 16 dp, ombre legere, petite
- *   pointe qui touche le trace. Texte sur deux lignes, jamais a plat sur la carte. >>
+ * LA BULLE D'UN TRAJET : petite, a cote du trace, la pointe dessus.
  *
  * UN `Marker`, comme la photo de destination : une couche de texte MapLibre ne sait dessiner ni
- * pastille, ni ombre, ni pointe. L'appui passe par `onPress` du marqueur et non par un
- * `Pressable` : c'est la carte qui recoit le doigt et qui cherche le marqueur dessous.
+ * ombre, ni pointe. L'appui passe par `onPress` du marqueur et non par un `Pressable` : c'est la
+ * carte qui recoit le doigt et qui cherche le marqueur dessous.
  *
- * LA TAILLE EST FIXE ET LES POLICES NE GROSSISSENT PAS avec le reglage du telephone. Le
- * placement sans chevauchement (voir navigation/bulles.ts) est calcule sur cette taille-la : une
- * bulle qui grandirait toute seule recouvrirait sa voisine.
+ * LA TAILLE EST FIXE ET LES POLICES NE GROSSISSENT PAS avec le reglage du telephone : le
+ * placement (navigation/bulles.ts) est calcule sur cette taille-la. Un texte trop long se serre
+ * au lieu d'elargir la bulle.
  */
-export function BulleTrajet({ id, point, duree, distance, pastille, principale, estompee, onPress }: Props) {
+export function BulleTrajet({ id, point, cote, titre, duree, distance, compacte, principale, estompee, onPress }: Props) {
+  const { largeur, hauteur } = compacte ? BULLE_COMPACTE : BULLE;
+  const [sx, sy] = SENS[cote];
+  const coin = sx !== 0 && sy !== 0;
+  const saillie = coin ? POINTE_COIN : POINTE;
+  const texte = { color: principale ? '#FFFFFF' : BLEU_NUIT };
   return (
-    <Marker id={id} lngLat={point} anchor="bottom" onPress={onPress}>
+    <Marker id={id} lngLat={point} anchor={ANCRE[cote]} onPress={onPress}>
       <View
-        style={[styles.ensemble, estompee && { opacity: 0.55 }]}
+        style={[
+          { width: largeur + (sx === 0 ? 0 : saillie), height: hauteur + (sy === 0 ? 0 : saillie) },
+          estompee && { opacity: 0.55 },
+        ]}
         accessible
-        accessibilityLabel={[duree, distance, pastille].filter(Boolean).join(', ')}
+        accessibilityLabel={`${titre}, ${distance}`}
       >
-        <View style={[styles.pointe, { borderTopColor: principale ? VERT : BLEU }]} />
-        <View style={[styles.corps, principale ? styles.corpsPrincipal : styles.corpsAutre]}>
-          <Text allowFontScaling={false} numberOfLines={1} style={[styles.duree, { color: principale ? '#FFFFFF' : BLEU_NUIT }]}>
-            {duree}
+        {/* LA POINTE : un petit carre glisse sous le corps, dont seul un coin depasse. De face il
+            est tourne d'un huitieme de tour ; en coin, il est droit et son angle suffit. */}
+        <View
+          style={[
+            styles.pointe,
+            { backgroundColor: principale ? VERT : BLEU },
+            coin ? styles.pointeCoin : styles.pointeFace,
+            sx === 0 && { left: largeur / 2 - COTE_POINTE / 2 },
+            sy === 0 && { top: hauteur / 2 - COTE_POINTE / 2 },
+            sx < 0 && { right: coin ? 0 : RETRAIT },
+            sx > 0 && { left: coin ? 0 : RETRAIT },
+            sy < 0 && { bottom: coin ? 0 : RETRAIT },
+            sy > 0 && { top: coin ? 0 : RETRAIT },
+          ]}
+        />
+        <View
+          style={[
+            styles.corps,
+            { width: largeur, height: hauteur },
+            compacte && { borderRadius: 9 },
+            sy > 0 && { top: saillie },
+            sx > 0 && { left: saillie },
+            principale ? { backgroundColor: VERT } : { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: BLEU },
+          ]}
+        >
+          <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.duree, texte]}>
+            {compacte ? duree : titre}
           </Text>
-          <Text allowFontScaling={false} numberOfLines={1} style={[styles.distance, { color: principale ? '#FFFFFF' : BLEU_NUIT }]}>
-            {distance}
-          </Text>
-        </View>
-        {pastille ? (
-          <View style={[styles.pastille, { backgroundColor: principale ? OR : OR_CLAIR }]}>
-            <Text
-              allowFontScaling={false}
-              numberOfLines={1}
-              style={[styles.pastilleTexte, { color: principale ? '#FFFFFF' : BRUN }]}
-            >
-              {pastille}
+          {compacte ? null : (
+            <Text allowFontScaling={false} numberOfLines={1} style={[styles.distance, texte]}>
+              {distance}
             </Text>
-          </View>
-        ) : null}
+          )}
+        </View>
       </View>
     </Marker>
   );
 }
 
+const COTE_POINTE = 9;
+/* La diagonale du carre depasse son cote de (racine de 2 - 1) / 2 : c'est ce retrait qui met le
+ * coin exactement au bord de la vue, donc sur le trace. */
+const RETRAIT = (COTE_POINTE * (Math.SQRT2 - 1)) / 2;
+
 const styles = StyleSheet.create({
-  ensemble: {
-    width: BULLE_LARGEUR,
-    height: PASTILLE_DEPASSE + BULLE_HAUTEUR + POINTE_HAUTEUR,
-    alignItems: 'center',
-  },
   corps: {
     position: 'absolute',
-    top: PASTILLE_DEPASSE,
-    width: BULLE_LARGEUR,
-    height: BULLE_HAUTEUR,
-    borderRadius: 16,
+    top: 0,
+    left: 0,
+    borderRadius: 12,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 3,
     shadowColor: '#000',
     shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
   },
-  corpsPrincipal: { backgroundColor: VERT },
-  corpsAutre: { backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: BLEU },
-  duree: { fontSize: 16, lineHeight: 19, fontWeight: '800' as const },
-  distance: { fontSize: 11.5, lineHeight: 14, fontWeight: '600' as const },
-  /* La pointe : un triangle fait de bordures, comme partout en React Native. */
-  pointe: {
-    position: 'absolute',
-    bottom: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderTopWidth: POINTE_HAUTEUR + 1,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  pastille: {
-    position: 'absolute',
-    top: 0,
-    maxWidth: BULLE_LARGEUR,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#FFFFFF',
-    paddingHorizontal: 6,
-    justifyContent: 'center',
-    elevation: 4,
-  },
-  pastilleTexte: { fontSize: 9, lineHeight: 12, fontWeight: '800' as const },
+  pointe: { position: 'absolute' },
+  pointeFace: { width: COTE_POINTE, height: COTE_POINTE, transform: [{ rotate: '45deg' }] },
+  pointeCoin: { width: 10, height: 10 },
+  duree: { fontSize: 13, lineHeight: 16, fontWeight: '800' as const },
+  distance: { fontSize: 10, lineHeight: 12, fontWeight: '600' as const },
 });

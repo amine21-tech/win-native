@@ -138,10 +138,17 @@ export function partCommune(
  * rien afficher de plus >>. Montrer un alternatif qui n'en est pas serait une promesse fausse.
  */
 export function ecarterDoublons(suivi: Route, candidats: Route[]): Route[] {
-  return candidats
+  const gardes: Route[] = [];
+  const tries = candidats
     .filter((c) => c.geometry.length >= 2)
     .filter((c) => c.durationS >= suivi.durationS - ECART_DUREE_MIN_S)
-    .filter((c) => partCommune(c.geometry, suivi.geometry) < PART_COMMUNE_MAX)
-    .sort((x, y) => x.durationS - y.durationS)
-    .slice(0, MAX_ALTERNATIFS);
+    .sort((x, y) => x.durationS - y.durationS);
+  for (const c of tries) {
+    if (gardes.length === MAX_ALTERNATIFS) break;
+    /* CONTRE LE SUIVI, ET CONTRE LES ALTERNATIFS DEJA GARDES. Depuis que les parties communes ne
+     * se dessinent plus, deux alternatifs qui prennent le meme detour feraient un seul trait
+     * bleu portant deux bulles. */
+    if ([suivi, ...gardes].every((g) => partCommune(c.geometry, g.geometry) < PART_COMMUNE_MAX)) gardes.push(c);
+  }
+  return gardes;
 }

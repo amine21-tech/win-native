@@ -1,43 +1,66 @@
 /**
- * OU POSER LES BULLES DES TRAJETS — point 1 du document « Deux points », decembre 2026.
+ * OU POSER LES BULLES DES TRAJETS — document « Itineraires alternatifs », decembre 2026 :
  *
- *   << Chaque bulle est posee sur son trace, a un endroit eloigne des autres trajets, sans
- *   chevauchement ni masquage d'une autre bulle (decaler le long du trace si besoin). Une bulle
- *   par trajet. >>
+ *   << Posees a cote du trace, avec la pointe qui le touche, sans le recouvrir ni cacher le
+ *   depart, l'arrivee ou une autre bulle. En vue tres lointaine, si la place manque, n'afficher
+ *   que la duree. >>
  *
- * POURQUOI `pointBulle` NE SUFFIT PLUS. Elle cherche l'endroit ou un trace s'ecarte du trajet
- * suivi, en metres sur le terrain. C'etait assez pour une etiquette d'une ligne ; une bulle de
- * cent quatre points sur quarante-six recouvre un quart de la largeur d'un telephone, et deux
- * endroits distants de vingt kilometres peuvent se toucher a l'ecran quand la vue embrasse
- * quatre cents kilometres. La question ne se pose donc plus en metres mais en POINTS D'ECRAN,
- * une fois la carte cadree — et ce cadrage est connu, puisque c'est nous qui le demandons.
+ * LA QUESTION SE POSE EN POINTS D'ECRAN, pas en metres : deux endroits distants de vingt
+ * kilometres se touchent a l'ecran quand la vue embrasse quatre cents kilometres. Le cadrage est
+ * connu, puisque c'est nous qui le demandons a la carte.
  *
- * TOUT EST ESSAYE, ET RIEN N'EST DEVINE. Quinze endroits par trace, trois traces au plus :
- * moins de quatre mille combinaisons, quelques millisecondes, une seule fois par calcul de
- * trajet. Poser les bulles l'une apres l'autre aurait ete plus court a ecrire, mais la premiere
- * prend alors la bonne place et condamne la troisieme.
+ * QUATRE COTES ET QUATRE COINS. Une bulle toujours posee au-dessus recouvre un trace qui monte ;
+ * posee a sa droite ou a sa gauche, elle le laisse voir. Et le long d'une route en DIAGONALE,
+ * aucune bulle centree sur sa pointe ne peut eviter le trace : il faut la poser en coin. Chaque trace propose donc des dizaines
+ * d'emplacements, et l'on garde la meilleure combinaison des trois — pas la meilleure place pour
+ * la premiere, qui condamnerait la derniere.
  */
+import type { Point } from './troncons';
 
-export type Point = [number, number];
+export type { Point };
 export type Marges = { top: number; right: number; bottom: number; left: number };
-export type Cadre = { largeur: number; hauteur: number; marges: Marges };
+export type Boite = { minX: number; minY: number; maxX: number; maxY: number };
+/** `marges` : ou les traces se calent. `zone` : ou une bulle reste visible, hors des boutons. */
+export type Cadre = { largeur: number; hauteur: number; marges: Marges; zone: Boite };
+/** Cote du trace ou se trouve la bulle. */
+export type Cote =
+  | 'haut'
+  | 'bas'
+  | 'gauche'
+  | 'droite'
+  | 'haut-gauche'
+  | 'haut-droite'
+  | 'bas-gauche'
+  | 'bas-droite';
+export type Place = { point: Point; cote: Cote };
+export type Placement = { places: Place[]; compacte: boolean; zoom: number };
 
-/** Dimensions du document : << environ 104 x 46 dp >>, puis la pastille et la pointe. */
-export const BULLE_LARGEUR = 104;
-export const BULLE_HAUTEUR = 46;
-/** Ce que la pastille doree depasse au-dessus du corps de la bulle. */
-export const PASTILLE_DEPASSE = 14;
-export const POINTE_HAUTEUR = 8;
-export const HAUTEUR_TOTALE = PASTILLE_DEPASSE + BULLE_HAUTEUR + POINTE_HAUTEUR;
+/** << Environ 84 x 36 dp >>, et la petite pointe. */
+export const BULLE = { largeur: 84, hauteur: 36 } as const;
+/** La duree seule, quand la place manque. */
+export const BULLE_COMPACTE = { largeur: 62, hauteur: 22 } as const;
+export const POINTE = 6;
+/** En coin, le corps se rapproche : son arrondi laisse deja de la place a la pointe. */
+export const POINTE_COIN = 4;
 
-/** En dessous de cette hauteur libre, trois bulles ne tiennent pas : on garde les etiquettes. */
-export const HAUTEUR_MIN_BULLES = 2 * HAUTEUR_TOTALE;
+/** Decalage du corps par rapport a sa pointe : -1 a gauche ou au-dessus, 1 a droite ou dessous. */
+export const SENS: Record<Cote, readonly [number, number]> = {
+  haut: [0, -1],
+  bas: [0, 1],
+  gauche: [-1, 0],
+  droite: [1, 0],
+  'haut-gauche': [-1, -1],
+  'haut-droite': [1, -1],
+  'bas-gauche': [-1, 1],
+  'bas-droite': [1, 1],
+};
 
-/** Endroits essayes, en fraction de la longueur : jamais les bouts, communs a tous les traces. */
-const FRACTIONS = Array.from({ length: 15 }, (_, i) => 0.15 + i * 0.05);
-
-/** Au-dela de cet ecart, s'eloigner davantage n'apporte plus rien a la lecture. */
-const ECART_UTILE = 60;
+const COTES: Cote[] = ['haut', 'bas', 'droite', 'gauche', 'haut-gauche', 'haut-droite', 'bas-gauche', 'bas-droite'];
+const FRACTIONS = Array.from({ length: 17 }, (_, i) => 0.1 + i * 0.05);
+/** Emplacements gardes par trace avant de combiner : vingt-huit au cube, une fois par calcul. */
+const GARDES = 28;
+/** Pas, en points d'ecran, auquel on regarde si une bulle recouvre un trace. */
+const PAS_ECRAN = 4;
 
 /** Projection de la carte, ramenee au carre unite. */
 export function projeter([lon, lat]: Point): Point {
@@ -45,72 +68,62 @@ export function projeter([lon, lat]: Point): Point {
   return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
 }
 
-/** Hauteur de carte reellement libre entre les marges. */
-export const hauteurLibre = (c: Cadre) => c.hauteur - c.marges.top - c.marges.bottom;
-
-type Boite = { minX: number; minY: number; maxX: number; maxY: number };
-
-function boite(traces: Point[][]): Boite {
-  const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+/** Passe des coordonnees au point d'ecran une fois la carte calee : l'arithmetique de `fitBounds`. */
+export function versEcran(traces: Point[][], cadre: Cadre): { ecran: (p: Point) => Point; zoom: number } {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const t of traces) {
-    for (const [x, y] of t) {
-      if (x < b.minX) b.minX = x;
-      if (x > b.maxX) b.maxX = x;
-      if (y < b.minY) b.minY = y;
-      if (y > b.maxY) b.maxY = y;
+    for (const p of t) {
+      const [x, y] = projeter(p);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
     }
   }
-  return b;
-}
-
-/**
- * Passe des coordonnees au point d'ecran, une fois la carte calee sur ces traces.
- * C'est l'arithmetique de `fitBounds` : la plus grande echelle qui fait tenir la boite entiere
- * dans la zone libre, la boite centree dans cette zone.
- */
-export function versEcran(traces: Point[][], cadre: Cadre): (p: Point) => Point {
-  const b = boite(traces.map((t) => t.map(projeter)));
-  const libreL = Math.max(1, cadre.largeur - cadre.marges.left - cadre.marges.right);
-  const libreH = Math.max(1, hauteurLibre(cadre));
-  const echelle = Math.min(libreL / Math.max(b.maxX - b.minX, 1e-9), libreH / Math.max(b.maxY - b.minY, 1e-9));
-  const cx = (b.minX + b.maxX) / 2;
-  const cy = (b.minY + b.maxY) / 2;
-  return (p) => {
-    const [x, y] = projeter(p);
-    return [
-      cadre.marges.left + libreL / 2 + (x - cx) * echelle,
-      cadre.marges.top + libreH / 2 + (y - cy) * echelle,
-    ];
+  const { marges: m } = cadre;
+  const libreL = Math.max(1, cadre.largeur - m.left - m.right);
+  const libreH = Math.max(1, cadre.hauteur - m.top - m.bottom);
+  const echelle = Math.min(libreL / Math.max(maxX - minX, 1e-9), libreH / Math.max(maxY - minY, 1e-9));
+  return {
+    ecran: (p) => {
+      const [x, y] = projeter(p);
+      return [
+        m.left + libreL / 2 + (x - (minX + maxX) / 2) * echelle,
+        m.top + libreH / 2 + (y - (minY + maxY) / 2) * echelle,
+      ];
+    },
+    zoom: Math.log2(echelle / 512),
   };
 }
 
-/**
- * Points situes a ces fractions de la LONGUEUR du trace, et non du nombre de ses points : les
- * traces du serveur sont bien plus denses dans les virages que sur une ligne droite.
- */
-export function pointsAuxFractions(trace: Point[], fractions: number[]): Point[] {
-  if (trace.length < 2) return [];
-  const plan = trace.map(projeter);
-  const cumul = [0];
-  for (let i = 1; i < plan.length; i++) {
-    cumul.push(cumul[i - 1]! + Math.hypot(plan[i]![0] - plan[i - 1]![0], plan[i]![1] - plan[i - 1]![1]));
+/** Points situes a ces fractions CROISSANTES de la longueur totale de ces morceaux. */
+export function pointsAuxFractions(morceaux: Point[][], fractions: number[]): Point[] {
+  const segments: { a: Point; b: Point; l: number }[] = [];
+  let total = 0;
+  for (const m of morceaux) {
+    for (let i = 1; i < m.length; i++) {
+      const p = projeter(m[i - 1]!);
+      const q = projeter(m[i]!);
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l === 0) continue;
+      segments.push({ a: m[i - 1]!, b: m[i]!, l });
+      total += l;
+    }
   }
-  const total = cumul[cumul.length - 1]!;
+  if (segments.length === 0) return [];
+  let k = 0;
+  let avant = 0;
   return fractions.map((f) => {
-    const cible = f * total;
-    let i = 1;
-    while (i < cumul.length - 1 && cumul[i]! < cible) i++;
-    const pas = cumul[i]! - cumul[i - 1]!;
-    const t = pas === 0 ? 0 : (cible - cumul[i - 1]!) / pas;
-    const a = trace[i - 1]!;
-    const b = trace[i]!;
+    while (k < segments.length - 1 && avant + segments[k]!.l < f * total) avant += segments[k++]!.l;
+    const { a, b, l } = segments[k]!;
+    const t = Math.max(0, Math.min(1, (f * total - avant) / l));
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   });
 }
 
-/** Les points blancs du document, << espaces le long du trace >> principal. */
+/** Les points blancs, << espaces pour indiquer le sens >>, le long du trace principal. */
 export function pointsDeSens(trace: Point[], combien = 8): Point[] {
-  return pointsAuxFractions(trace, Array.from({ length: combien }, (_, i) => (i + 1) / (combien + 1)));
+  return pointsAuxFractions([trace], Array.from({ length: combien }, (_, i) => (i + 1) / (combien + 1)));
 }
 
 function distanceAuTrace(p: Point, trace: Point[]): number {
@@ -141,66 +154,114 @@ export function tracePlusProche(doigt: Point, traces: Point[][], rangs: number[]
   return meilleur;
 }
 
-/** Surface commune a deux bulles, dont la POINTE est posee sur ces points d'ecran. */
-export function chevauchement(a: Point, b: Point): number {
-  const l = BULLE_LARGEUR - Math.abs(a[0] - b[0]);
-  const h = HAUTEUR_TOTALE - Math.abs(a[1] - b[1]);
+/** Le corps de la bulle dont la pointe touche `p` : il est a cote, jamais dessus. */
+export function corps([x, y]: Point, cote: Cote, taille: { largeur: number; hauteur: number }): Boite {
+  const { largeur: l, hauteur: h } = taille;
+  const [sx, sy] = SENS[cote];
+  const pointe = sx !== 0 && sy !== 0 ? POINTE_COIN : POINTE;
+  const minX = sx < 0 ? x - pointe - l : sx > 0 ? x + pointe : x - l / 2;
+  const minY = sy < 0 ? y - pointe - h : sy > 0 ? y + pointe : y - h / 2;
+  return { minX, minY, maxX: minX + l, maxY: minY + h };
+}
+
+/** Surface commune a deux boites. */
+export function commune(a: Boite, b: Boite): number {
+  const l = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+  const h = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
   return l > 0 && h > 0 ? l * h : 0;
 }
 
-/** De combien une bulle sort de la zone ou rien ne la recouvre, en points. */
-function debord([x, y]: Point, c: Cadre): number {
-  return (
-    Math.max(0, 4 - (x - BULLE_LARGEUR / 2)) +
-    Math.max(0, x + BULLE_LARGEUR / 2 - (c.largeur - 4)) +
-    Math.max(0, c.marges.top - (y - HAUTEUR_TOTALE)) +
-    Math.max(0, y - (c.hauteur - c.marges.bottom))
-  );
+const debord = (b: Boite, z: Boite) =>
+  Math.max(0, z.minX - b.minX) + Math.max(0, b.maxX - z.maxX) + Math.max(0, z.minY - b.minY) + Math.max(0, b.maxY - z.maxY);
+
+/** Le depart et l'arrivee, avec l'epingle qui se dresse au-dessus de celle-ci. */
+export function boutsReserves(trace: Point[]): Boite[] {
+  const d = trace[0];
+  const a = trace[trace.length - 1];
+  if (!d || !a) return [];
+  return [
+    { minX: d[0] - 14, minY: d[1] - 14, maxX: d[0] + 14, maxY: d[1] + 14 },
+    { minX: a[0] - 14, minY: a[1] - 38, maxX: a[0] + 14, maxY: a[1] + 6 },
+  ];
 }
 
 /**
- * Un point par trace, dans l'ordre recu : c'est la que se pose la pointe de sa bulle.
+ * Une place par trace, dans l'ordre recu.
  *
- * TROIS CRITERES, DANS CET ORDRE DE POIDS. Ne pas se chevaucher d'abord, parce qu'une bulle
- * masquee est une bulle perdue ; rester dans la partie visible de la carte ensuite ; s'ecarter
- * des autres traces enfin, pour qu'on voie sans hesiter lequel chaque bulle chiffre.
+ * `propres` : les morceaux ou chaque trace est SEUL. La bulle ne se pose que la, sans quoi sa
+ * pointe designerait un trait qui appartient aussi au voisin — ou qui n'est meme pas dessine.
  */
-export function placerBulles(traces: Point[][], cadre: Cadre): Point[] {
-  if (traces.length === 0 || traces.some((t) => t.length < 2)) return [];
-  const ecran = versEcran(traces, cadre);
-  /* Trois cents points au plus par trace : a l'ecran, un pas plus fin ne se voit pas. */
-  const allege = traces.map((t) => {
-    const pas = Math.max(1, Math.floor(t.length / 300));
-    return t.filter((_, i) => i % pas === 0 || i === t.length - 1).map(ecran);
+export function placerBulles(traces: Point[][], propres: Point[][][], cadre: Cadre): Placement {
+  const { ecran, zoom } = versEcran(traces, cadre);
+  if (traces.length === 0 || traces.some((t) => t.length < 2)) return { places: [], compacte: false, zoom };
+  /* Chaque trace reechantillonne tous les quatre points d'ecran : c'est ce qu'une bulle
+   * recouvrirait. */
+  const semis = traces.map((t) => {
+    const px = t.map(ecran);
+    let l = 0;
+    for (let i = 1; i < px.length; i++) l += Math.hypot(px[i]![0] - px[i - 1]![0], px[i]![1] - px[i - 1]![1]);
+    const n = Math.max(2, Math.min(600, Math.ceil(l / PAS_ECRAN)));
+    return pointsAuxFractions([t], Array.from({ length: n + 1 }, (_, i) => i / n)).map(ecran);
   });
-  const candidats = traces.map((t, r) =>
-    pointsAuxFractions(t, FRACTIONS).map((geo, i) => {
-      const px = ecran(geo);
-      let ecart = ECART_UTILE;
-      allege.forEach((autre, o) => {
-        if (o !== r) ecart = Math.min(ecart, distanceAuTrace(px, autre));
-      });
-      /* A egalite, le plus proche du milieu : une bulle seule se pose au centre de son trace. */
-      return { geo, px, note: ecart - 6 * debord(px, cadre) - Math.abs(FRACTIONS[i]! - 0.5) };
-    }),
+  const reserves = boutsReserves(traces[0]!.map(ecran));
+  const bases = traces.map((t, r) =>
+    pointsAuxFractions(propres[r]?.length ? propres[r]! : [t], FRACTIONS).map((geo, i) => ({
+      geo,
+      px: ecran(geo),
+      milieu: Math.abs(FRACTIONS[i]! - 0.5),
+    })),
   );
-  let meilleure = -Infinity;
-  let choix: Point[] = [];
-  const essayer = (rang: number, note: number, pris: { geo: Point; px: Point }[]) => {
-    if (rang === candidats.length) {
-      if (note > meilleure) {
-        meilleure = note;
-        choix = pris.map((c) => c.geo);
+
+  const essai = (taille: { largeur: number; hauteur: number }) => {
+    const candidats = bases.map((base, rang) =>
+      base
+        .flatMap(({ geo, px, milieu }) =>
+          COTES.map((cote, c) => {
+            const boite = corps(px, cote, taille);
+            let couverts = 0;
+            let surLeSien = false;
+            semis.forEach((s, r) => {
+              /* SON PROPRE TRACE COMPTE CINQ FOIS : << a cote du trace, sans le recouvrir >>. Entre
+               * trois traces serres, froler celui du voisin est parfois inevitable. */
+              const poids = r === rang ? 5 : 1;
+              for (const [x, y] of s) {
+                if (x <= boite.minX || x >= boite.maxX || y <= boite.minY || y >= boite.maxY) continue;
+                couverts += poids;
+                if (r === rang) surLeSien = true;
+              }
+            });
+            const dehors = debord(boite, cadre.zone);
+            const cache = reserves.some((b) => commune(b, boite) > 0);
+            return {
+              place: { point: geo, cote },
+              boite,
+              gene: dehors > 0 || cache || surLeSien,
+              /* Etre visible, puis ne pas cacher les bouts, puis ne rien recouvrir ; ensuite
+               * seulement, etre pres du milieu, et au-dessus plutot qu'ailleurs. */
+              note: -(dehors > 0 ? 100 + 8 * dehors : 0) - (cache ? 200 : 0) - 4 * couverts - 10 * milieu - c,
+            };
+          }),
+        )
+        .sort((a, b) => b.note - a.note)
+        .slice(0, GARDES),
+    );
+    let meilleure = { note: -Infinity, choix: [] as (typeof candidats)[number], commun: 0 };
+    const combiner = (rang: number, note: number, commun: number, pris: (typeof candidats)[number]) => {
+      if (rang === candidats.length) {
+        if (note > meilleure.note) meilleure = { note, choix: pris, commun };
+        return;
       }
-      return;
-    }
-    for (const c of candidats[rang]!) {
-      const commun = pris.reduce((s, p) => s + chevauchement(p.px, c.px), 0);
-      /* Mille points de penalite des le premier point commun : aucun ecart ne rachete un
-       * chevauchement, et quand il est inevitable on garde le plus petit. */
-      essayer(rang + 1, note + c.note - (commun > 0 ? 1000 + commun : 0), [...pris, c]);
-    }
+      for (const c of candidats[rang]!) {
+        const s = pris.reduce((somme, p) => somme + commune(p.boite, c.boite), 0);
+        /* Aucun avantage ne rachete deux bulles l'une sur l'autre. */
+        combiner(rang + 1, note + c.note - (s > 0 ? 1000 + s : 0), commun + s, [...pris, c]);
+      }
+    };
+    combiner(0, 0, 0, []);
+    return { places: meilleure.choix.map((c) => c.place), tient: meilleure.commun === 0 && meilleure.choix.every((c) => !c.gene) };
   };
-  essayer(0, 0, []);
-  return choix;
+
+  const pleine = essai(BULLE);
+  if (pleine.tient) return { places: pleine.places, compacte: false, zoom };
+  return { places: essai(BULLE_COMPACTE).places, compacte: true, zoom };
 }

@@ -50,16 +50,10 @@ import {
 } from '../src/navigation/degradeTrace';
 import { portionsTrafic, resteAParcourir, tronconsQueue } from '../src/navigation/comete';
 import { ecarterDoublons } from '../src/navigation/alternatives';
-import {
-  HAUTEUR_MIN_BULLES,
-  hauteurLibre,
-  placerBulles,
-  pointsDeSens,
-  tracePlusProche,
-  type Cadre,
-  type Marges,
-} from '../src/navigation/bulles';
-import { ecartDuree } from '../src/navigation/ecartDuree';
+import { placerBulles, pointsDeSens, tracePlusProche, type Cadre, type Marges } from '../src/navigation/bulles';
+import { decouper } from '../src/navigation/troncons';
+import { CONTOUR_TRACE, selonZoom } from '../src/navigation/reglageTraces';
+import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
 import { voiePrincipale } from '../src/navigation/voiePrincipale';
 import { BulleTrajet } from '../src/components/BulleTrajet';
 import { PlaceSheet, type SelectedPlace } from '../src/components/PlaceSheet';
@@ -247,7 +241,10 @@ const HEADER_HEIGHT = 105;
 const RETOUR_CAMERA_MS = 12_000;
 
 const ROUTE_COLORS = {
-  /* LE BLEU ACIER DES ALTERNATIFS, #4F7FB8 — document « Deux points », page 2 :
+  /* DEPUIS LE 26 DECEMBRE LE BLEU EST PLUS CLAIR, #6F95C4 — document « Itineraires alternatifs ».
+   * Le trace a maigri en meme temps, et ne se dessine plus que la ou il s'ecarte du vert.
+   *
+   * LE BLEU ACIER DES ALTERNATIFS, #4F7FB8 — document « Deux points », page 2 :
    *
    *   << Trajets alternatifs : bleu acier #4F7FB8, 9 dp, contour blanc 13 dp. Bien visibles,
    *   mais moins epais et moins sombres que le principal. Avant : traces a peine visibles. >>
@@ -264,7 +261,7 @@ const ROUTE_COLORS = {
    * moities contradictoires, et j'avais garde le #0D6E4F en place. Celui-ci tranche sans
    * ambiguite — << Regle (remplace l'ancien style, TROP DISCRET) >> — alors le chiffre
    * l'emporte cette fois. */
-  day: { main: '#0F5C2E', casing: '#063B2A', halo: '#FFFFFF', alt: '#4F7FB8', parcouru: '#0F5C2E' },
+  day: { main: '#0F5C2E', casing: '#063B2A', halo: '#FFFFFF', alt: '#6F95C4', parcouru: '#0F5C2E' },
   /* LA NUIT GARDE SES PROPRES TEINTES, et ce n'est pas un oubli du document : il decrit une
    * maquette de jour, et une couleur choisie sur fond clair ne tient pas sur fond sombre. Le
    * vert vif et le bleu eclairci sont les equivalents nocturnes du vert fonce et du bleu
@@ -301,17 +298,16 @@ type LineWidth = NonNullable<React.ComponentProps<typeof Layer>['paint']> extend
     : never
   : never;
 
-/**
- * EPAISSEURS DES VUES OU L'ON CHOISIT — document « Deux points », page 2 : principal douze
- * points et contour blanc dix-huit, alternatifs neuf et contour blanc treize.
- *
- * ELLES NE SUIVENT PAS LE ZOOM, contrairement a la conduite, et c'est le coeur du reproche
- * << trop discret >>. Les paliers ci-dessous donnent un point et demi au zoom 7 : juste ce
- * qu'il fallait pour un trace seul, illisible des qu'il faut en comparer trois. Elles ne valent
- * QUE la : avant le depart, et dans la vue d'ensemble quand des alternatifs y sont affiches.
- * En conduite, les paliers regles au volant ne bougent pas d'un point.
- */
-const CHOIX_LARGEUR = { principal: 12, contourPrincipal: 18, alternatif: 9, contourAlternatif: 13 } as const;
+/* Les epaisseurs des vues ou l'on compare des trajets sont dans src/navigation/reglageTraces.ts,
+ * le tableau que le client veut pouvoir ajuster. En conduite, ce sont les paliers ci-dessous,
+ * regles au volant, et ils ne bougent pas. */
+/** Un alternatif qui suivrait le vert de bout en bout n'a rien en propre : on n'envoie pas a la
+ * carte une ligne sans aucun point. */
+const aDessiner = (f: GeoJSON.Feature) =>
+  f.geometry.type !== 'MultiLineString' || f.geometry.coordinates.length > 0;
+
+/** Hauteur de carte libre sous laquelle aucune bulle ne serait lisible. */
+const CARTE_MIN_BULLES = 70;
 
 /** Bas de l'ecran reserve au panneau « Trajet choisi », mesure sur sa composition. */
 const PANNEAU_CHOIX_H = 190;
@@ -563,36 +559,6 @@ const MAP_IMAGES = {
     Object.entries(PICTOS_LIEUX).map(([categorie, image]) => [`lieu-${categorie}`, image]),
   ),
 };
-
-/**
- * Point situe a mi-chemin d'une polyligne, mesure en distance reelle et non en nombre de
- * points : les geometries de Valhalla sont bien plus denses dans les virages, si bien que le
- * point « du milieu du tableau » tombe systematiquement du cote le plus sinueux du trajet.
- */
-function midpointOf(geometry: [number, number][]): [number, number] | null {
-  if (geometry.length < 2) return null;
-  const steps: number[] = [];
-  let total = 0;
-  for (let i = 0; i < geometry.length - 1; i += 1) {
-    const a = geometry[i]!;
-    const b = geometry[i + 1]!;
-    const d = haversine(a[1], a[0], b[1], b[0]);
-    steps.push(d);
-    total += d;
-  }
-  let walked = 0;
-  for (let i = 0; i < steps.length; i += 1) {
-    const d = steps[i]!;
-    if (walked + d >= total / 2) {
-      const t = d === 0 ? 0 : (total / 2 - walked) / d;
-      const a = geometry[i]!;
-      const b = geometry[i + 1]!;
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    }
-    walked += d;
-  }
-  return geometry[geometry.length - 1] ?? null;
-}
 
 /** Distance restante en dessous de laquelle on considere le trajet termine. */
 const ARRIVAL_RADIUS_M = 50;
@@ -1277,13 +1243,13 @@ export default function MapScreen() {
   const [altNavChoisi, setAltNavChoisi] = useState<number | null>(null);
   /** Ce qui restait du trajet suivi quand les alternatifs sont arrives : leur point de
    * comparaison, et la base du placement des bulles — fige, sinon elles glisseraient a chaque
-   * position GPS. `rapide` : le serveur n'a rien trouve de plus rapide que lui. */
-  const [altNavReste, setAltNavReste] = useState<{ trace: [number, number][]; rapide: boolean }>({
-    trace: [],
-    rapide: true,
-  });
+   * position GPS. */
+  const [altNavReste, setAltNavReste] = useState<[number, number][]>([]);
   /** Hauteur reelle de la fiche du lieu, qui recouvre le bas de la carte avant le depart. */
   const [hauteurFiche, setHauteurFiche] = useState(0);
+  /** Fiche reduite pour regarder les trajets : les puces de rubriques s'effacent le temps de la
+   * comparaison, elles prenaient a la carte la moitie de ce que la fiche venait de rendre. */
+  const [ficheReduite, setFicheReduite] = useState(false);
 
   const nav = useNavigationSession({
     active: navigating,
@@ -1622,22 +1588,31 @@ ${t(`report.badge_${report.kind}`)}`,
   /* CE QUI RESTE DE CARTE VISIBLE. Les traces se calent dedans, et les bulles s'y posent : les
    * deux lisent ces marges-ci, sinon une bulle serait calculee pour un cadrage qui n'a pas lieu. */
   const cadreChoix = useMemo<Cadre>(() => {
-    const marges: Marges = navigating
+    /* Bords au-dela desquels quelque chose recouvre la carte : bandeau, fiche, boutons. */
+    const haut = navigating
       ? landscape
-        ? { top: 40, bottom: 40, left: navCardWidth + 40, right: 80 }
-        : {
-            top: Math.max(120, navBounds.bannerBottom + spacing.md),
-            bottom: Math.max(navBounds.bottomBarHeight, PANNEAU_CHOIX_H + insets.bottom) + spacing.lg,
-            left: 76,
-            right: 76,
-          }
-      : {
-          top: insets.top + HEADER_HEIGHT + (topBlockH || HIT_SIZE) + spacing.md,
-          bottom: hauteurFiche + spacing.lg,
-          left: 64,
-          right: 64,
-        };
-    return { largeur: mapW, hauteur: mapH, marges };
+        ? 16
+        : Math.max(96, navBounds.bannerBottom)
+      : insets.top + HEADER_HEIGHT + (topBlockH || HIT_SIZE) + spacing.sm;
+    const bas = navigating
+      ? landscape
+        ? 16
+        : Math.max(navBounds.bottomBarHeight, PANNEAU_CHOIX_H + insets.bottom) + spacing.sm
+      : hauteurFiche + spacing.sm;
+    const gauche = navigating ? (landscape ? navCardWidth + spacing.lg : 80) : spacing.sm;
+    const droite = 68;
+    /* Un peu d'air entre ces bords et les traces, pour qu'une bulle tienne dehors. Une fiche tres
+     * haute laisserait des marges plus grandes que la carte, et `fitBounds` ne saurait rien en
+     * faire : on garde toujours soixante points de trace, quitte a passer sous la recherche. */
+    const air = Math.max(6, Math.min(44, (mapH - haut - bas) * 0.18));
+    const bottom = bas + air;
+    const top = Math.max(insets.top + spacing.md, Math.min(haut + air, mapH - bottom - 60));
+    return {
+      largeur: mapW,
+      hauteur: mapH,
+      marges: { top, bottom, left: gauche + (navigating ? spacing.sm : 40), right: droite + spacing.sm },
+      zone: { minX: gauche, maxX: mapW - droite, minY: haut, maxY: mapH - bas },
+    };
   }, [
     navigating,
     landscape,
@@ -1655,19 +1630,34 @@ ${t(`report.badge_${report.kind}`)}`,
   const tracesChoix = useMemo<[number, number][][]>(() => {
     if (!vueChoix) return [];
     if (!navigating) return previewRoutes.map((r) => r.geometry);
-    return [altNavReste.trace, ...altsVisibles.map((r) => r.geometry)];
+    return [altNavReste, ...altsVisibles.map((r) => r.geometry)];
   }, [vueChoix, navigating, previewRoutes, altNavReste, altsVisibles]);
 
-  /* TROP PEU DE CARTE, PAS DE BULLES : la fiche complete peut n'en laisser que quatre-vingts
-   * points. Les etiquettes d'une ligne d'avant ce document prennent alors le relais. */
-  const pointsBulles = useMemo(
-    () => (hauteurLibre(cadreChoix) >= HAUTEUR_MIN_BULLES ? placerBulles(tracesChoix, cadreChoix) : []),
-    [tracesChoix, cadreChoix],
-  );
+  /* Ce que chaque trajet a en propre : le trace bleu n'est dessine que la, et les bulles s'y
+   * posent. Calcule une fois a l'arrivee des trajets. */
+  const decoupe = useMemo(() => decouper(tracesChoix), [tracesChoix]);
+  /** Rang, dans `tracesChoix`, du trace vert : le suivi, ou celui qu'on vient de choisir. */
+  const rangVert = navigating ? (altNavChoisi === null ? 0 : altNavChoisi + 1) : selectedRouteIndex;
+
+  /* LES BULLES SONT LA DES QU'IL Y A DE LA CARTE A VOIR. Fiche ouverte en entier, il ne reste
+   * rien entre la recherche et elle : une bulle y serait coincee sous la barre, illisible, comme
+   * l'etiquette << 52 min 56 km >> de la capture du 26 decembre. Entre les deux, quand la place
+   * est mince, elles se reduisent a la duree.
+   *
+   * Leur place ne depend pas du trajet choisi : une bulle qui sauterait sous le doigt au moment
+   * ou l'on appuie dessus serait illisible. */
+  const placement = useMemo(() => {
+    const rangs = tracesChoix.map((_, i) => i);
+    const visible = cadreChoix.zone.maxY - cadreChoix.zone.minY >= CARTE_MIN_BULLES;
+    return placerBulles(visible ? tracesChoix : [], rangs.map((i) => decoupe.propres(i, rangs)), cadreChoix);
+  }, [tracesChoix, decoupe, cadreChoix]);
+  /** Vrai quand on a dezoome bien au-dela du cadrage : les bulles se toucheraient. */
+  const [vueLointaine, setVueLointaine] = useState(false);
+  useEffect(() => setVueLointaine(false), [placement]);
 
   /** Les points blancs du trace vert, celui qui est suivi ou choisi. */
   const pointsSensGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    const vert = tracesChoix[navigating ? (altNavChoisi === null ? 0 : altNavChoisi + 1) : selectedRouteIndex];
+    const vert = tracesChoix[rangVert];
     return {
       type: 'FeatureCollection',
       features: pointsDeSens(vert ?? []).map((coordinates) => ({
@@ -1676,7 +1666,7 @@ ${t(`report.badge_${report.kind}`)}`,
         geometry: { type: 'Point' as const, coordinates },
       })),
     };
-  }, [tracesChoix, navigating, altNavChoisi, selectedRouteIndex]);
+  }, [tracesChoix, rangVert]);
 
   const routeLinesGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (navigating) {
@@ -1715,40 +1705,27 @@ ${t(`report.badge_${report.kind}`)}`,
               altIndex: i,
               estompe: enChoix && altNavChoisi !== i,
             },
-            geometry: { type: 'LineString' as const, coordinates: r.geometry },
+            /* Le vert est entier ; les bleus ne se montrent que la ou ils s'en ecartent. */
+            geometry:
+              altNavChoisi === i
+                ? { type: 'LineString' as const, coordinates: r.geometry }
+                : { type: 'MultiLineString' as const, coordinates: decoupe.propres(i + 1, [rangVert]) },
           })),
           {
             type: 'Feature',
             properties: { kind: enChoix ? 'alt' : 'primary', suivi: true, estompe: enChoix },
-            geometry: {
-              type: 'LineString',
-              coordinates: resteAParcourir(nav.route, avanceSurTraceM),
-            },
-          },
-        ],
+            geometry: enChoix
+              ? { type: 'MultiLineString', coordinates: decoupe.propres(0, [rangVert]) }
+              : { type: 'LineString', coordinates: resteAParcourir(nav.route, avanceSurTraceM) },
+          } as GeoJSON.Feature,
+        ].filter(aDessiner),
       };
     }
     if (!previewRoutes.length) return { type: 'FeatureCollection', features: [] };
-    const primaryDurationS = previewRoutes[selectedRouteIndex]?.durationS ?? 0;
     return {
       type: 'FeatureCollection',
-      features: previewRoutes.map((r, i) => {
+      features: previewRoutes.map((r, i): GeoJSON.Feature => {
         const isPrimary = i === selectedRouteIndex;
-        // Sur un alternatif, l'ecart de duree avec le trace choisi plutot que sa duree brute :
-        // "+8 min" se lit d'un coup d'oeil, la meme information que "Meme duree" demandee par
-        // le client quand l'ecart est nul (doc 110 #2).
-        const delta = ecartDuree(r.durationS - primaryDurationS);
-        // Le trace CHOISI porte sa duree (« 5 h 40 »), les bis portent la leur suivie de
-        // l'ecart (« 5 h 48 · +8 min ») : c'est la lecture de Google Maps et de Waze, et le
-        // client la demande sur chaque trace. Le principal n'affichait rien du tout.
-        // Duree ET distance sur chaque trace, choisi comme alternatif : ce sont les deux
-        // chiffres qui font choisir un itineraire plutot qu'un autre, et le client les veut
-        // lisibles sans ouvrir la fiche. L'ecart de duree reste en queue d'etiquette sur les
-        // bis (« +8 min », « Meme duree »), comme le fait Waze.
-        const own = `${formatDuration(r.durationS)} · ${formatDistance(r.distanceM)}`;
-        const durationLabel = isPrimary
-          ? own
-          : `${own} · ${delta ?? t('trip.sameDuration')}`;
         return {
           type: 'Feature',
           /* `routeIndex` EST CE QUI REND LE TRACE CLIQUABLE : l'appui sur la carte rend la
@@ -1758,16 +1735,17 @@ ${t(`report.badge_${report.kind}`)}`,
           properties: {
             kind: isPrimary ? 'primary' : 'alt',
             routeIndex: i,
-            durationLabel,
             /* Rien n'est estompe tant que le plus rapide est retenu : les alternatifs doivent
              * d'abord se voir. Ils palissent quand on en a choisi un autre. */
             estompe: !isPrimary && selectedRouteIndex !== 0,
           },
-          geometry: { type: 'LineString', coordinates: r.geometry },
+          geometry: isPrimary
+            ? { type: 'LineString', coordinates: r.geometry }
+            : { type: 'MultiLineString', coordinates: decoupe.propres(i, [rangVert]) },
         };
-      }),
+      }).filter(aDessiner),
     };
-  }, [navigating, nav.route, avanceSurTraceM, altsVisibles, altNavChoisi, previewRoutes, selectedRouteIndex, t]);
+  }, [navigating, nav.route, avanceSurTraceM, altsVisibles, altNavChoisi, previewRoutes, selectedRouteIndex, decoupe, rangVert]);
 
   /**
    * Part du trajet deja parcourue, de 0 a 1 — la seule chose qui bouge pendant le guidage.
@@ -1899,9 +1877,9 @@ ${t(`report.badge_${report.kind}`)}`,
      * Elle se calculait autrefois a partir du trace deja recoupe ; celui-ci ne l'etant plus,
      * on cherche directement le point situe a mi-chemin de ce qui reste. C'est le meme endroit,
      * pour une fraction du travail. */
-    /* LA OU IL Y A DES BULLES, IL N'Y A PLUS D'ETIQUETTE : << jamais a plat sur la carte >>. */
-    if (pointsBulles.length > 0) return { type: 'FeatureCollection', features: [] };
-    if (navigating) {
+    /* DES QU'ON COMPARE DES TRAJETS, CE SONT LES BULLES QUI PARLENT. L'etiquette ne reste que pour
+     * la vue d'ensemble d'un trajet sans alternatif, comme avant. */
+    if (navigating && !vueChoix) {
       const route = nav.route;
       if (!route || !nav.remaining) return { type: 'FeatureCollection', features: [] };
       const cumul = route.cumulativeM;
@@ -1923,24 +1901,8 @@ ${t(`report.badge_${report.kind}`)}`,
       };
     }
 
-    const features: GeoJSON.Feature[] = [];
-    for (const f of routeLinesGeoJson.features) {
-      const props = f.properties as { durationLabel?: string; routeIndex?: number } | null;
-      const label = props?.durationLabel;
-      if (!label || f.geometry.type !== 'LineString') continue;
-      const at = midpointOf(f.geometry.coordinates as [number, number][]);
-      if (!at) continue;
-      /* LA BULLE PORTE LE RANG DE SON TRACE : le document veut qu'on puisse choisir un trajet
-       * en appuyant sur sa bulle autant que sur sa ligne. Sans ce rang, elle ne serait qu'un
-       * dessin — et ce serait le seul des trois endroits annonces qui ne repondrait pas. */
-      features.push({
-        type: 'Feature',
-        properties: { label, routeIndex: props?.routeIndex },
-        geometry: { type: 'Point', coordinates: at },
-      });
-    }
-    return { type: 'FeatureCollection', features };
-  }, [pointsBulles, navigating, nav.route, nav.progress, nav.remaining, routeLinesGeoJson]);
+    return { type: 'FeatureCollection', features: [] };
+  }, [vueChoix, navigating, nav.route, nav.progress, nav.remaining]);
 
   /**
    * « Ma position ».
@@ -2015,7 +1977,7 @@ ${t(`report.badge_${report.kind}`)}`,
     setAltNavChoisi(null);
     setAltNavEnCours(true);
     try {
-      const { primary, alternates } = await fetchRoute({
+      const { alternates } = await fetchRoute({
         from: { lat: position.lat, lon: position.lon },
         to: { lat: navDestination.lat, lon: navDestination.lon },
         mode: routeMode,
@@ -2032,8 +1994,7 @@ ${t(`report.badge_${report.kind}`)}`,
         { ...suivi, geometry: reste, durationS: nav.remaining?.durationS ?? suivi.durationS },
         alternates,
       );
-      const resteS = nav.remaining?.durationS ?? suivi.durationS;
-      setAltNavReste({ trace: reste, rapide: primary.durationS >= resteS - 60 });
+      setAltNavReste(reste);
       setAltNav(vrais);
     } catch {
       setAltNav([]);
@@ -2137,7 +2098,7 @@ ${t(`report.badge_${report.kind}`)}`,
   useEffect(() => {
     if (followMode || altNav.length === 0 || cadrageFait.current === altNav) return;
     cadrageFait.current = altNav;
-    cadrerTraces([altNavReste.trace, ...altNav.map((r) => r.geometry)], cadreChoix.marges);
+    cadrerTraces([altNavReste, ...altNav.map((r) => r.geometry)], cadreChoix.marges);
   }, [altNav, altNavReste, followMode, cadrerTraces, cadreChoix]);
 
   /* AVANT LE DEPART, LA CARTE SE CALE AUSSI — << la carte se cale pour montrer tous les trajets
@@ -2151,15 +2112,12 @@ ${t(`report.badge_${report.kind}`)}`,
       return;
     }
     if (navigating || previewRoutes.length === 0 || hauteurFiche === 0) return;
-    const cle = [selectedPlace.lat, selectedPlace.lon, routeMode, previewRoutes.length, hauteurFiche].join('/');
+    const place = [hauteurFiche, Math.round(cadreChoix.marges.top)];
+    const cle = [selectedPlace.lat, selectedPlace.lon, routeMode, previewRoutes.length, ...place].join('/');
     if (cadrageApercu.current === cle) return;
     cadrageApercu.current = cle;
-    /* Une fiche tres haute laisserait des marges plus grandes que la carte : `fitBounds` ne sait
-     * alors rien faire. On garde toujours soixante points de trace visibles. */
-    const { marges, hauteur } = cadreChoix;
-    const top = Math.max(insets.top + spacing.md, Math.min(marges.top, hauteur - marges.bottom - 60));
-    cadrerTraces(previewRoutes.map((r) => r.geometry), { ...marges, top });
-  }, [selectedPlace, navigating, previewRoutes, hauteurFiche, routeMode, cadreChoix, cadrerTraces, insets.top]);
+    cadrerTraces(previewRoutes.map((r) => r.geometry), cadreChoix.marges);
+  }, [selectedPlace, navigating, previewRoutes, hauteurFiche, routeMode, cadreChoix, cadrerTraces]);
 
   /**
    * LE RETOUR AUTOMATIQUE SUR LA VOITURE — point 1 du document « Trois points ».
@@ -2548,30 +2506,27 @@ ${t(`report.badge_${report.kind}`)}`,
     [navigating, tracesChoix],
   );
 
-  /* LES BULLES, UNE PAR TRAJET — document « Deux points », page 2. La place est calculee une
-   * fois (`pointsBulles`) ; seuls les chiffres du trajet suivi avancent avec la voiture. */
+  /* LES BULLES, UNE PAR TRAJET : la duree, l'ecart pour un alternatif, et la distance. La place
+   * est calculee une fois (`placement`) ; seuls les chiffres du trajet suivi avancent. */
   const bulles = (() => {
-    if (pointsBulles.length === 0) return [];
+    const chiffres = (r: { durationS: number; distanceM: number }, referenceS: number | null) => {
+      const duree = formatDuration(r.durationS);
+      return {
+        duree,
+        titre: referenceS === null ? duree : `${duree} · ${ecartCourt(r.durationS - referenceS)}`,
+        distance: formatDistance(r.distanceM),
+      };
+    };
+    if (placement.places.length === 0) return [];
     if (!navigating) {
-      const rapideS = previewRoutes[0]!.durationS;
-      return previewRoutes.map((r, i) => {
-        const principale = i === selectedRouteIndex;
-        const estompee = !principale && selectedRouteIndex !== 0;
-        return {
-          id: `bulle-apercu-${i}`,
-          duree: formatDuration(r.durationS),
-          distance: formatDistance(r.distanceM),
-          pastille:
-            estompee || previewRoutes.length === 1
-              ? null
-              : i === 0
-                ? `★ ${t('trip.bulleRapide')}`
-                : (ecartDuree(r.durationS - rapideS) ?? t('trip.sameDuration')),
-          principale,
-          estompee,
-          onPress: () => setSelectedRouteIndex(i),
-        };
-      });
+      return previewRoutes.map((r, i) => ({
+        id: `bulle-apercu-${i}`,
+        /* L'ecart se compte toujours depuis le plus rapide, comme sur les cartes du bas. */
+        ...chiffres(r, i === 0 ? null : previewRoutes[0]!.durationS),
+        principale: i === selectedRouteIndex,
+        estompee: i !== selectedRouteIndex && selectedRouteIndex !== 0,
+        onPress: () => setSelectedRouteIndex(i),
+      }));
     }
     const reste = nav.remaining;
     if (!reste) return [];
@@ -2579,23 +2534,14 @@ ${t(`report.badge_${report.kind}`)}`,
     return [
       {
         id: 'bulle-suivi',
-        duree: formatDuration(reste.durationS),
-        distance: formatDistance(reste.distanceM),
-        /* « Le plus rapide » SEULEMENT S'IL L'EST : apres avoir pris un alternatif, le trajet
-         * suivi ne l'est plus, et l'ecrire serait faux. */
-        pastille: !enChoix && altNavReste.rapide ? `★ ${t('trip.bulleRapide')}` : null,
+        ...chiffres(reste, null),
         principale: !enChoix,
         estompee: enChoix,
         onPress: () => setAltNavChoisi(null),
       },
       ...altsVisibles.map((r, i) => ({
         id: `bulle-alt-${i}`,
-        duree: formatDuration(r.durationS),
-        distance: formatDistance(r.distanceM),
-        pastille:
-          enChoix && altNavChoisi !== i
-            ? null
-            : (ecartDuree(r.durationS - reste.durationS) ?? t('trip.sameDuration')),
+        ...chiffres(r, reste.durationS),
         principale: altNavChoisi === i,
         estompee: enChoix && altNavChoisi !== i,
         onPress: () => setAltNavChoisi(i),
@@ -2972,7 +2918,12 @@ ${t(`report.badge_${report.kind}`)}`,
   const [mapBearing, setMapBearing] = useState(0);
 
   const onRegionDidChange = useCallback(
-    (event: { nativeEvent: { bearing?: number } }) => {
+    (event: { nativeEvent: { bearing?: number; zoom?: number } }) => {
+      /* DEZOOMER REDUIT LES BULLES : << en vue tres lointaine, n'afficher que la duree >>. Un
+       * niveau et demi de recul divise les distances a l'ecran par trois. `vueChoix` est fausse
+       * en conduite suivie : la camera image par image ne passe donc jamais ici. */
+      const zoom = event.nativeEvent.zoom;
+      if (vueChoix && zoom !== undefined) setVueLointaine(zoom < placement.zoom - 1.5);
       // Pendant la navigation, la camera est posee trente fois par seconde par
       // useSmoothCamera : chacun de ces deplacements declenche cet evenement. Y repondre par
       // un changement d'etat re-rendrait tout l'ecran trente fois par seconde et annulerait
@@ -2983,7 +2934,7 @@ ${t(`report.badge_${report.kind}`)}`,
       // encore des evenements (fin d'inertie, ajustements du moteur natif).
       setMapBearing((previous) => (Math.abs(previous - bearing) < 0.5 ? previous : bearing));
     },
-    [navigating],
+    [navigating, vueChoix, placement],
   );
 
   const resetNorth = useCallback(() => {
@@ -3467,7 +3418,7 @@ ${t(`report.badge_${report.kind}`)}`,
           {/* Couleurs choisies ici une fois pour les quatre couches ci-dessous. */}
           {/* Alternative(s) estompee(s) sous le trace choisi — memes codes que l'apercu Google Maps.
               Traits epaissis (doc 110 #2) : trop fins auparavant, surtout dezoome sur un long trajet. */}
-          {/* LE CONTOUR BLANC DES ALTERNATIFS — << contour blanc 13 dp >>. Le trace suivi avait
+          {/* LE CONTOUR BLANC DES ALTERNATIFS — un point de chaque cote. Le trace suivi avait
               deja le sien (`route-halo`, plus bas) ; les alternatifs n'en avaient aucun, et
               c'est une bonne part du << a peine visibles >> que le client releve : un trait de
               couleur pose a meme un fond beige ou orange n'a pas de bord, donc pas de forme.
@@ -3481,7 +3432,7 @@ ${t(`report.badge_${report.kind}`)}`,
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
               'line-color': routeColors.halo,
-              'line-width': CHOIX_LARGEUR.contourAlternatif,
+              'line-width': selonZoom('alternatif', CONTOUR_TRACE) as unknown as LineWidth,
               'line-opacity': ['case', ['==', ['get', 'estompe'], true], 0.55, 1] as unknown as number,
             }}
           />
@@ -3494,7 +3445,7 @@ ${t(`report.badge_${report.kind}`)}`,
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
               'line-color': routeColors.alt,
-              'line-width': CHOIX_LARGEUR.alternatif,
+              'line-width': selonZoom('alternatif') as unknown as LineWidth,
               /* `== true` ET NON `['get', 'estompe']` SEUL. Sur un trace qui ne porterait pas la
                  propriete, `get` rend `null`, et une condition nulle fait refuser l'expression a
                  MapLibre, qui retire LA COUCHE ENTIERE en silence — c'est ce qui avait efface le
@@ -3519,7 +3470,7 @@ ${t(`report.badge_${report.kind}`)}`,
                  ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
                  et une expression refusee ne peut plus emporter le trace entier. */
               'line-color': routeColors.halo,
-              'line-width': vueChoix ? CHOIX_LARGEUR.contourPrincipal : ROUTE_WIDTH([3.5, 5.5, 11, 15, 20]),
+              'line-width': vueChoix ? (selonZoom('principal', CONTOUR_TRACE) as unknown as LineWidth) : ROUTE_WIDTH([3.5, 5.5, 11, 15, 20]),
               'line-opacity': 0.95,
             }}
           />
@@ -3541,7 +3492,7 @@ ${t(`report.badge_${report.kind}`)}`,
               'line-color': routeColors.casing,
               /* Dans la vue de choix le document ne veut qu'un contour BLANC : la bordure sombre se
                  cache alors exactement sous le trace. */
-              'line-width': vueChoix ? CHOIX_LARGEUR.principal : ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
+              'line-width': vueChoix ? (selonZoom('principal') as unknown as LineWidth) : ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
             }}
           />
           {/* LA TRAINE DE COMETE (point 13 du client), OPACIFIEE le 23 octobre.
@@ -3567,7 +3518,7 @@ ${t(`report.badge_${report.kind}`)}`,
                  ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
                  et une expression refusee ne peut plus emporter le trace entier. */
               'line-color': routeColors.main,
-              'line-width': vueChoix ? CHOIX_LARGEUR.principal : ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
+              'line-width': vueChoix ? (selonZoom('principal') as unknown as LineWidth) : ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
             }}
           />
         </GeoJSONSource>
@@ -3589,7 +3540,7 @@ ${t(`report.badge_${report.kind}`)}`,
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
                 'line-color': ['get', 'couleur'] as unknown as string,
-                'line-width': vueChoix ? CHOIX_LARGEUR.principal : ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
+                'line-width': vueChoix ? (selonZoom('principal') as unknown as LineWidth) : ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
               }}
             />
           </GeoJSONSource>
@@ -3604,7 +3555,7 @@ ${t(`report.badge_${report.kind}`)}`,
             type="circle"
             source="route-sens"
             beforeId={routeAnchorId}
-            paint={{ 'circle-radius': 2.4, 'circle-color': routeColors.halo }}
+            paint={{ 'circle-radius': selonZoom('pointSens') as unknown as number, 'circle-color': routeColors.halo }}
           />
         </GeoJSONSource>
 
@@ -3832,8 +3783,14 @@ ${t(`report.badge_${report.kind}`)}`,
             }}
           />
         </GeoJSONSource>
+        {/* La clef porte le cote et la taille : le marqueur natif mesure sa vue une fois. */}
         {bulles.map((bulle, i) => (
-          <BulleTrajet key={bulle.id} {...bulle} point={pointsBulles[i]!} />
+          <BulleTrajet
+            key={`${bulle.id}-${placement.places[i]!.cote}-${placement.compacte || vueLointaine}`}
+            {...bulle}
+            {...placement.places[i]!}
+            compacte={placement.compacte || vueLointaine}
+          />
         ))}
         {pinPhoto && navDestination ? (
           <PinPhotoDestination
@@ -4209,7 +4166,7 @@ ${t(`report.badge_${report.kind}`)}`,
             colors={colors}
           />
         </SectionSure>
-        {!resultsVisible ? (
+        {!resultsVisible && !(ficheReduite && !navigating) ? (
           <CategoryChips
             colors={colors}
             onPick={(dataQ, label) => {
@@ -4606,6 +4563,7 @@ ${t(`report.badge_${report.kind}`)}`,
           onSelectRoute={setSelectedRouteIndex}
           onStartNavigation={startNavigation}
           onHauteur={setHauteurFiche}
+          onReduite={setFicheReduite}
         />
         </SectionSure>
       ) : null}
