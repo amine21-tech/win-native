@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, type Language, type Place, type PlacePhoto, type Report, type ReportKind } from '../src/shared';
+import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -63,6 +63,17 @@ import { QuranMiniBar } from '../src/components/QuranMiniBar';
 import { useQuranPlayer } from '../src/quran/player';
 import { ReportMenu } from '../src/components/ReportMenu';
 import { ReportVoteCard } from '../src/components/ReportVoteCard';
+import {
+  BandeauSensPris,
+  FeuilleSensSignale,
+  FicheSensInterdit,
+  IMAGE_SENS_INTERDIT,
+  QuestionSensInterdit,
+  type SignalementEnCours,
+} from '../src/components/SensInterdit';
+import { directionSuivie } from '../src/reports/sensSignalement';
+import { useSensInterdits } from '../src/reports/useSensInterdits';
+import { useAdminSession } from '../src/store/admin';
 import { SearchBar } from '../src/components/SearchBar';
 import { SearchResults } from '../src/components/SearchResults';
 import { OverlayCommemoratif } from '../src/alertes/OverlayCommemoratif';
@@ -538,6 +549,8 @@ type BandeTrafic = BandeTraficPartagee;
  * Voir scripts/make-destination-pin.py. */
 const MAP_IMAGES = {
   'destination-pin': require('../assets/map/destination-pin.png'),
+  'sens-interdit': IMAGE_SENS_INTERDIT,
+  'fleche-interdite': require('../assets/map/fleche-interdite.png'),
   /* LES PICTOGRAMMES DE SIGNALISATION (correction C1 du 31 octobre) vivent maintenant dans
    * src/map/pictos.ts : la carte d'alerte d'approche montre le MEME marqueur depuis le
    * 2 novembre, et deux tableaux d'images auraient fini par diverger. Les cles de style
@@ -1354,6 +1367,11 @@ export default function MapScreen() {
     if (data?.items) setLiveReports(data.items);
   }, [data]);
 
+  /* LES SENS INTERDITS — document de decembre 2026. Charges autour du conducteur et dans la partie
+   * de carte qu'il regarde, puis tenus a jour en direct. */
+  const [vueSens, setVueSens] = useState<[number, number, number, number] | null>(null);
+  const { sens: sensInterdits, ajouter: ajouterSens, oter: oterSens } = useSensInterdits(position, vueSens);
+
   useRealtime(position, {
     // Sans filtre, un signalement deja charge (le sien, ou recu apres une reconnexion) apparaissait
     // deux fois : deux points superposes et deux alertes vocales.
@@ -1361,6 +1379,8 @@ export default function MapScreen() {
     onUpdated: (report) =>
       setLiveReports((current) => current.map((r) => (r.id === report.id ? report : r))),
     onRemoved: (reportId) => setLiveReports((current) => current.filter((r) => r.id !== reportId)),
+    onSensActif: ajouterSens,
+    onSensLeve: oterSens,
   });
 
   /* Distance deja parcourue sur l'itineraire. Elle sert a mesurer ce qui reste jusqu'a un
@@ -2459,6 +2479,190 @@ ${t(`report.badge_${report.kind}`)}`,
     }
   }, [navigating, nav.route, nav.recalculerPourBlocage, liveReports, position, avanceSurTraceM]);
 
+  /* ================================================================================
+   * SENS INTERDIT — signaler, voir, confirmer, eviter
+   * ================================================================================ */
+
+  const [signalementSens, setSignalementSens] = useState<SignalementEnCours | null>(null);
+  const [ficheSens, setFicheSens] = useState<SensInterdit | null>(null);
+  const [questionSens, setQuestionSens] = useState<SensInterdit | null>(null);
+  const [bandeauSens, setBandeauSens] = useState(false);
+  /** << Une fois par passage >> : on ne redemande qu'apres s'en etre eloigne. */
+  const sensVusRef = useRef<Set<string>>(new Set());
+  const adminToken = useAdminSession((s) => s.token);
+
+  /** << Annuler >> touche avant la reponse du serveur : on annulera des qu'on aura l'identifiant. */
+  const annulerDesRecuRef = useRef(false);
+
+  type RecuSens = NonNullable<SignalementEnCours['recu']>;
+  const erreurSens = useCallback(
+    (e: unknown) => {
+      const cle = {
+        gps_imprecis: 'sens.gpsImprecis',
+        hors_route: 'sens.horsRoute',
+        sens_deja_connu: 'sens.dejaConnu',
+        trop_de_signalements: 'sens.trop',
+      }[e instanceof ApiError ? e.code : ''];
+      setToast(t(cle ?? 'errors.network'));
+    },
+    [t],
+  );
+  const envoyerSens = useMutation({
+    mutationFn: (body: { mode: 'pieton' | 'voiture'; lat: number; lon: number; precision: number; cap: number }) =>
+      api<RecuSens>('/signalements/sens-interdit', { method: 'POST', body }),
+    /* La feuille a pu etre fermee pendant l'envoi : le signalement est parti, on ne la rouvre pas. */
+    onSuccess: (recu) => {
+      if (annulerDesRecuRef.current) annulerSens.mutate(recu.id);
+      else setSignalementSens((s) => (s ? { ...s, recu } : s));
+    },
+    onError: (e) => {
+      setSignalementSens(null);
+      erreurSens(e);
+    },
+  });
+  const inverserSens = useMutation({
+    mutationFn: ({ id, inverse }: { id: string; inverse: boolean }) =>
+      api<RecuSens>(`/signalements/sens-interdit/${id}`, { method: 'PATCH', body: { inverse } }),
+    onSuccess: (recu, { inverse }) => setSignalementSens((s) => (s ? { ...s, recu, inverse } : s)),
+    onError: erreurSens,
+  });
+  const annulerSens = useMutation({
+    mutationFn: (id: string) => api(`/signalements/sens-interdit/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setSignalementSens(null);
+      setToast(t('sens.annule'));
+    },
+    onError: () => setToast(t('errors.network')),
+  });
+  const repondreSens = useMutation({
+    mutationFn: ({ id, toujoursLa }: { id: string; toujoursLa: boolean }) =>
+      api<{ leve: boolean }>(`/sens-interdits/${id}/reponse`, { method: 'POST', body: { toujoursLa } }),
+    onSuccess: ({ leve }, { id }) => {
+      if (leve) oterSens(id);
+      setToast(t(leve ? 'sens.leve' : 'sens.reponseMerci'));
+    },
+    onError: () => setToast(t('errors.network')),
+  });
+  const leverSens = useMutation({
+    mutationFn: (id: string) => api(`/sens-interdits/${id}`, { method: 'DELETE', adminToken: adminToken ?? undefined }),
+    onSuccess: (_r, id) => {
+      oterSens(id);
+      setToast(t('sens.leve'));
+    },
+    onError: () => setToast(t('errors.network')),
+  });
+
+  /** << Un seul appui pour signaler. >> La direction vient de la marche, jamais d'une question. */
+  const signalerSensInterdit = () => {
+    setReportMenuOpen(false);
+    const fix = getFix();
+    if (!position || !fix) {
+      setToast(t('map.locationDenied'));
+      return;
+    }
+    if (fix.accuracyM > PRECISION_SENS_MAX_M) {
+      setToast(t('sens.gpsImprecis'));
+      return;
+    }
+    const cap = directionSuivie({
+      position: fix,
+      trajet: navigating ? (nav.route?.geometry ?? null) : null,
+      surTrajet: nav.progress ? { segment: nav.progress.segmentIndex, distanceM: nav.progress.distanceM } : null,
+      derniersPas: traceRef.current,
+      maintenant: Date.now(),
+      capGps: fix.heading,
+    });
+    if (cap === null) {
+      setToast(t('sens.avancez'));
+      return;
+    }
+    /* A PIED OU EN VOITURE : le mode du guidage le dit ; sans guidage, la vitesse. */
+    const mode = navigating ? (routeMode === 'pedestrian' ? 'pieton' : 'voiture') : fix.speedMps < 2.5 ? 'pieton' : 'voiture';
+    annulerDesRecuRef.current = false;
+    setSignalementSens({ mode, inverse: false, recu: null });
+    envoyerSens.mutate({ mode, lat: fix.lat, lon: fix.lon, precision: fix.accuracyM, cap });
+  };
+
+  /* << TOUJOURS LA ? >>, a moins de cent cinquante metres. Une seule question a la fois : elle
+   * attend que les autres cartes soient fermees, et le pieton guide n'est pas interroge. */
+  useEffect(() => {
+    if (!position) return;
+    for (const s of sensInterdits) {
+      const d = projeterSurLigne([position.lon, position.lat], s.trace)?.distanceM ?? Infinity;
+      if (d > QUESTION_SENS_M * 2) sensVusRef.current.delete(s.id);
+      if (d > QUESTION_SENS_M || sensVusRef.current.has(s.id)) continue;
+      /* Celui qui vient de le signaler n'a pas a confirmer ce qu'il vient de dire. */
+      if (signalementSens) {
+        sensVusRef.current.add(s.id);
+        continue;
+      }
+      if (questionSens || ficheSens || votingReport || questionReport || (navigating && routeMode === 'pedestrian')) continue;
+      sensVusRef.current.add(s.id);
+      setQuestionSens(s);
+      break;
+    }
+  }, [position, sensInterdits, signalementSens, questionSens, ficheSens, votingReport, questionReport, navigating, routeMode]);
+  /* Leve pendant qu'on le regarde : la question et la fiche n'ont plus d'objet. */
+  useEffect(() => {
+    if (questionSens && !sensInterdits.some((s) => s.id === questionSens.id)) setQuestionSens(null);
+    if (ficheSens && !sensInterdits.some((s) => s.id === ficheSens.id)) setFicheSens(null);
+  }, [sensInterdits, questionSens, ficheSens]);
+  const fermerQuestionSens = useCallback(() => setQuestionSens(null), []);
+  const fermerBandeauSens = useCallback(() => setBandeauSens(false), []);
+
+  /* LE TRAJET EN COURS Y PASSE-T-IL ENCORE ? << Voiture seulement. >> Le serveur l'evite pour tout
+   * nouveau calcul ; ceci ne sert qu'a un sens interdit active PENDANT le trajet. */
+  const entreesSens = useMemo(
+    () =>
+      navigating && routeMode === 'auto' && nav.route
+        ? sensInterdits
+            .map((s) => ({ id: s.id, m: entreeDansLeSensInterdit(nav.route!.geometry, s.trace) }))
+            .filter((e): e is { id: string; m: number } => e.m !== null)
+        : [],
+    [navigating, routeMode, nav.route, sensInterdits],
+  );
+  /** Sens interdits deja traites pendant ce trajet : un recalcul chacun, jamais de boucle. */
+  const sensTraitesRef = useRef<Set<string>>(new Set());
+  const attenteSensRef = useRef<{ id: string; route: Route } | null>(null);
+  useEffect(() => {
+    if (!navigating || !nav.route) {
+      sensTraitesRef.current.clear();
+      attenteSensRef.current = null;
+      return;
+    }
+    /* Le nouveau trajet est arrive : le bandeau ne dit << pris en compte >> que si c'est vrai. */
+    const attente = attenteSensRef.current;
+    if (attente && attente.route !== nav.route) {
+      attenteSensRef.current = null;
+      if (!entreesSens.some((e) => e.id === attente.id)) setBandeauSens(true);
+    }
+    const devant = entreesSens.find((e) => e.m > avanceSurTraceM && !sensTraitesRef.current.has(e.id));
+    if (!devant || !position) return;
+    sensTraitesRef.current.add(devant.id);
+    attenteSensRef.current = { id: devant.id, route: nav.route };
+    nav.recalculerPourBlocage(position);
+  }, [navigating, nav.route, nav.recalculerPourBlocage, entreesSens, avanceSurTraceM, position]);
+
+  /** Le panneau a l'entree interdite, et la rue orientee pour ses fleches. */
+  const sensGeoJson = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: sensInterdits.flatMap((s): GeoJSON.Feature[] => [
+        { type: 'Feature', properties: { id: s.id }, geometry: { type: 'LineString', coordinates: s.trace } },
+        { type: 'Feature', properties: { id: s.id }, geometry: { type: 'Point', coordinates: s.trace[0]! } },
+      ]),
+    }),
+    [sensInterdits],
+  );
+  const onSensPress = useCallback(
+    (event: { nativeEvent: { features?: GeoJSON.Feature[] } }) => {
+      const id = (event.nativeEvent.features?.[0]?.properties as { id?: string } | undefined)?.id;
+      const s = sensInterdits.find((x) => x.id === id);
+      if (s) setFicheSens(s);
+    },
+    [sensInterdits],
+  );
+
   /** Appui sur un lieu du fond de carte : ouvre sa fiche, comme un resultat de recherche. */
   /**
    * APPUI SUR UN TRACE — point 1 du document « Trois points ».
@@ -2918,7 +3122,7 @@ ${t(`report.badge_${report.kind}`)}`,
   const [mapBearing, setMapBearing] = useState(0);
 
   const onRegionDidChange = useCallback(
-    (event: { nativeEvent: { bearing?: number; zoom?: number } }) => {
+    (event: { nativeEvent: { bearing?: number; zoom?: number; bounds?: [number, number, number, number] } }) => {
       /* DEZOOMER REDUIT LES BULLES : << en vue tres lointaine, n'afficher que la duree >>. Un
        * niveau et demi de recul divise les distances a l'ecran par trois. `vueChoix` est fausse
        * en conduite suivie : la camera image par image ne passe donc jamais ici. */
@@ -2929,6 +3133,14 @@ ${t(`report.badge_${report.kind}`)}`,
       // un changement d'etat re-rendrait tout l'ecran trente fois par seconde et annulerait
       // exactement le travail de fluidite. La boussole n'est de toute facon pas affichee alors.
       if (navigating) return;
+      /* La zone regardee, pour ses sens interdits. Arrondie au centieme de degre vers l'exterieur :
+       * un petit glissement ne change pas la cle, donc pas de nouvelle requete. */
+      const b = event.nativeEvent.bounds;
+      if (b && zoom !== undefined) {
+        const [o, s, e, n] = [Math.floor(b[0] * 100), Math.floor(b[1] * 100), Math.ceil(b[2] * 100), Math.ceil(b[3] * 100)];
+        const z: [number, number, number, number] = [o / 100, s / 100, e / 100, n / 100];
+        if (zoom >= 12) setVueSens((p) => (p && p.every((v, i) => v === z[i]) ? p : z));
+      }
       const bearing = event.nativeEvent.bearing ?? 0;
       // On ne re-rend que si l'orientation a REELLEMENT change : une carte immobile emet
       // encore des evenements (fin d'inertie, ajustements du moteur natif).
@@ -3677,6 +3889,51 @@ ${t(`report.badge_${report.kind}`)}`,
           />
         </GeoJSONSource>
 
+        {/* SENS INTERDITS CONFIRMES, POUR TOUS — maquette 4 bis. Les fleches et la rue des le zoom
+            15 ; en dessous, le panneau seul, << pour ne pas surcharger la carte >>. */}
+        <GeoJSONSource
+          id="sens-interdits"
+          data={sensGeoJson}
+          onPress={onSensPress}
+          hitbox={{ top: 14, right: 14, bottom: 14, left: 14 }}
+        >
+          <Layer
+            id="sens-rue"
+            type="line"
+            source="sens-interdits"
+            minzoom={15}
+            filter={['==', ['geometry-type'], 'LineString']}
+            layout={{ 'line-cap': 'round' }}
+            paint={{ 'line-color': '#D32F2F', 'line-width': 4, 'line-opacity': 0.3 }}
+          />
+          <Layer
+            id="sens-fleches"
+            type="symbol"
+            source="sens-interdits"
+            minzoom={15}
+            filter={['==', ['geometry-type'], 'LineString']}
+            layout={{
+              'symbol-placement': 'line',
+              'symbol-spacing': 46,
+              'icon-image': 'fleche-interdite',
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            }}
+          />
+          <Layer
+            id="sens-panneau"
+            type="symbol"
+            source="sens-interdits"
+            minzoom={12}
+            filter={['==', ['geometry-type'], 'Point']}
+            layout={{
+              'icon-image': 'sens-interdit',
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            }}
+          />
+        </GeoJSONSource>
+
         <GeoJSONSource
           id="reports"
           data={reportsGeoJson}
@@ -4309,6 +4566,54 @@ ${t(`report.badge_${report.kind}`)}`,
         />
       ) : null}
 
+      {/* LES ECRANS DU SENS INTERDIT — voir components/SensInterdit.tsx. */}
+      {questionSens && !signalementSens ? (
+        <QuestionSensInterdit
+          sens={questionSens}
+          bas={(navigating ? navBounds.bottomBarHeight : insets.bottom) + spacing.lg}
+          onReponse={(toujoursLa) => {
+            repondreSens.mutate({ id: questionSens.id, toujoursLa });
+            setQuestionSens(null);
+          }}
+          onFermer={fermerQuestionSens}
+        />
+      ) : null}
+      {bandeauSens ? (
+        <BandeauSensPris haut={(navBounds.bannerBottom || insets.top) + spacing.sm} onFin={fermerBandeauSens} />
+      ) : null}
+      <FeuilleSensSignale
+        signalement={signalementSens}
+        occupe={inverserSens.isPending || annulerSens.isPending}
+        onInverser={() => {
+          const r = signalementSens?.recu;
+          if (r) inverserSens.mutate({ id: r.id, inverse: !signalementSens.inverse });
+        }}
+        onAnnuler={() => {
+          if (signalementSens?.recu) annulerSens.mutate(signalementSens.recu.id);
+          else {
+            annulerDesRecuRef.current = true;
+            setSignalementSens(null);
+          }
+        }}
+        onTerminer={() => setSignalementSens(null)}
+      />
+      <FicheSensInterdit
+        sens={ficheSens}
+        onReponse={(toujoursLa) => {
+          if (ficheSens) repondreSens.mutate({ id: ficheSens.id, toujoursLa });
+          setFicheSens(null);
+        }}
+        onFermer={() => setFicheSens(null)}
+        onLever={
+          adminToken
+            ? () => {
+                if (ficheSens) leverSens.mutate(ficheSens.id);
+                setFicheSens(null);
+              }
+            : undefined
+        }
+      />
+
       {/* MODULE EMPLOI (point 11 du client, 27 octobre). */}
       <JobsSheet
         visible={jobsOpen}
@@ -4375,6 +4680,7 @@ ${t(`report.badge_${report.kind}`)}`,
         visible={reportMenuOpen}
         onClose={() => setReportMenuOpen(false)}
         onPick={submitReport}
+        onSensInterdit={signalerSensInterdit}
         colors={colors}
         /* LA CONDITION DES 20 M (point C du 18 novembre). La longueur du segment vient de
          * la manoeuvre en cours, ce qui en reste vient du suivi : la difference est ce que
@@ -4564,6 +4870,7 @@ ${t(`report.badge_${report.kind}`)}`,
           onStartNavigation={startNavigation}
           onHauteur={setHauteurFiche}
           onReduite={setFicheReduite}
+          onSupprime={() => setToast(t('place.deleted'))}
         />
         </SectionSure>
       ) : null}

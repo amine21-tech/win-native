@@ -95,6 +95,8 @@ type Props = {
   onStartNavigation: () => void;
   /** Hauteur reelle de la fiche : la carte cadre les trajets dans ce qui reste visible. */
   onHauteur?: (hauteur: number) => void;
+  /** Le serveur a confirme la suppression : l'ecran le dit, au lieu de fermer sans un mot. */
+  onSupprime?: () => void;
   /** La fiche vient d'etre reduite, ou rouverte : l'ecran degage alors le haut de la carte. */
   onReduite?: (reduite: boolean) => void;
 };
@@ -154,6 +156,7 @@ export function PlaceSheet({
   onStartNavigation,
   onHauteur,
   onReduite,
+  onSupprime,
 }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -323,6 +326,7 @@ export function PlaceSheet({
         refreshMyPlaces();
         setDeleteOpen(false);
         onClose();
+        onSupprime?.();
       })
       .catch(() => {
         setDeleteOpen(false);
@@ -920,6 +924,7 @@ export function PlaceSheet({
           oublierLieu(place.lat, place.lon);
           refreshMyPlaces();
           refermerApresModal(onClose);
+          onSupprime?.();
         }}
         colors={colors}
       />

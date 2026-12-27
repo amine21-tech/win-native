@@ -153,7 +153,8 @@ verifier(
 );
 verifier(
   'les deux modes voiture / a pied sont restes',
-  fiche.includes('trip.byCar') && fiche.includes('trip.onFoot'),
+  fiche.includes('<SelecteurMode mode={mode}') &&
+    /'trip\.byCar' : 'trip\.onFoot'/.test(lire('src', 'components', 'SelecteurMode.tsx')),
   '<< Conserver : En voiture + A pied + les 3 alternatives >>',
 );
 

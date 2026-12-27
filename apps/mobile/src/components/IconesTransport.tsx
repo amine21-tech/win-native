@@ -22,36 +22,42 @@ import Svg, { Circle, Path } from 'react-native-svg';
  * quatorze points de haut.
  */
 
-type Props = { size?: number; color: string };
+/* ------------------------------------------------------------------------------------------- */
+/* LES DEUX DESSINS DES PASTILLES — document « Boutons voiture / a pied », decembre 2026         */
+/* ------------------------------------------------------------------------------------------- */
 
-/** Berline vue de cote : capot, pare-brise incline, toit, coffre, deux roues. */
-export function IconeVoiture({ size = 18, color }: Props) {
+/* Les traces sont ceux du document, au caractere pres. Il les donne en VectorDrawable ; les memes
+ * chemins se lisent tels quels en SVG. UNE SEULE COULEUR par dessin : les vitres et le tour des
+ * roues sont un voile sombre, qui marche sur le blanc comme sur le vert. */
+const VOILE = 'rgba(0,0,0,0.25)';
+
+/** Voiture vue de profil, 120 x 66. */
+export function IconeModeVoiture({ largeur, color }: { largeur: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {/* La carrosserie en une seule silhouette : c'est la ligne du toit — basse a l'avant,
-          cassee au pare-brise, horizontale au milieu — qui fait lire << voiture >>. */}
+    <Svg width={largeur} height={(largeur * 66) / 120} viewBox="0 0 120 66">
       <Path
-        d="M2.4 15.1c0-.9.5-1.4 1.3-1.6l1.6-.3 2.3-3.4c.5-.7 1.1-1 1.9-1h5c.8 0 1.5.3 2 1l2 2.9 1.9.5c.9.2 1.4.8 1.4 1.7v1.5c0 .5-.4.9-.9.9h-1.3a2.6 2.6 0 0 0-5.1 0H9.6a2.6 2.6 0 0 0-5.1 0H3.3c-.5 0-.9-.4-.9-.9v-1.3Z"
         fill={color}
+        d="M7,43 L9,34 Q10,30 15,29 L30,27 L41,13 Q43,11 47,11 L79,11 Q83,11 86,14 L97,27 L107,30 Q113,32 114,38 L114,46 Q114,49 111,49 L10,49 Q7,49 7,46Z"
       />
-      {/* Les deux roues, posees sur la ligne de sol. */}
-      <Circle cx="7" cy="17.6" r="2.2" fill={color} />
-      <Circle cx="17" cy="17.6" r="2.2" fill={color} />
+      <Path
+        fill={VOILE}
+        d="M41,27 L49,15 L63,15 L63,27Z M67,15 L79,15 Q81,15 83,17.5 L91,27 L67,27Z"
+      />
+      <Circle cx="30" cy="49" r="9" fill={color} stroke={VOILE} strokeWidth="3" />
+      <Circle cx="92" cy="49" r="9" fill={color} stroke={VOILE} strokeWidth="3" />
     </Svg>
   );
 }
 
-/** Pieton EN MARCHE : une jambe devant, une derriere, et le bras qui balance. Un pieton debout
- *  jambes serrees se lit comme une epingle ; c'est l'ecartement qui dit << a pied >>. */
-export function IconePieton({ size = 18, color }: Props) {
+/** Pieton qui marche, 60 x 100. */
+export function IconeModePieton({ hauteur, color }: { hauteur: number; color: string }) {
+  const trait = { stroke: color, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx="12.6" cy="3.6" r="2.3" fill={color} />
-      {/* Le tronc et la jambe arriere, d'un seul trait. */}
-      <Path
-        d="M12.9 7c1 0 1.7.6 1.9 1.5l.9 3.6 1.8 1.6a1.1 1.1 0 0 1-1.4 1.7l-2-1.5-.5 2.5 1.7 4.2a1.2 1.2 0 0 1-2.2.9L11.3 18l-2.1 3.3a1.2 1.2 0 0 1-2-1.3l2.4-3.9.7-4.4-1.5 1.3-1.2 2a1.1 1.1 0 0 1-1.9-1.1l1.4-2.4c.2-.3.4-.5.6-.7l2.6-2.3c.5-.4 1-.6 1.6-.6Z"
-        fill={color}
-      />
+    <Svg width={(hauteur * 60) / 100} height={hauteur} viewBox="0 0 60 100">
+      <Circle cx="32.5" cy="10" r="7.5" fill={color} />
+      <Path fill={color} d="M25,22 Q32,18 39,22 L41,48 Q33,51 25,48Z" />
+      <Path {...trait} strokeWidth="6" d="M26,24 L22,38 L25,50 M37,25 L45,37 L42,49" />
+      <Path {...trait} strokeWidth="8" d="M33,47 L26,63 L17,84 L10,85 M33,47 L42,63 L47,84 L55,85" />
     </Svg>
   );
 }

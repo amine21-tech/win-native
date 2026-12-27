@@ -133,6 +133,10 @@ jobs:
       - name: Les trajets alternatifs sont de vrais trajets, et le choix se confirme
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-alternatifs.ts
 
+      # Un trajet detourne d'une rue ouverte, ou envoye a contresens, ne se voit pas a la relecture.
+      - name: Un sens interdit ferme un seul sens, et seulement aux voitures
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-sens-interdit.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

@@ -2,8 +2,8 @@
 // FICHIER RECOPIE - NE PAS MODIFIER ICI.
 // La source est packages/shared/src/. Recopie par build-apk.ps1.
 // ---------------------------------------------------------------------------
-
 import { z } from 'zod';
+import type { SensInterdit } from './sensInterdit';
 import {
   COUNTRIES,
   LANGUAGES,
@@ -353,6 +353,36 @@ export const praticableInput = z.object({
 });
 export type PraticableInput = z.infer<typeof praticableInput>;
 
+/* ------------------------------------------------------------------ */
+/* Sens interdit (document de decembre 2026) — regles dans sensInterdit */
+/* ------------------------------------------------------------------ */
+
+export const signalerSensInput = z.object({
+  /** Qui signale : le pieton en priorite, un conducteur aussi. */
+  mode: z.enum(['pieton', 'voiture']),
+  lat: latitude,
+  lon: longitude,
+  /** Precision annoncee par le GPS, en metres. */
+  precision: z.number().min(0),
+  /** Direction suivie dans la rue, en degres : c'est elle qui est interdite aux voitures. */
+  cap: z.number().min(0).max(360),
+  /** << Mauvais sens ? Inverser >>. */
+  inverse: z.boolean().default(false),
+});
+export type SignalerSensInput = z.infer<typeof signalerSensInput>;
+
+export const inverserSensInput = z.object({ inverse: z.boolean() });
+
+export const reponseSensInput = z.object({ toujoursLa: z.boolean() });
+
+/** `bbox=ouest,sud,est,nord` : la partie visible de la carte. */
+export const zoneSensQuery = z.object({
+  bbox: z
+    .string()
+    .transform((s) => s.split(',').map(Number))
+    .refine((b) => b.length === 4 && b.every(Number.isFinite) && b[0]! < b[2]! && b[1]! < b[3]!, 'bbox invalide'),
+});
+
 export const nearbyReportsQuery = z.object({
   lat: latitudeQuery,
   lon: longitudeQuery,
@@ -433,4 +463,6 @@ export type ContributorRank = z.infer<typeof contributorRank>;
 export type RealtimeEvent =
   | { type: 'report:new'; report: Report }
   | { type: 'report:updated'; report: Report }
-  | { type: 'report:removed'; reportId: string };
+  | { type: 'report:removed'; reportId: string }
+  | { type: 'sens:actif'; sens: SensInterdit }
+  | { type: 'sens:leve'; sensId: string };

@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Report } from '../shared';
+import type { Report, SensInterdit } from '../shared';
 import { apiBase } from '../api/client';
 
 type Handlers = {
   onNew?: (report: Report) => void;
   onUpdated?: (report: Report) => void;
   onRemoved?: (reportId: string) => void;
+  onSensActif?: (sens: SensInterdit) => void;
+  onSensLeve?: (sensId: string) => void;
 };
 
 /**
@@ -57,6 +59,8 @@ export function useRealtime(
     socket.on('report:removed', (e: { reportId: string }) =>
       handlersRef.current.onRemoved?.(e.reportId),
     );
+    socket.on('sens:actif', (e: { sens: SensInterdit }) => handlersRef.current.onSensActif?.(e.sens));
+    socket.on('sens:leve', (e: { sensId: string }) => handlersRef.current.onSensLeve?.(e.sensId));
 
     return () => {
       socket.removeAllListeners();

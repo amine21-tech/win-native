@@ -26,8 +26,16 @@ export function useMyPlaceIds(): Set<string> {
   return new Set((data?.items ?? []).map((p) => p.id));
 }
 
-/** A appeler apres toute creation, correction ou suppression d'un lieu. */
+/**
+ * A appeler apres toute creation, correction ou suppression d'un lieu.
+ *
+ * LA CARTE EST CONCERNEE AUSSI depuis le 27 decembre : ses lieux sont gardes cinq minutes, et une
+ * adresse supprimee y restait affichee pendant ce temps. On en concluait que rien n'avait ete
+ * supprime.
+ */
 export function useRefreshMyPlaces(): () => void {
   const client = useQueryClient();
-  return () => void client.invalidateQueries({ queryKey: ['places', 'mine'] });
+  return () => {
+    for (const queryKey of [['places', 'mine'], ['poi'], ['poi-vip']]) void client.invalidateQueries({ queryKey });
+  };
 }

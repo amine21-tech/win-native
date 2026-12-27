@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +21,8 @@ import {
 import { signalementAutorise } from '../navigation/signalementBlocage';
 import { bordureCarteMenu } from '../map/signalisation';
 import { RadarIcon } from './RadarIcon';
+import { PanneauSensInterdit } from './SensInterdit';
+import { storage } from '../store/storage';
 import { useSession } from '../store/session';
 import { radius, spacing, typography, type Palette } from '../theme';
 
@@ -27,6 +30,8 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onPick: (kind: ReportKind) => void;
+  /** << Sens interdit >> n'est pas un type de signalement : voir shared/sensInterdit.ts. */
+  onSensInterdit: () => void;
   colors: Palette;
   /** Guidage en cours : la condition des 20 m ne applique seulement alors. */
   enNavigation: boolean;
@@ -81,8 +86,14 @@ const MARGE_PANNEAU = 14;
  * hauteurs : ce sont les deux termes d'une inegalite — trois largeurs plus deux ecarts contre
  * la largeur de la grille — et une inegalite se verifie, elle ne se regle pas a l'oeil. */
 
+/** Rouge des cartes qui pesent sur les itineraires, comme << Route barree >>. */
+const ROUGE_SENS = '#D32F2F';
+/** << Il ne s'affiche que les 3 premieres fois, ou jusqu'a ce qu'il ait signale un sens interdit. >> */
+const AIDE_SENS_FOIS = 3;
+const CLE_AIDE_SENS = 'sensInterditAide';
+
 /** Menu de signalement : grille 2 colonnes, heritee de `.alert-menu`/`.am-grid` en v83. */
-export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, avanceSegmentM }: Props) {
+export function ReportMenu({ visible, onClose, onPick, onSensInterdit, colors, enNavigation, avanceSegmentM }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   /* LE CHOIX DE LA FORCE A DISPARU — demande d'arsanne, 9 novembre : << un barrage, ca reste un
@@ -104,6 +115,18 @@ export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, ava
    * reste a dix boutons — c'est une decision prise et tenue. */
   const alertesActives = useSession((s) => s.approachAlertsEnabled);
   const setAlertes = useSession((s) => s.setApproachAlerts);
+
+  const [aideSens, setAideSens] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    const vues = storage.getNumber(CLE_AIDE_SENS) ?? 0;
+    setAideSens(vues < AIDE_SENS_FOIS);
+    if (vues < AIDE_SENS_FOIS) storage.set(CLE_AIDE_SENS, vues + 1);
+  }, [visible]);
+  const signalerSens = () => {
+    storage.set(CLE_AIDE_SENS, AIDE_SENS_FOIS);
+    onSensInterdit();
+  };
 
   const choisir = (kind: ReportKind) => {
     onPick(kind);
@@ -245,6 +268,39 @@ export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, ava
               </View>
             ))}
 
+            {/* LA TREIZIEME CARTE — document « Sens interdit », decembre 2026 : << en dernier, apres
+                la section ENVIRONNEMENT, centre au milieu de sa ligne. Les 12 carres actuels ne
+                bougent pas. >> Elle est donc hors de SECTIONS_MENU, et le panneau defile sur les
+                petits ecrans, ce que le document prevoit. */}
+            <View style={styles.rangeeSens}>
+              <Pressable
+                onPress={signalerSens}
+                accessibilityRole="button"
+                accessibilityLabel={t('sens.tuile')}
+                style={({ pressed }) => [
+                  styles.item,
+                  { backgroundColor: pressed ? FOND_CARTE_PRESSE : FOND_CARTE, borderColor: ROUGE_SENS },
+                ]}
+              >
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{t('report.badge_nouveau')}</Text>
+                </View>
+                <PanneauSensInterdit cote={28} />
+                <Text style={[styles.itemLabel, { color: TEXTE_CARTE }]} numberOfLines={1}>
+                  {t('sens.tuile')}
+                </Text>
+                <Text style={[styles.itemSub, { color: TEXTE_CARTE_DOUX }]} numberOfLines={2}>
+                  {t('sens.tuileSous')}
+                </Text>
+              </Pressable>
+            </View>
+            {aideSens ? (
+              <View style={styles.aideSens}>
+                <Text style={styles.aideSensTitre}>{t('sens.commentTitre')}</Text>
+                <Text style={styles.aideSensTexte}>{t('sens.comment')}</Text>
+              </View>
+            ) : null}
+
             {/* ETAT DES ALERTES DE PROXIMITE, et le chemin du retour (point 17).
                 La carte d'alerte permet de les couper d'un appui, en roulant. Sans cette
                 ligne, rien ne permettrait de les RALLUMER : un reglage qu'on ne peut que
@@ -279,6 +335,19 @@ export function ReportMenu({ visible, onClose, onPick, colors, enNavigation, ava
 }
 
 const styles = StyleSheet.create({
+  rangeeSens: { alignItems: 'center', marginTop: 2 },
+  aideSens: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: ROUGE_SENS,
+    borderRadius: radius.md,
+    backgroundColor: '#FFF5F4',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  aideSensTitre: { color: '#4A1210', fontSize: 12, fontWeight: '800' as const },
+  aideSensTexte: { color: '#4A1210', fontSize: 11.5, lineHeight: 16, marginTop: 2 },
   alertes: {
     flexDirection: 'row',
     alignItems: 'center',

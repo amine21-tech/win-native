@@ -8,6 +8,8 @@ import {
   chercherBlocagesSurTrace,
   contournerLesBlocages,
 } from '../lib/blocagesValhalla.js';
+import { db } from '../db/client.js';
+import { actifsPresDuTrajet, contournerLesSensInterdits, sensInterditsActifs } from '../lib/sensInterdits.js';
 import {
   optionsAuto,
   optionsBlocage,
@@ -141,7 +143,7 @@ function inEurope(p: { lat: number; lon: number }): boolean {
  * points y sont, le moteur historique sinon. Les deux points, parce qu'un trajet dont une
  * extremite est hors zone ne peut de toute facon pas etre calcule par ce moteur-la.
  */
-function valhallaFor(from: { lat: number; lon: number }, to: { lat: number; lon: number }): string {
+export function valhallaFor(from: { lat: number; lon: number }, to: { lat: number; lon: number }): string {
   if (env.VALHALLA_EU_URL && inEurope(from) && inEurope(to)) return env.VALHALLA_EU_URL;
   return env.VALHALLA_URL;
 }
@@ -298,15 +300,28 @@ const routes: FastifyPluginAsync = async (app) => {
        * LE PIETON EST EPARGNE, comme pour `input.avoid` quelques lignes plus haut et pour la
        * meme raison (point 5B du 21 novembre) : un barrage se franchit a pied, et une exclusion
        * dure peut rendre le trajet introuvable a quelqu'un qui voulait traverser la rue. */
+      /* La derniere requete acceptee : les sens interdits, plus bas, repartent d'elle pour ne pas
+       * perdre les detours que les routes barrees viennent d'obtenir. */
+      let dernierCorps = payload as Record<string, unknown>;
+      const demander = async (corps: Record<string, unknown>): Promise<unknown> => {
+        const r = await ask(corps);
+        if (!r.ok) return null;
+        return (await r.json()) as unknown;
+      };
+      if (evitementsAbandonnes) {
+        const { exclude_locations: _illisibles, ...sans } = dernierCorps;
+        dernierCorps = sans;
+      }
+
       const resultat = await contournerLesBlocages({
         premiere,
         corps: payload as Record<string, unknown>,
         dejaExclus: evitementsAbandonnes ? [] : input.avoid,
         actif: blocagesActifs() && input.mode !== 'pedestrian',
         appeler: async (corps) => {
-          const r = await ask(corps);
-          if (!r.ok) return null;
-          return (await r.json()) as unknown;
+          const r = await demander(corps);
+          if (r) dernierCorps = corps;
+          return r;
         },
         chercher: (wkt) => chercherBlocagesSurTrace(wkt),
       });
@@ -315,12 +330,25 @@ const routes: FastifyPluginAsync = async (app) => {
        * lit pas et ne s'en porte pas plus mal ; celle d'apres pourra afficher << route barree
        * signalee sur le trajet >> quand aucun detour n'existe. C'est le `blocage_ignore: true`
        * du document, en camelCase comme le reste de cette API. */
-      if (resultat.evites.length === 0 && !resultat.ignore) return resultat.reponse;
-      return {
-        ...(resultat.reponse as Record<string, unknown>),
-        blocagesEvites: resultat.evites,
-        blocageIgnore: resultat.ignore,
+      /* LES SENS INTERDITS, ENSUITE ET A PART — document de decembre 2026, paragraphe 8. Rien
+       * de ce qui precede ne change : on part du trajet deja contourne. << Voiture seulement :
+       * ces regles ne s'appliquent jamais aux calculs d'itineraire a pied. >> */
+      const sens = await contournerLesSensInterdits({
+        reponse: resultat.reponse,
+        corps: dernierCorps,
+        actif: sensInterditsActifs() && input.mode === 'auto',
+        appeler: demander,
+        chercher: (trajet) => actifsPresDuTrajet(async (q) => (await db.execute(q)) as unknown as unknown[], trajet),
+      });
+      const deplus = {
+        ...(resultat.evites.length > 0 || resultat.ignore
+          ? { blocagesEvites: resultat.evites, blocageIgnore: resultat.ignore }
+          : {}),
+        ...(sens.evites.length > 0 || sens.ignore
+          ? { sensInterditsEvites: sens.evites, sensInterditIgnore: sens.ignore }
+          : {}),
       };
+      return Object.keys(deplus).length === 0 ? sens.reponse : { ...(sens.reponse as Record<string, unknown>), ...deplus };
     },
   );
 

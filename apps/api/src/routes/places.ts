@@ -16,6 +16,7 @@ import { db } from '../db/client.js';
 import { env } from '../env.js';
 import { conflict, HttpError, notFound, parse } from '../lib/http.js';
 import { fetchLegacyAddresses, mergeLegacyAddresses, type SearchedPlace } from '../lib/legacyAddresses.js';
+import { sansLesRetirees } from '../lib/lieuxRetires.js';
 import { consommerCode } from './contributorCodes.js';
 
 /**
@@ -262,6 +263,26 @@ async function etatFiche(placeId: string): Promise<unknown | null> {
   return rows[0] ?? null;
 }
 
+/** Les fiches de l'ancien serveur, moins celles qu'on a supprimees dans l'application. Une panne
+ * ici ne doit pas couter une recherche : on rend alors la liste entiere. */
+async function oterLesRetirees(legacy: SearchedPlace[]): Promise<SearchedPlace[]> {
+  if (legacy.length === 0) return legacy;
+  try {
+    const ids = sql.join(legacy.map((p) => sql`${p.id}`), sql`, `);
+    const retires = (await db.execute(
+      sql`SELECT id FROM lieux_retires WHERE id IN (${ids})`,
+    )) as unknown as { id: string }[];
+    const noms = sql.join(legacy.map((p) => sql`win_normalize(${p.name})`), sql`, `);
+    const supprimees = (await db.execute(sql`
+      SELECT name, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, deleted_at::text AS "deletedAt"
+        FROM places WHERE deleted_at IS NOT NULL AND win_normalize(name) IN (${noms})
+    `)) as unknown as { name: string; lat: number; lon: number; deletedAt: string }[];
+    return sansLesRetirees(legacy, new Set(retires.map((r) => r.id)), supprimees);
+  } catch {
+    return legacy;
+  }
+}
+
 /** Mauvais codes de suppression toleres en 15 minutes avant blocage (point 3, decembre 2026). */
 const ESSAIS_SUPPRESSION_MAX = 5;
 
@@ -348,7 +369,10 @@ const routes: FastifyPluginAsync = async (app) => {
       LIMIT ${limit}
     `);
 
-    const items = mergeLegacyAddresses(rows as unknown as SearchedPlace[], await legacyPending);
+    const items = mergeLegacyAddresses(
+      rows as unknown as SearchedPlace[],
+      await oterLesRetirees(await legacyPending),
+    );
     return { items: items.slice(0, limit) };
   });
 
@@ -949,7 +973,17 @@ const routes: FastifyPluginAsync = async (app) => {
           AND deleted_at IS NULL
         RETURNING id
       `)) as unknown as unknown[];
-      if (rows.length === 0) throw notFound();
+      /* RIEN A SUPPRIMER CHEZ NOUS : la fiche vient de l'ancien serveur du site, ou elle a deja
+       * ete retiree et une copie en revient. On retient son identifiant, et la recherche ne la
+       * montre plus — voir lib/lieuxRetires.ts. */
+      if (rows.length === 0) {
+        if (!env.LEGACY_API_URL) throw notFound();
+        await db.execute(sql`
+          INSERT INTO lieux_retires (id, device_id) VALUES (${req.params.id}, ${req.deviceId!})
+          ON CONFLICT (id) DO NOTHING
+        `);
+        return { ok: true };
+      }
 
       await db.execute(sql`
         INSERT INTO moderation_log (entity_type, entity_id, action, before, device_id)

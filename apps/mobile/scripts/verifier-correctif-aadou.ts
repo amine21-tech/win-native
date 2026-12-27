@@ -628,7 +628,9 @@ verifier(
 );
 verifier(
   'les boutons En voiture / A pied sont intacts',
-  /t\('trip\.byCar'\)/.test(TRAJET) && /t\('trip\.onFoot'\)/.test(TRAJET),
+  /* Leur aspect a change le 27 decembre, a la demande du client ; leur role, non. */
+  /<SelecteurMode mode=\{mode\} onChange=\{onModeChange\} \/>/.test(TRAJET) &&
+    /'trip\.byCar' : 'trip\.onFoot'/.test(lire('src', 'components', 'SelecteurMode.tsx')),
 );
 verifier(
   "le bouton << C'est parti >> est intact",

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { IconePieton, IconeVoiture } from './IconesTransport';
+import { SelecteurMode } from './SelecteurMode';
 import { ecartDuree } from '../navigation/ecartDuree';
 import type { Route, RouteMode } from '../navigation/routing';
 import { voiePrincipale } from '../navigation/voiePrincipale';
@@ -127,37 +127,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
             </View>
           </View>
 
-          <View style={[styles.modes, { backgroundColor: colors.background }]}>
-            <Pressable
-              onPress={() => onModeChange('auto')}
-              style={[styles.modeBtn, mode === 'auto' && { backgroundColor: colors.accent }]}
-            >
-              {/* L'ICONE PREND LA COULEUR DU TEXTE, ce qu'un emoji ne sait pas faire : sur le
-                  fond vert du mode actif, 🚗 restait rouge. */}
-              <View style={styles.modeContenu}>
-                <IconeVoiture size={17} color={mode === 'auto' ? colors.accentText : colors.text} />
-                <Text style={[styles.modeLabel, { color: mode === 'auto' ? colors.accentText : colors.text }]}>
-                  {t('trip.byCar')}
-                </Text>
-              </View>
-            </Pressable>
-            <Pressable
-              onPress={() => onModeChange('pedestrian')}
-              style={[styles.modeBtn, mode === 'pedestrian' && { backgroundColor: colors.accent }]}
-            >
-              <View style={styles.modeContenu}>
-                <IconePieton
-                  size={17}
-                  color={mode === 'pedestrian' ? colors.accentText : colors.text}
-                />
-                <Text
-                  style={[styles.modeLabel, { color: mode === 'pedestrian' ? colors.accentText : colors.text }]}
-                >
-                  {t('trip.onFoot')}
-                </Text>
-              </View>
-            </Pressable>
-          </View>
+          <SelecteurMode mode={mode} onChange={onModeChange} />
           </>
           )}
 
@@ -312,12 +282,6 @@ const styles = StyleSheet.create({
   metricLabel: { fontSize: 10.5, fontWeight: '700' as const, letterSpacing: 0.3, textTransform: 'uppercase', marginTop: 2 },
   statutValeur: { fontSize: 15, fontWeight: '800' as const, letterSpacing: 0.2 },
   divider: { width: 1, marginVertical: 2 },
-  modes: { flexDirection: 'row', borderRadius: radius.md, padding: 4, marginTop: spacing.md, gap: 4 },
-  modeBtn: { flex: 1, borderRadius: radius.sm, paddingVertical: spacing.sm, alignItems: 'center' },
-  modeContenu: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  /* `textAlign` compte des que le libelle passe sur deux lignes : `alignItems` centre le BLOC
-   * de texte, pas ses lignes entre elles, et la seconde ligne resterait collee a gauche. */
-  modeLabel: { fontSize: 12.5, fontWeight: '700' as const, textAlign: 'center' as const },
   altRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   altChip: {
     flex: 1,
