@@ -64,14 +64,16 @@ export function longueurM(trace: readonly PointSens[]): number {
   return l;
 }
 
-/** Projection d'un point sur une ligne : distance, avance le long de la ligne, direction locale. */
+export type ProjectionLigne = { point: PointSens; distanceM: number; avanceM: number; cap: number };
+
+/** Projection d'un point sur une ligne : le point, sa distance, son avance, la direction locale. */
 export function projeterSurLigne(
   p: PointSens,
   ligne: readonly PointSens[],
-): { distanceM: number; avanceM: number; cap: number } | null {
+): ProjectionLigne | null {
   const kx = 111_320 * Math.cos((p[1] * Math.PI) / 180);
   const ky = 110_540;
-  let meilleur: { distanceM: number; avanceM: number; cap: number } | null = null;
+  let meilleur: ProjectionLigne | null = null;
   let avant = 0;
   for (let i = 1; i < ligne.length; i++) {
     const a = ligne[i - 1]!;
@@ -85,7 +87,12 @@ export function projeterSurLigne(
     const t = Math.max(0, Math.min(1, (ax * dx + ay * dy) / (l * l)));
     const d = Math.hypot(ax - t * dx, ay - t * dy);
     if (!meilleur || d < meilleur.distanceM) {
-      meilleur = { distanceM: d, avanceM: avant + t * l, cap: bearing(a[1], a[0], b[1], b[0]) };
+      meilleur = {
+        point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        distanceM: d,
+        avanceM: avant + t * l,
+        cap: bearing(a[1], a[0], b[1], b[0]),
+      };
     }
     avant += l;
   }

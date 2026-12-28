@@ -293,6 +293,44 @@ export function phraseRouteBloquee(lang: Language): string {
   return ROUTE_BLOQUEE[lang] ?? ROUTE_BLOQUEE.fr;
 }
 
+/** Bouchon, accident, inondation : la phrase dit LA CAUSE — document de decembre 2026, 2.4. */
+const INCIDENT: Record<Language, Record<'jam' | 'crash' | 'flood' | 'prudence', string>> = {
+  fr: {
+    jam: 'Bouchon évité, vous gagnez {n} minutes.',
+    crash: 'Accident évité, vous gagnez {n} minutes.',
+    flood: 'Route inondée devant, trajet modifié.',
+    prudence: 'Route inondée devant, soyez prudent.',
+  },
+  en: {
+    jam: 'Traffic jam avoided, you save {n} minutes.',
+    crash: 'Accident avoided, you save {n} minutes.',
+    flood: 'Flooded road ahead, route changed.',
+    prudence: 'Flooded road ahead, be careful.',
+  },
+  ar: {
+    jam: 'تم تجنب الازدحام، توفّر {n} دقائق.',
+    crash: 'تم تجنب الحادث، توفّر {n} دقائق.',
+    flood: 'طريق مغمور بالمياه أمامك، تم تغيير المسار.',
+    prudence: 'طريق مغمور بالمياه أمامك، توخَّ الحذر.',
+  },
+  dz: {
+    jam: 'تفادينا الزحمة، ربحت {n} دقايق.',
+    crash: 'تفادينا الأكسيدون، ربحت {n} دقايق.',
+    flood: 'الطريق غارقة قدامك، بدلنا الطريق.',
+    prudence: 'الطريق غارقة قدامك، رد بالك.',
+  },
+  kab: {
+    jam: 'Yettwattixer uẓaḥmur, tettarbaḥeḍ {n} n tesdatin.',
+    crash: 'Yettwattixer usehwu, tettarbaḥeḍ {n} n tesdatin.',
+    flood: 'Abrid yeččur d aman zdat-k, yettwabeddel ubrid.',
+    prudence: 'Abrid yeččur d aman zdat-k, ḥader.',
+  },
+};
+
+export function phraseIncident(lang: Language, raison: 'jam' | 'crash' | 'flood' | 'prudence', minutes: number): string {
+  return (INCIDENT[lang] ?? INCIDENT.fr)[raison].replace('{n}', String(minutes));
+}
+
 /**
  * Confirmation vocale qu'un nouvel itineraire est pret (point 15.A du client).
  *

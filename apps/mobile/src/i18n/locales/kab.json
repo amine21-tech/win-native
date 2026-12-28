@@ -504,6 +504,21 @@
     "back10": "Uɣal 10 n tesnatin",
     "forward10": "Ddu 10 n tesnatin"
   },
+  "incident": {
+    "nouveauTrajet": "Abrid amaynut",
+    "securite": "Taɣellist",
+    "evite_jam": "Yettwattixer uẓaḥmur: tettarbaḥeḍ {{duree}}",
+    "evite_crash": "Yettwattixer usehwu: tettarbaḥeḍ {{duree}}",
+    "evite_flood": "Abrid yeččur d aman zdat-k: yettwabeddel ubrid",
+    "tempsEnPlus": "+{{duree}}, akken ad nettixer i ubrid yeččuren d aman",
+    "prudence": "Abrid yeččur d aman zdat-k: ḥader",
+    "annuler": "Sefsex (eǧǧ aqbur)",
+    "fermeDans": "Ad yemdel deg {{s}} tsn",
+    "depart_jam": "Yella uẓaḥmur deg ubrid awezzlan akk. WIN yettak-d abrid i t-ittixren.",
+    "depart_crash": "Yella usehwu deg ubrid awezzlan akk. WIN yettak-d abrid i t-ittixren.",
+    "avec_jam": "S UẒAḤMUR",
+    "avec_crash": "S USEHWU"
+  },
   "sens": {
     "tuile": "Anekcum yegdel",
     "tuileSous": "Abrid n yiwet n tnila",
@@ -557,6 +572,7 @@
     "sameDuration": "Tanzagt yiwet",
     "carteRapide": "ARURAD",
     "carteAlt": "WAYEḌ {{n}}",
+    "conseille": "Yettuwelleh",
     "meilleur": "Yifen",
     "voirCarte": "Wali iberdan deg tkarḍa",
     "ficheComplete": "Akk talqayt",

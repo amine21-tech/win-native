@@ -1,6 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { latitude, longitude } from '@win/shared';
+import {
+  debutDuTrajet,
+  INONDATION_PROCHE_M,
+  jugerDetour,
+  latitude,
+  longitude,
+  NEARBY_RADIUS_M,
+  raisonPrincipale,
+  retardS,
+  type Incident,
+  type PointSens,
+} from '@win/shared';
 import { env } from '../env.js';
 import { HttpError, parse } from '../lib/http.js';
 import {
@@ -10,6 +21,8 @@ import {
 } from '../lib/blocagesValhalla.js';
 import { db } from '../db/client.js';
 import { actifsPresDuTrajet, contournerLesSensInterdits, sensInterditsActifs } from '../lib/sensInterdits.js';
+import { traceDeLaReponse } from '../lib/blocagesTrace.js';
+import { incidentsActifs, incidentsSurTrajet, inondationsSurTrace, passeEncoreDessus, zoneAEviter } from '../lib/incidents.js';
 import {
   optionsAuto,
   optionsBlocage,
@@ -94,6 +107,30 @@ const routeRequest = z.object({
    * habituels, et une application plus ancienne continue de fonctionner a l'identique.
    */
   blocage: z.boolean().default(false),
+
+  /**
+   * Zones a contourner : les incidents deja evites pendant ce trajet. Sans elles, un simple
+   * recalcul de sortie manquee ramenerait la voiture dans le bouchon qu'on vient de lui epargner.
+   */
+  zones: z.array(z.object({ lat: latitude, lon: longitude })).max(10).default([]),
+
+  /**
+   * << Des le depart : si le trajet le plus court traverse un bouchon ou un accident signale, WIN
+   * propose directement le trajet qui l'evite. >> Demande par l'apercu seul : une application plus
+   * ancienne, qui ne sait pas afficher les deux cartes, recoit exactement la reponse d'hier.
+   */
+  avecIncidents: z.boolean().default(false),
+});
+
+type RouteInput = z.infer<typeof routeRequest>;
+
+/** Demande de la navigation en cours : << verifier chaque navigation >>. */
+const incidentsRequest = routeRequest.extend({
+  /** Le trajet DEVANT le conducteur, longitude d'abord. */
+  trace: z.array(z.tuple([longitude, latitude])).min(2).max(5000),
+  tempsRestantS: z.number().min(0),
+  /** << Annuler remet l'ancien trajet, et l'incident est ignore pour cette navigation. >> */
+  ignores: z.array(z.string().uuid()).max(200).default([]),
 });
 
 /**
@@ -155,12 +192,31 @@ export function valhallaFor(from: { lat: number; lon: number }, to: { lat: numbe
  * telephone. Plutot que de l'ouvrir sur l'exterieur, l'API l'expose derriere
  * son propre controle de debit. Valhalla lui-meme reste inchange.
  */
+const lireBase = async (q: Parameters<typeof db.execute>[0]) => (await db.execute(q)) as unknown as unknown[];
+
+/** La boucle des routes barrees cherche avec une ligne WKT ; nos regles lisent des points. */
+const pointsDuWkt = (wkt: string): PointSens[] =>
+  wkt.slice(wkt.indexOf('(') + 1, -1).split(',').map((p) => p.split(' ').map(Number) as PointSens);
+
+const trajetDe = (reponse: unknown): PointSens[] => traceDeLaReponse(reponse).map(([lon, lat]) => [lon, lat]);
+const dureeDe = (reponse: unknown): number =>
+  (reponse as { trip?: { summary?: { time?: number } } } | null)?.trip?.summary?.time ?? Infinity;
+
 const routes: FastifyPluginAsync = async (app) => {
-  app.post(
-    '/routing/route',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
-    async (req) => {
-      const input = parse(routeRequest, req.body);
+  /**
+   * UN ITINERAIRE, AVEC TOUT CE QUE WIN SAIT : routes barrees, inondations, sens interdits.
+   *
+   * C'etait le corps de la route `/routing/route` ; il en est sorti le 28 decembre pour servir
+   * aussi aux detours d'incident, qui doivent respecter exactement les memes regles.
+   *
+   * `obligatoires` : combien des DERNIERES zones doivent vraiment etre evitees. Si le moteur n'y
+   * arrive pas, on rend `null` au lieu de se rabattre sur un trajet qui les traverse. C'est ce que veut un DETOUR ; un recalcul ordinaire,
+   * lui, prefere un trajet imparfait a pas de trajet.
+   */
+  const calculer = async (input: RouteInput, obligatoires = 0): Promise<Record<string, unknown> | null> => {
+      const zones = input.mode === 'auto' ? input.zones.map((z) => zoneAEviter(z, [input.from, input.to])) : [];
+      if (obligatoires > 0 && zones.slice(-obligatoires).some((z) => z === null)) return null;
+      const carres = zones.filter((z): z is PointSens[] => z !== null);
 
       const payload = {
         locations: [
@@ -201,6 +257,7 @@ const routes: FastifyPluginAsync = async (app) => {
         ...(input.avoid.length > 0 && input.mode !== 'pedestrian'
           ? { exclude_locations: input.avoid.map((p) => ({ lat: p.lat, lon: p.lon })) }
           : {}),
+        ...(carres.length > 0 ? { exclude_polygons: carres } : {}),
         directions_options: { units: 'kilometers', language: input.language },
       };
 
@@ -256,6 +313,18 @@ const routes: FastifyPluginAsync = async (app) => {
        * remettait dans `exclude_locations` : le moteur refusait donc chaque tentative, et
        * l'itineraire repartait marque << aucun detour possible >> alors qu'un detour existait.
        * Un point illisible du telephone aurait ainsi desarme le contournement entier. */
+      let zonesAbandonnees = false;
+      if (!response.ok && carres.length > 0) {
+        if (obligatoires > 0) return null;
+        const { exclude_polygons: _zones, ...sansZones } = payload as Record<string, unknown>;
+        try {
+          response = await ask(sansZones);
+          zonesAbandonnees = response.ok;
+        } catch {
+          // La reponse en echec d'origine est gardee : le message plus bas reste le bon.
+        }
+      }
+
       let evitementsAbandonnes = false;
       if (!response.ok && input.avoid.length > 0) {
         const { exclude_locations: _dropped, ...withoutAvoid } = payload as Record<string, unknown>;
@@ -303,8 +372,14 @@ const routes: FastifyPluginAsync = async (app) => {
       /* La derniere requete acceptee : les sens interdits, plus bas, repartent d'elle pour ne pas
        * perdre les detours que les routes barrees viennent d'obtenir. */
       let dernierCorps = payload as Record<string, unknown>;
+      const gardees: unknown[] = zonesAbandonnees ? [] : carres;
       const demander = async (corps: Record<string, unknown>): Promise<unknown> => {
-        const r = await ask(corps);
+        /* LES ZONES D'INCIDENT RESTENT DANS CHAQUE NOUVELLE TENTATIVE. Les detours qui suivent
+         * posent leurs propres carres a la place des notres ; on les remet a cote. */
+        const siens = ((corps['exclude_polygons'] as unknown[] | undefined) ?? []).filter((p) => !gardees.includes(p));
+        const tous = [...gardees, ...siens];
+        const { exclude_polygons: _remplaces, ...reste } = corps;
+        const r = await ask(tous.length > 0 ? { ...reste, exclude_polygons: tous } : reste);
         if (!r.ok) return null;
         return (await r.json()) as unknown;
       };
@@ -330,11 +405,27 @@ const routes: FastifyPluginAsync = async (app) => {
        * lit pas et ne s'en porte pas plus mal ; celle d'apres pourra afficher << route barree
        * signalee sur le trajet >> quand aucun detour n'existe. C'est le `blocage_ignore: true`
        * du document, en camelCase comme le reste de cette API. */
+      /* LES INONDATIONS CONFIRMEES — document de decembre 2026, point 1 : << le troncon inonde est
+       * exclu du calcul, comme une route barree >>. La meme boucle, donc, avec une autre question.
+       * Elle part du trajet deja contourne et garde ses exclusions. */
+      const inondation = await contournerLesBlocages({
+        premiere: resultat.reponse,
+        corps: dernierCorps,
+        dejaExclus: (dernierCorps['exclude_locations'] as { lat: number; lon: number }[] | undefined) ?? [],
+        actif: incidentsActifs() && input.mode === 'auto',
+        appeler: async (corps) => {
+          const r = await demander(corps);
+          if (r) dernierCorps = corps;
+          return r;
+        },
+        chercher: (wkt) => inondationsSurTrace(lireBase, pointsDuWkt(wkt)),
+      });
+
       /* LES SENS INTERDITS, ENSUITE ET A PART — document de decembre 2026, paragraphe 8. Rien
        * de ce qui precede ne change : on part du trajet deja contourne. << Voiture seulement :
        * ces regles ne s'appliquent jamais aux calculs d'itineraire a pied. >> */
       const sens = await contournerLesSensInterdits({
-        reponse: resultat.reponse,
+        reponse: inondation.reponse,
         corps: dernierCorps,
         actif: sensInterditsActifs() && input.mode === 'auto',
         appeler: demander,
@@ -344,11 +435,92 @@ const routes: FastifyPluginAsync = async (app) => {
         ...(resultat.evites.length > 0 || resultat.ignore
           ? { blocagesEvites: resultat.evites, blocageIgnore: resultat.ignore }
           : {}),
+        ...(inondation.evites.length > 0 || inondation.ignore
+          ? { inondationsEvitees: inondation.evites, inondationIgnoree: inondation.ignore }
+          : {}),
         ...(sens.evites.length > 0 || sens.ignore
           ? { sensInterditsEvites: sens.evites, sensInterditIgnore: sens.ignore }
           : {}),
       };
-      return Object.keys(deplus).length === 0 ? sens.reponse : { ...(sens.reponse as Record<string, unknown>), ...deplus };
+      return { ...(sens.reponse as Record<string, unknown>), ...deplus };
+  };
+
+  /**
+   * Un trajet qui evite ces incidents, ou `null` s'il n'y en a pas de raisonnable. Le resultat est
+   * RELU : un moteur a qui l'on interdit un carre peut encore froler l'incident par la rue d'a cote.
+   */
+  const detour = async (input: RouteInput, incidents: Incident[]): Promise<Record<string, unknown> | null> => {
+    const aEviter = incidents.slice(0, 10);
+    const r = await calculer(
+      { ...input, alternates: 0, avecIncidents: false, zones: [...input.zones, ...aEviter].slice(-10) },
+      aEviter.length,
+    );
+    return r && !passeEncoreDessus(trajetDe(r), incidents) ? r : null;
+  };
+
+  app.post(
+    '/routing/route',
+    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (req) => {
+      const input = parse(routeRequest, req.body);
+      const reponse = (await calculer(input))!;
+      if (!input.avecIncidents || input.mode !== 'auto' || !incidentsActifs()) return reponse;
+      /* JAMAIS DE PANNE : une base muette ou un detour introuvable laisse la reponse d'hier. */
+      try {
+        const fenetre = debutDuTrajet(trajetDe(reponse), NEARBY_RADIUS_M);
+        const incidents = await incidentsSurTrajet(lireBase, fenetre, ['jam', 'crash']);
+        if (incidents.length === 0) return reponse;
+        const mieux = await detour(input, incidents);
+        const retard = retardS(incidents);
+        if (!mieux || !jugerDetour(dureeDe(reponse), retard, dureeDe(mieux)).vaut) return reponse;
+        /* DEUX CARTES : le conseille d'abord, puis le trajet le plus court avec son bouchon. */
+        return {
+          ...mieux,
+          alternates: [{ trip: reponse['trip'], incident: { raison: raisonPrincipale(incidents), ids: incidents.map((i) => i.id), zones: incidents.map((i) => ({ lat: i.lat, lon: i.lon })), retardS: retard } }],
+        };
+      } catch {
+        return reponse;
+      }
+    },
+  );
+
+  /**
+   * << VERIFIER CHAQUE NAVIGATION >> — document de decembre 2026, point 1, paragraphe 3.2.
+   *
+   * C'EST LE TELEPHONE QUI DEMANDE, et non le serveur qui surveille : il n'y a pas de liste des
+   * navigations en cours ici, et le recalcul << Route barree >> marche deja ainsi. Le telephone
+   * recoit les signalements en direct, voit qu'il y en a un devant lui, et pose la question.
+   *
+   * TROIS REPONSES : rien a faire (objet vide) ; un detour a appliquer ; ou, pour une inondation
+   * toute proche sans autre chemin, << soyez prudent >>.
+   */
+  app.post(
+    '/routing/incidents',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req) => {
+      const input = parse(incidentsRequest, req.body);
+      if (input.mode !== 'auto' || !incidentsActifs()) return {};
+      const fenetre = debutDuTrajet(input.trace, NEARBY_RADIUS_M);
+      const incidents = (await incidentsSurTrajet(lireBase, fenetre)).filter((i) => !input.ignores.includes(i.id));
+      if (incidents.length === 0) return {};
+
+      const mieux = await detour(input, incidents);
+      const inondation = incidents.find((i) => i.kind === 'flood');
+      if (!mieux) {
+        return inondation && inondation.avanceM <= INONDATION_PROCHE_M ? { prudence: true, ids: [inondation.id] } : {};
+      }
+      const { gainS, vaut } = jugerDetour(input.tempsRestantS, retardS(incidents), dureeDe(mieux));
+      if (!inondation && !vaut) return {};
+      return {
+        raison: raisonPrincipale(incidents),
+        ids: incidents.map((i) => i.id),
+        zones: incidents.map((i) => ({ lat: i.lat, lon: i.lon })),
+        gainS: Math.round(gainS),
+        /** << Avec le temps en plus >> : le detour compare au trajet, sans retard estime. */
+        ecartS: Math.round(dureeDe(mieux) - input.tempsRestantS),
+        annulable: !inondation,
+        trip: mieux['trip'],
+      };
     },
   );
 

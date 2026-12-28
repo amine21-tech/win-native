@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SelecteurMode } from './SelecteurMode';
+import { REPORT_EMOJI } from '../reports/kinds';
 import { ecartDuree } from '../navigation/ecartDuree';
 import type { Route, RouteMode } from '../navigation/routing';
 import { voiePrincipale } from '../navigation/voiePrincipale';
@@ -22,6 +23,7 @@ const BLEU_ETIQUETTE = '#4F7FB8';
 const OR_MEILLEUR = '#D4A017';
 const OR_CLAIR = '#FFE7A8';
 const BRUN = '#6B4400';
+const ROUGE_INCIDENT = '#C62828';
 
 /* LE DOUBLE CADRE DU 8 NOVEMBRE, point 7 : un cadre exterieur vert de 3 points en rayon 16, un
  * cadre interieur dore de 1,5 point en rayon 10, a 12 points du premier.
@@ -83,6 +85,7 @@ type Props = {
 export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode, onModeChange, onStart, colors, reduite = false, sansDepart = false }: Props) {
   const { t } = useTranslation();
   const selected = routes[selectedIndex];
+  const avecIncident = routes.find((r) => r.incident)?.incident;
 
   return (
     /* BORDURE VERTE SUPERIEURE (point 6). Trois points de vert en haut du cadre : c'est ce qui
@@ -131,6 +134,15 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
           </>
           )}
 
+          {/* << DES LE DEPART >> — document de decembre 2026, ecran 3. */}
+          {avecIncident ? (
+            <View style={styles.avis}>
+              <Text style={styles.avisTexte}>
+                {REPORT_EMOJI[avecIncident.raison]} {t(`incident.depart_${avecIncident.raison}`)}
+              </Text>
+            </View>
+          ) : null}
+
           {routes.length > 1 ? (
             <View style={styles.altRow}>
               {routes.map((r, i) => {
@@ -161,7 +173,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                     choisie ? styles.altChipChoisie : { borderColor: colors.border, backgroundColor: colors.surface },
                   ]}
                 >
-                  <View style={[styles.altBandeau, { backgroundColor: i === 0 ? VERT_TRACE : BLEU_TRACE }]} />
+                  <View style={[styles.altBandeau, { backgroundColor: i === 0 ? VERT_TRACE : r.incident ? ROUGE_INCIDENT : BLEU_TRACE }]} />
                   {choisie ? (
                     <View style={styles.altCoche}>
                       <Text allowFontScaling={false} style={styles.altCocheTexte}>✓</Text>
@@ -175,11 +187,15 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                     adjustsFontSizeToFit
                     style={[
                       styles.altChipTitle,
-                      { color: i === 0 ? (choisie ? VERT_TRACE : colors.accent) : BLEU_ETIQUETTE },
+                      { color: r.incident ? ROUGE_INCIDENT : i === 0 ? (choisie ? VERT_TRACE : colors.accent) : BLEU_ETIQUETTE },
                       choisie && { marginRight: 18 },
                     ]}
                   >
-                    {i === 0 ? t('trip.carteRapide') : t('trip.carteAlt', { n: i })}
+                    {r.incident
+                      ? t(`incident.avec_${r.incident.raison}`)
+                      : i === 0
+                        ? t('trip.carteRapide')
+                        : t('trip.carteAlt', { n: i })}
                   </Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipDuree, { color: texte }]}>
                     {formatDuration(r.durationS)}
@@ -190,7 +206,9 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                       adjustsFontSizeToFit
                       style={[styles.altPastilleTexte, { color: i === 0 ? '#FFFFFF' : BRUN }]}
                     >
-                      {i === 0 ? `★ ${t('trip.meilleur')}` : (ecart ?? t('trip.sameDuration'))}
+                      {i === 0
+                        ? `★ ${t(avecIncident ? 'trip.conseille' : 'trip.meilleur')}`
+                        : (ecart ?? t('trip.sameDuration'))}
                     </Text>
                   </View>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipSub, { color: texte }]}>
@@ -302,6 +320,17 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
+  /* L'encadre orange des avertissements, celui de la maquette. */
+  avis: {
+    borderWidth: 1.5,
+    borderColor: '#D98E2B',
+    backgroundColor: '#FFF0DB',
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    marginTop: spacing.sm,
+  },
+  avisTexte: { color: '#6B3B00', fontSize: 12, lineHeight: 16.5, fontWeight: '700' as const },
   altBandeau: { position: 'absolute', top: 0, left: 0, right: 0, height: 6 },
   altCoche: {
     position: 'absolute',

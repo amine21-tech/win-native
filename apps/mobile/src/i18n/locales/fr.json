@@ -504,6 +504,21 @@
     "back10": "Reculer de 10 secondes",
     "forward10": "Avancer de 10 secondes"
   },
+  "incident": {
+    "nouveauTrajet": "Nouveau trajet",
+    "securite": "Sécurité",
+    "evite_jam": "Bouchon évité : vous gagnez {{duree}}",
+    "evite_crash": "Accident évité : vous gagnez {{duree}}",
+    "evite_flood": "Route inondée devant : trajet modifié",
+    "tempsEnPlus": "+{{duree}}, pour éviter la route sous l'eau",
+    "prudence": "Route inondée devant : soyez prudent",
+    "annuler": "Annuler (garder l'ancien)",
+    "fermeDans": "Se ferme dans {{s}} s",
+    "depart_jam": "Un bouchon est signalé sur le trajet le plus court. WIN vous propose un trajet qui l'évite.",
+    "depart_crash": "Un accident est signalé sur le trajet le plus court. WIN vous propose un trajet qui l'évite.",
+    "avec_jam": "AVEC BOUCHON",
+    "avec_crash": "AVEC ACCIDENT"
+  },
   "sens": {
     "tuile": "Sens interdit",
     "tuileSous": "Rue à sens unique",
@@ -557,6 +572,7 @@
     "sameDuration": "Même durée",
     "carteRapide": "RAPIDE",
     "carteAlt": "ALTERN. {{n}}",
+    "conseille": "Conseillé",
     "meilleur": "Meilleur",
     "voirCarte": "Voir les trajets sur la carte",
     "ficheComplete": "Fiche complète",

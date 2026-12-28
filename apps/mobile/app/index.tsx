@@ -55,6 +55,8 @@ import { decouper } from '../src/navigation/troncons';
 import { CONTOUR_TRACE, selonZoom } from '../src/navigation/reglageTraces';
 import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
 import { voiePrincipale } from '../src/navigation/voiePrincipale';
+import { useIncidentsTrajet } from '../src/navigation/useIncidentsTrajet';
+import { BandeauIncident } from '../src/components/BandeauIncident';
 import { BulleTrajet } from '../src/components/BulleTrajet';
 import { PlaceSheet, type SelectedPlace } from '../src/components/PlaceSheet';
 import { ProfilePanel } from '../src/components/ProfilePanel';
@@ -1197,9 +1199,10 @@ export default function MapScreen() {
    * Entre-temps le signalement n'est pas perdu pour autant : il est EN ATTENTE, affiche sur la
    * carte des le premier temoin, simplement sans effet sur les itineraires.
    *
-   * L'INONDATION N'EST PAS CONCERNEE. Le client ne parle que de la route bloquee, et une route
-   * sous l'eau n'a pas besoin d'un second temoin : personne ne signale une inondation par
-   * erreur, et s'y engager ne se repare pas.
+   * L'INONDATION EST PARTIE D'ICI LE 28 DECEMBRE. Elle etait evitee des le premier temoin ; le
+   * document « Recalcul » demande deux temoins pour elle aussi, et << un seul signalement ne
+   * declenche rien >>. C'est le serveur qui l'ecarte maintenant, de TOUS les trajets en voiture —
+   * voir inondationsSurTrace dans l'API.
    */
   /* UN SEGMENT EN REOUVERTURE PROVISOIRE NE DETOURNE PLUS PERSONNE — point H, phase 2.
    *
@@ -1212,19 +1215,22 @@ export default function MapScreen() {
    * conducteur voit le symbole << route barree >>, il decide, et c'est a lui qu'on demandera si
    * elle etait praticable. Le faire disparaitre d'un coup aurait donne une route rendue a la
    * circulation sans que personne l'ait verifiee. */
+  /** Bouchons, accidents et inondations evites pendant ce trajet, et ceux que le conducteur a
+   * choisi de traverser. Vides a la fin du guidage. */
+  const zonesIncidentsRef = useRef<{ lat: number; lon: number }[]>([]);
+  const incidentsIgnoresRef = useRef<Set<string>>(new Set());
+
   const avoidPoints = useCallback(() => {
     const retenus = liveReportsRef.current.filter(
       (r) =>
-        r.kind === 'flood' ||
-        (bloqueLaRoute(r.kind) &&
-          blocageConfirme(r.temoins) &&
-          exclutLesItineraires(
-            phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 }),
-          )),
+        bloqueLaRoute(r.kind) &&
+        blocageConfirme(r.temoins) &&
+        exclutLesItineraires(phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 })),
     );
     return {
       points: retenus.slice(0, 20).map((r) => ({ lat: r.lat, lon: r.lon })),
       blocage: retenus.some((r) => bloqueLaRoute(r.kind)),
+      zones: zonesIncidentsRef.current,
     };
   }, []);
 
@@ -1390,6 +1396,37 @@ export default function MapScreen() {
     () => (nav.route && nav.progress ? traveledMeters(nav.route, nav.progress) : 0),
     [nav.route, nav.progress],
   );
+
+  /* BOUCHON, ACCIDENT, INONDATION DEVANT — document de decembre 2026, point 1. */
+  const incidents = useIncidentsTrajet({
+    actif: navigating && routeMode === 'auto',
+    position,
+    destination: navDestination,
+    route: nav.route,
+    avanceM: avanceSurTraceM,
+    tempsRestantS: nav.remaining?.durationS ?? null,
+    reports: liveReports,
+    lang,
+    getHeading: currentHeading,
+    zones: zonesIncidentsRef,
+    ignores: incidentsIgnoresRef,
+    appliquer: nav.appliquerTrajet,
+  });
+  /** << Rouge : portion avec bouchon evitee ; bleu : portion inondee evitee. >> Le temps du bandeau. */
+  const portionEviteeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    const a = incidents.annonce;
+    if (a?.type !== 'detour') return { type: 'FeatureCollection', features: [] };
+    return {
+      type: 'FeatureCollection',
+      features: decouper([a.ancien.geometry, a.nouveau.geometry])
+        .propres(0, [1])
+        .map((coordinates) => ({
+          type: 'Feature' as const,
+          properties: { couleur: a.raison === 'flood' ? '#1E5FB8' : '#D32F2F' },
+          geometry: { type: 'LineString' as const, coordinates },
+        })),
+    };
+  }, [incidents.annonce]);
 
   /**
    * POSITION DE CHAQUE SIGNALEMENT LE LONG DU TRACE, en metres depuis le depart.
@@ -1758,6 +1795,7 @@ ${t(`report.badge_${report.kind}`)}`,
             /* Rien n'est estompe tant que le plus rapide est retenu : les alternatifs doivent
              * d'abord se voir. Ils palissent quand on en a choisi un autre. */
             estompe: !isPrimary && selectedRouteIndex !== 0,
+            incident: r.incident !== undefined,
           },
           geometry: isPrimary
             ? { type: 'LineString', coordinates: r.geometry }
@@ -3002,6 +3040,11 @@ ${t(`report.badge_${report.kind}`)}`,
       setTnSheetOpen(true);
       return;
     }
+    /* QUI PART << AVEC BOUCHON >> L'A CHOISI : on ne le detournera pas trente secondes plus tard.
+     * Qui part sur le conseille garde la zone en memoire : un recalcul ne l'y ramenera pas. */
+    const avec = previewRoutes.find((r) => r.incident)?.incident;
+    incidentsIgnoresRef.current = new Set(chosen?.incident?.ids ?? []);
+    zonesIncidentsRef.current = avec && !chosen?.incident ? avec.zones : [];
     setNavDestination(destinationNavDepuis(selectedPlace));
     setNavInitialRoute(chosen);
     // La duree ANNONCEE au depart est retenue ici, pas relue a l'arrivee : un recalcul en
@@ -3026,6 +3069,8 @@ ${t(`report.badge_${report.kind}`)}`,
     setNavInitialRoute(null);
     setAltNav([]);
     setAltNavChoisi(null);
+    zonesIncidentsRef.current = [];
+    incidentsIgnoresRef.current.clear();
     // Fin de trajet : la carte revient a plat, nord en haut. Sans cela elle reste inclinee et
     // tournee dans la derniere direction suivie, ce qui n'a plus aucun sens une fois arrete.
     cameraRef.current?.setStop({ bearing: 0, pitch: 0, duration: 400 });
@@ -3656,7 +3701,8 @@ ${t(`report.badge_${report.kind}`)}`,
             filter={['==', ['get', 'kind'], 'alt']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': routeColors.alt,
+              /* Le trajet << avec bouchon >> est rouge la ou il quitte le conseille. */
+              'line-color': ['case', ['==', ['get', 'incident'], true], '#D32F2F', routeColors.alt] as unknown as string,
               'line-width': selonZoom('alternatif') as unknown as LineWidth,
               /* `== true` ET NON `['get', 'estompe']` SEUL. Sur un trace qui ne porterait pas la
                  propriete, `get` rend `null`, et une condition nulle fait refuser l'expression a
@@ -3757,6 +3803,18 @@ ${t(`report.badge_${report.kind}`)}`,
             />
           </GeoJSONSource>
         ) : null}
+
+        {/* LA PORTION QU'ON VIENT D'EVITER, en pointilles, tant que le bandeau est la. */}
+        <GeoJSONSource key={`evitee-${routeAnchorId ?? 'dessus'}`} id="portion-evitee" data={portionEviteeGeoJson}>
+          <Layer
+            id="portion-evitee-ligne"
+            type="line"
+            source="portion-evitee"
+            beforeId={routeAnchorId}
+            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            paint={{ 'line-color': ['get', 'couleur'] as unknown as string, 'line-width': 6, 'line-opacity': 0.75, 'line-dasharray': [0.1, 1.8] }}
+          />
+        </GeoJSONSource>
 
         {/* LES POINTS BLANCS DU TRACE PRINCIPAL — << points blancs espaces le long du trace >>.
             Des cercles et non un caractere « • » : une couche de texte depend des polices du
@@ -4578,7 +4636,15 @@ ${t(`report.badge_${report.kind}`)}`,
           onFermer={fermerQuestionSens}
         />
       ) : null}
-      {bandeauSens ? (
+      {incidents.annonce ? (
+        <BandeauIncident
+          annonce={incidents.annonce}
+          haut={(navBounds.bannerBottom || insets.top) + spacing.sm}
+          onAnnuler={incidents.annuler}
+          onFermer={incidents.fermer}
+        />
+      ) : null}
+      {bandeauSens && !incidents.annonce ? (
         <BandeauSensPris haut={(navBounds.bannerBottom || insets.top) + spacing.sm} onFin={fermerBandeauSens} />
       ) : null}
       <FeuilleSensSignale

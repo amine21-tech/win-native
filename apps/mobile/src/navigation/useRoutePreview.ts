@@ -33,6 +33,7 @@ export function useRoutePreview(from: Coords | null, to: Coords | null, mode: Ro
         narrationLanguage: lang === 'en' ? 'en-US' : 'fr-FR',
         alternates: 2,
         prefs,
+        avecIncidents: mode === 'auto',
       }),
   });
 }

@@ -222,6 +222,10 @@ verifier(
     '1200,1300',
   'sinon un seul trait bleu porterait deux bulles',
 );
+verifier(
+  'LE TRAJET « AVEC BOUCHON » EST TOUJOURS MONTRE, meme presque identique au conseille',
+  ecarterDoublons(suivi, [{ ...memeChemin, durationS: 900, incident: { raison: 'jam', ids: ['a'], zones: [], retardS: 480 } }, autreChemin]).length === 2,
+);
 /* LE POINT UNIQUE EST LOIN DE LA ROUTE, ET CE DETAIL EST TOUT LE CONTROLE. Pose SUR le trajet
  * suivi, il etait de toute facon ecarte comme doublon — la part commune d'un seul point
  * confondu vaut cent pour cent. Le refus venait donc d'un autre filtre que celui qu'on
@@ -729,11 +733,11 @@ verifier(
 );
 verifier(
   'les trois cartes portent le style du document',
-  /t\('trip\.carteRapide'\) : t\('trip\.carteAlt', \{ n: i \}\)/.test(cartes) &&
+  /\? t\('trip\.carteRapide'\)\s*: t\('trip\.carteAlt', \{ n: i \}\)/.test(cartes) &&
     /FOND_CHOISI = '#F2F8F4'/.test(cartes) && /altChipChoisie: \{\s*borderWidth: 3,\s*borderColor: VERT_TRACE/.test(cartes) &&
     /altChip: \{\s*flex: 1,\s*borderWidth: 2,\s*borderRadius: 18/.test(cartes) &&
     /altBandeau: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 6 \}/.test(cartes) &&
-    /backgroundColor: i === 0 \? VERT_TRACE : BLEU_TRACE/.test(cartes) && /BLEU_TRACE = '#6F95C4'/.test(cartes),
+    /backgroundColor: i === 0 \? VERT_TRACE : r\.incident \? ROUGE_INCIDENT : BLEU_TRACE/.test(cartes) && /BLEU_TRACE = '#6F95C4'/.test(cartes),
 );
 const uneCarte = bloc(cartes, 'styles.altChip,', '</Pressable>');
 verifier(
@@ -745,7 +749,7 @@ verifier(
   'corps des textes, pastille et coche du document',
   /altChipTitle: \{ fontSize: 9\.5/.test(cartes) && /altChipDuree: \{ fontSize: 22/.test(cartes) &&
     /altChipSub: \{ fontSize: 13/.test(cartes) && /altChipVia: \{ fontSize: 10\.5/.test(cartes) &&
-    /backgroundColor: i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\('trip\.meilleur'\)\}`/.test(cartes) &&
+    /backgroundColor: i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\(avecIncident \? 'trip\.conseille' : 'trip\.meilleur'\)\}`/.test(cartes) &&
     /\{choisie \? \(\s*<View style=\{styles\.altCoche\}>/.test(cartes),
 );
 verifier(

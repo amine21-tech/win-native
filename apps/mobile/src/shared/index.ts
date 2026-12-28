@@ -11,5 +11,6 @@ export * from './routing';
 export * from './alertes';
 export * from './probation';
 export * from './sensInterdit';
+export * from './incidents';
 export * from './wilayas';
 export * from './tarifs';

@@ -137,6 +137,9 @@ jobs:
       - name: Un sens interdit ferme un seul sens, et seulement aux voitures
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-sens-interdit.ts
 
+      - name: Un bouchon ne detourne que si le gain est net, une inondation toujours
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-incidents.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

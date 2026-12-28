@@ -25,7 +25,7 @@ type RawTrip = {
   summary: { time: number; length: number };
 };
 
-type RawRouteResponse = { trip: RawTrip; alternates?: { trip: RawTrip }[] };
+type RawRouteResponse = { trip: RawTrip; alternates?: { trip: RawTrip; incident?: Route['incident'] }[] };
 
 /* LES MASQUES DE VOIES VIVENT DANS voies.ts, un module sans aucune dependance : les scripts
  * de verification ont besoin de leurs valeurs, et importer ce fichier-ci leur ferait charger le
@@ -87,6 +87,12 @@ export type Route = {
    * `geometry`). Calculee une fois a la reception de l'itineraire : elle transforme le
    * calcul de la distance restante, a chaque seconde, en deux soustractions. */
   cumulativeM: number[];
+  /**
+   * Ce trajet traverse un bouchon ou un accident signale — << des le depart >>. Son retard estime
+   * est DEJA dans `durationS` : c'est la duree qu'on affiche, trente-quatre minutes et non
+   * vingt-six. Absent partout ailleurs.
+   */
+  incident?: { raison: 'jam' | 'crash'; ids: string[]; zones: { lat: number; lon: number }[]; retardS: number };
 };
 
 /** Longueur planaire d'un segment, en metres. A l'echelle d'un troncon de route,
@@ -171,6 +177,10 @@ export async function fetchRoute(opts: {
    * berline passe.
    */
   blocage?: boolean;
+  /** Zones d'incident deja evitees pendant ce trajet (document de decembre 2026). */
+  zones?: { lat: number; lon: number }[];
+  /** << Des le depart >> : proposer un trajet qui evite un bouchon ou un accident signale. */
+  avecIncidents?: boolean;
 }): Promise<{ primary: Route; alternates: Route[] }> {
   const data = await api<RawRouteResponse>('/routing/route', {
     /* UNE ECHEANCE PLUS COURTE QUE LE FILET GENERAL, parce qu'un conducteur attend.
@@ -204,12 +214,81 @@ export async function fetchRoute(opts: {
       quick: opts.quick ?? false,
       avoid: opts.avoid ?? [],
       blocage: opts.blocage ?? false,
+      zones: opts.zones ?? [],
+      avecIncidents: opts.avecIncidents ?? false,
     },
   });
   const narration = opts.narrationLanguage === 'en-US' ? 'en' : 'fr';
   return {
     primary: normalize(data.trip, narration),
-    alternates: (data.alternates ?? []).map((a) => normalize(a.trip, narration)),
+    alternates: (data.alternates ?? []).map((a) => {
+      const r = normalize(a.trip, narration);
+      return a.incident ? { ...r, durationS: r.durationS + a.incident.retardS, incident: a.incident } : r;
+    }),
+  };
+}
+
+export type Detour =
+  | { type: 'prudence'; ids: string[] }
+  | {
+      type: 'detour';
+      raison: 'jam' | 'crash' | 'flood';
+      ids: string[];
+      zones: { lat: number; lon: number }[];
+      gainS: number;
+      ecartS: number;
+      annulable: boolean;
+      route: Route;
+    };
+
+/**
+ * Y a-t-il un incident confirme devant, et un detour qui vaille la peine ? `null` quand il n'y a
+ * rien a faire — le cas ordinaire. Un serveur pas encore mis a jour repond 404 : l'appelant le
+ * prend pour une absence de reseau, et rien ne change.
+ */
+export async function demanderDetour(opts: {
+  from: { lat: number; lon: number };
+  to: { lat: number; lon: number };
+  narrationLanguage: 'fr-FR' | 'en-US';
+  heading?: number;
+  prefs: { profil: ProfilItineraire };
+  trace: [number, number][];
+  tempsRestantS: number;
+  zones: { lat: number; lon: number }[];
+  ignores: string[];
+}): Promise<Detour | null> {
+  const { prefs, narrationLanguage, ...reste } = opts;
+  const r = await api<{
+    prudence?: boolean;
+    raison?: 'jam' | 'crash' | 'flood';
+    ids?: string[];
+    zones?: { lat: number; lon: number }[];
+    gainS?: number;
+    ecartS?: number;
+    annulable?: boolean;
+    trip?: RawTrip;
+  }>('/routing/incidents', {
+    method: 'POST',
+    timeoutMs: 16_000,
+    body: {
+      ...reste,
+      mode: 'auto',
+      language: narrationLanguage,
+      profil: prefs.profil,
+      autoroute: prefs.profil !== 'sansAutoroute',
+    },
+  });
+  if (r.prudence) return { type: 'prudence', ids: r.ids ?? [] };
+  if (!r.trip || !r.raison) return null;
+  return {
+    type: 'detour',
+    raison: r.raison,
+    ids: r.ids ?? [],
+    zones: r.zones ?? [],
+    gainS: r.gainS ?? 0,
+    ecartS: r.ecartS ?? 0,
+    annulable: r.annulable === true,
+    route: normalize(r.trip, narrationLanguage === 'en-US' ? 'en' : 'fr'),
   };
 }
 

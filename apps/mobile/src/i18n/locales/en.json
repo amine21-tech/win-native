@@ -504,6 +504,21 @@
     "back10": "Back 10 seconds",
     "forward10": "Forward 10 seconds"
   },
+  "incident": {
+    "nouveauTrajet": "New route",
+    "securite": "Safety",
+    "evite_jam": "Traffic jam avoided: you save {{duree}}",
+    "evite_crash": "Accident avoided: you save {{duree}}",
+    "evite_flood": "Flooded road ahead: route changed",
+    "tempsEnPlus": "+{{duree}}, to avoid the flooded road",
+    "prudence": "Flooded road ahead: be careful",
+    "annuler": "Cancel (keep the old one)",
+    "fermeDans": "Closes in {{s}} s",
+    "depart_jam": "A traffic jam is reported on the shortest route. WIN suggests a route that avoids it.",
+    "depart_crash": "An accident is reported on the shortest route. WIN suggests a route that avoids it.",
+    "avec_jam": "WITH JAM",
+    "avec_crash": "WITH ACCIDENT"
+  },
   "sens": {
     "tuile": "No entry",
     "tuileSous": "One-way street",
@@ -557,6 +572,7 @@
     "sameDuration": "Same duration",
     "carteRapide": "FASTEST",
     "carteAlt": "ALTERN. {{n}}",
+    "conseille": "Recommended",
     "meilleur": "Best",
     "voirCarte": "See the routes on the map",
     "ficheComplete": "Full details",

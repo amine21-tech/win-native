@@ -138,9 +138,12 @@ export function partCommune(
  * rien afficher de plus >>. Montrer un alternatif qui n'en est pas serait une promesse fausse.
  */
 export function ecarterDoublons(suivi: Route, candidats: Route[]): Route[] {
-  const gardes: Route[] = [];
+  /* LE TRAJET << AVEC BOUCHON >> EST TOUJOURS MONTRE, a cote de celui qui l'evite : c'est le sens
+   * meme des deux cartes. Il partage souvent presque toute sa route avec lui — le detour peut ne
+   * faire que trois cents metres. */
+  const gardes: Route[] = candidats.filter((c) => c.incident).slice(0, MAX_ALTERNATIFS);
   const tries = candidats
-    .filter((c) => c.geometry.length >= 2)
+    .filter((c) => !c.incident && c.geometry.length >= 2)
     .filter((c) => c.durationS >= suivi.durationS - ECART_DUREE_MIN_S)
     .sort((x, y) => x.durationS - y.durationS);
   for (const c of tries) {

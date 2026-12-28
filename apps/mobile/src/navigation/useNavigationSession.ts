@@ -210,6 +210,8 @@ export function useNavigationSession(params: {
     points: { lat: number; lon: number }[];
     /** Au moins un de ces points est une route bloquee CONFIRMEE (point 12 du client). */
     blocage: boolean;
+    /** Bouchons et accidents deja evites : un recalcul ne doit pas y ramener. */
+    zones: { lat: number; lon: number }[];
   };
 }) {
   const {
@@ -370,7 +372,7 @@ export function useNavigationSession(params: {
      */
     async (from: Coords, premier = false, silencieux = false) => {
       if (!destination) return;
-      const evitement = getAvoidRef.current?.() ?? { points: [], blocage: false };
+      const evitement = getAvoidRef.current?.() ?? { points: [], blocage: false, zones: [] };
       if (!silencieux) {
         setRecalculating(true);
         setRecalculLent(false);
@@ -404,6 +406,7 @@ export function useNavigationSession(params: {
           /* Un contournement de route bloquee n'est pas un recalcul ordinaire : il exige la
            * nationale et refuse les pistes (point 12 du client, 28 octobre). */
           blocage: evitement.blocage,
+          zones: evitement.zones,
         });
         setError(false);
         applyRoute(primary);
@@ -441,7 +444,7 @@ export function useNavigationSession(params: {
   const preparerRepli = useCallback(
     async (depart: Coords, pour: number) => {
       if (!destination) return;
-      const evitement = getAvoidRef.current?.() ?? { points: [], blocage: false };
+      const evitement = getAvoidRef.current?.() ?? { points: [], blocage: false, zones: [] };
       repliRef.current = { pour, route: null, enCours: true };
       try {
         const { primary } = await fetchRoute({
@@ -454,6 +457,7 @@ export function useNavigationSession(params: {
           quick: true,
           avoid: evitement.points,
           blocage: evitement.blocage,
+          zones: evitement.zones,
         });
         // La sortie visee a pu changer pendant l'appel : on ne garde le resultat que s'il
         // concerne toujours celle qu'on surveille.
