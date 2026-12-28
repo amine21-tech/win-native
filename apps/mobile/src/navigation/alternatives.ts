@@ -144,8 +144,10 @@ export function ecarterDoublons(suivi: Route, candidats: Route[]): Route[] {
   const gardes: Route[] = candidats.filter((c) => c.incident).slice(0, MAX_ALTERNATIFS);
   const tries = candidats
     .filter((c) => !c.incident && c.geometry.length >= 2)
-    .filter((c) => c.durationS >= suivi.durationS - ECART_DUREE_MIN_S)
-    .sort((x, y) => x.durationS - y.durationS);
+    /* UN TRAJET << A VERIFIER >> A LE DROIT D'ETRE PLUS RAPIDE : c'est meme souvent pour cela qu'il
+     * existe. Il est montre, en dernier. */
+    .filter((c) => c.surface?.aVerifier || c.durationS >= suivi.durationS - ECART_DUREE_MIN_S)
+    .sort((x, y) => Number(x.surface?.aVerifier ?? false) - Number(y.surface?.aVerifier ?? false) || x.durationS - y.durationS);
   for (const c of tries) {
     if (gardes.length === MAX_ALTERNATIFS) break;
     /* CONTRE LE SUIVI, ET CONTRE LES ALTERNATIFS DEJA GARDES. Depuis que les parties communes ne

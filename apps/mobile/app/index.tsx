@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit } from '../src/shared';
+import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -48,7 +48,7 @@ import {
   rgba,
   type BandeTrafic as BandeTraficPartagee,
 } from '../src/navigation/degradeTrace';
-import { portionsTrafic, resteAParcourir, tronconsQueue } from '../src/navigation/comete';
+import { portionDuTrace, portionsTrafic, resteAParcourir, tronconsQueue } from '../src/navigation/comete';
 import { ecarterDoublons } from '../src/navigation/alternatives';
 import { placerBulles, pointsDeSens, tracePlusProche, type Cadre, type Marges } from '../src/navigation/bulles';
 import { decouper } from '../src/navigation/troncons';
@@ -56,7 +56,9 @@ import { CONTOUR_TRACE, selonZoom } from '../src/navigation/reglageTraces';
 import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
 import { voiePrincipale } from '../src/navigation/voiePrincipale';
 import { useIncidentsTrajet } from '../src/navigation/useIncidentsTrajet';
+import { useRouteDeTerre } from '../src/navigation/useRouteDeTerre';
 import { BandeauIncident } from '../src/components/BandeauIncident';
+import { arrondi, FeuilleRouteDeTerre } from '../src/components/FeuilleRouteDeTerre';
 import { BulleTrajet } from '../src/components/BulleTrajet';
 import { PlaceSheet, type SelectedPlace } from '../src/components/PlaceSheet';
 import { ProfilePanel } from '../src/components/ProfilePanel';
@@ -553,6 +555,7 @@ const MAP_IMAGES = {
   'destination-pin': require('../assets/map/destination-pin.png'),
   'sens-interdit': IMAGE_SENS_INTERDIT,
   'fleche-interdite': require('../assets/map/fleche-interdite.png'),
+  'attention-terre': require('../assets/map/attention-terre.png'),
   /* LES PICTOGRAMMES DE SIGNALISATION (correction C1 du 31 octobre) vivent maintenant dans
    * src/map/pictos.ts : la carte d'alerte d'approche montre le MEME marqueur depuis le
    * 2 novembre, et deux tableaux d'images auraient fini par diverger. Les cles de style
@@ -1412,6 +1415,15 @@ export default function MapScreen() {
     ignores: incidentsIgnoresRef,
     appliquer: nav.appliquerTrajet,
   });
+  /* ROUTES DE TERRE — document de decembre 2026, point 2 : on previent, on ne recalcule pas. */
+  const surfaceNav = useRouteDeTerre({
+    actif: navigating && routeMode === 'auto',
+    route: nav.route,
+    avanceM: avanceSurTraceM,
+    lang,
+    onAnnonce: (m) => setToast(t('surface.annonce', { distance: formatDistance(arrondi(m)) })),
+  });
+
   /** << Rouge : portion avec bouchon evitee ; bleu : portion inondee evitee. >> Le temps du bandeau. */
   const portionEviteeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     const a = incidents.annonce;
@@ -1725,6 +1737,31 @@ ${t(`report.badge_${report.kind}`)}`,
     };
   }, [tracesChoix, rangVert]);
 
+  /** Les parties douteuses des trajets a l'ecran, et l'entree de chacune. */
+  const terreGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    const trajets: { route: Route; surface: Surface | undefined }[] = navigating
+      ? [
+          ...(nav.route && surfaceNav ? [{ route: nav.route, surface: surfaceNav }] : []),
+          ...altsVisibles.map((route) => ({ route, surface: route.surface })),
+        ]
+      : previewRoutes.map((route) => ({ route, surface: route.surface }));
+    return {
+      type: 'FeatureCollection',
+      features: trajets.flatMap(({ route, surface }) =>
+        surface?.aVerifier
+          ? surface.troncons.flatMap(([debut, fin]): GeoJSON.Feature[] => {
+              const points = portionDuTrace(route, debut, fin);
+              if (points.length < 2) return [];
+              return [
+                { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points } },
+                { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: points[0]! } },
+              ];
+            })
+          : [],
+      ),
+    };
+  }, [navigating, nav.route, surfaceNav, altsVisibles, previewRoutes]);
+
   const routeLinesGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (navigating) {
       if (!nav.route) return { type: 'FeatureCollection', features: [] };
@@ -2035,12 +2072,13 @@ ${t(`report.badge_${report.kind}`)}`,
     setAltNavChoisi(null);
     setAltNavEnCours(true);
     try {
-      const { alternates } = await fetchRoute({
+      const { primary, alternates } = await fetchRoute({
         from: { lat: position.lat, lon: position.lon },
         to: { lat: navDestination.lat, lon: navDestination.lon },
         mode: routeMode,
         narrationLanguage: lang === 'en' ? 'en-US' : 'fr-FR',
         alternates: 2,
+        avecSurface: routeMode === 'auto',
         heading: currentHeading() ?? undefined,
       });
       /* LA COMPARAISON SE FAIT CONTRE CE QUI RESTE, et non contre le trajet entier : le trajet
@@ -2050,7 +2088,9 @@ ${t(`report.badge_${report.kind}`)}`,
       const reste = resteAParcourir(suivi, avanceSurTraceM);
       const vrais = ecarterDoublons(
         { ...suivi, geometry: reste, durationS: nav.remaining?.durationS ?? suivi.durationS },
-        alternates,
+        /* Le principal en fait partie depuis que le serveur range les trajets : un goudronne peut
+         * etre passe devant. S'il est le trajet suivi, le filtre l'ecarte comme doublon. */
+        [primary, ...alternates],
       );
       setAltNavReste(reste);
       setAltNav(vrais);
@@ -2724,6 +2764,20 @@ ${t(`report.badge_${report.kind}`)}`,
    * pose sur le bleu, a vingt points du vert, touchait le vert et il ne se passait rien. << Si
    * plusieurs traces sont touches, prendre le plus proche du doigt >> — c'est fait ici.
    */
+  /**
+   * CHOISIR UN TRAJET AVANT LE DEPART — par sa carte, sa bulle ou son trace. << A la selection,
+   * afficher l'ecran 2 >> quand il est a verifier ET qu'un trajet goudronne existe.
+   */
+  const [terreOuverte, setTerreOuverte] = useState(false);
+  const rangGoudronne = previewRoutes.findIndex((r) => !r.surface?.aVerifier && !r.incident);
+  const choisirTrajet = useCallback(
+    (i: number) => {
+      setSelectedRouteIndex(i);
+      setTerreOuverte(previewRoutes[i]?.surface?.aVerifier === true && rangGoudronne >= 0);
+    },
+    [previewRoutes, rangGoudronne],
+  );
+
   const onTracePress = useCallback(
     (event: { nativeEvent: { lngLat?: [number, number]; features?: GeoJSON.Feature[] } }) => {
       /* Rang dans `tracesChoix` : en navigation, le trajet suivi est en tete. */
@@ -2743,9 +2797,9 @@ ${t(`report.badge_${report.kind}`)}`,
       /* EN ROULANT, ON PROPOSE : le panneau « Trajet choisi » demande confirmation. Toucher le
        * trajet qu'on suit deja, c'est renoncer a l'autre — comme « Annuler ». */
       if (navigating) setAltNavChoisi(rang === 0 ? null : rang - 1);
-      else setSelectedRouteIndex(rang);
+      else choisirTrajet(rang);
     },
-    [navigating, tracesChoix],
+    [navigating, tracesChoix, choisirTrajet],
   );
 
   /* LES BULLES, UNE PAR TRAJET : la duree, l'ecart pour un alternatif, et la distance. La place
@@ -2767,7 +2821,7 @@ ${t(`report.badge_${report.kind}`)}`,
         ...chiffres(r, i === 0 ? null : previewRoutes[0]!.durationS),
         principale: i === selectedRouteIndex,
         estompee: i !== selectedRouteIndex && selectedRouteIndex !== 0,
-        onPress: () => setSelectedRouteIndex(i),
+        onPress: () => choisirTrajet(i),
       }));
     }
     const reste = nav.remaining;
@@ -2802,6 +2856,7 @@ ${t(`report.badge_${report.kind}`)}`,
       distanceM: r.distanceM,
       ecart: ecartDuree(r.durationS - (nav.remaining?.durationS ?? r.durationS)) ?? t('trip.sameDuration'),
       via: via.nom === '' ? null : t(via.surAutoroute ? 'trip.viaAutoroute' : 'trip.via', { nom: via.nom }),
+      avis: r.surface?.aVerifier ? t('surface.avis') : null,
     };
   })();
 
@@ -3816,6 +3871,27 @@ ${t(`report.badge_${report.kind}`)}`,
           />
         </GeoJSONSource>
 
+        {/* LA PARTIE PEUT-ETRE NON GOUDRONNEE, en orange — maquette du point 2 : des pointilles, et
+            un « ! » a l'entree. Visible quand on choisit et quand on roule. */}
+        <GeoJSONSource key={`terre-${routeAnchorId ?? 'dessus'}`} id="route-terre" data={terreGeoJson}>
+          <Layer
+            id="route-terre-ligne"
+            type="line"
+            source="route-terre"
+            beforeId={routeAnchorId}
+            filter={['==', ['geometry-type'], 'LineString']}
+            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            paint={{ 'line-color': '#E8801A', 'line-width': 5, 'line-dasharray': [0.1, 1.8] }}
+          />
+          <Layer
+            id="route-terre-signe"
+            type="symbol"
+            source="route-terre"
+            filter={['==', ['geometry-type'], 'Point']}
+            layout={{ 'icon-image': 'attention-terre', 'icon-allow-overlap': true, 'icon-ignore-placement': true }}
+          />
+        </GeoJSONSource>
+
         {/* LES POINTS BLANCS DU TRACE PRINCIPAL — << points blancs espaces le long du trace >>.
             Des cercles et non un caractere « • » : une couche de texte depend des polices du
             serveur de tuiles, et disparait en silence quand il en manque une. */}
@@ -4624,6 +4700,17 @@ ${t(`report.badge_${report.kind}`)}`,
         />
       ) : null}
 
+      <FeuilleRouteDeTerre
+        trajet={terreOuverte && !navigating && selectedPlace ? (previewRoutes[selectedRouteIndex] ?? null) : null}
+        goudronne={previewRoutes[rangGoudronne] ?? null}
+        onGoudronne={() => choisirTrajet(rangGoudronne)}
+        onYAller={() => {
+          setTerreOuverte(false);
+          startNavigation();
+        }}
+        onFermer={() => setTerreOuverte(false)}
+      />
+
       {/* LES ECRANS DU SENS INTERDIT — voir components/SensInterdit.tsx. */}
       {questionSens && !signalementSens ? (
         <QuestionSensInterdit
@@ -4932,7 +5019,7 @@ ${t(`report.badge_${report.kind}`)}`,
           routeMode={routeMode}
           onRouteModeChange={setRouteMode}
           selectedRouteIndex={selectedRouteIndex}
-          onSelectRoute={setSelectedRouteIndex}
+          onSelectRoute={choisirTrajet}
           onStartNavigation={startNavigation}
           onHauteur={setHauteurFiche}
           onReduite={setFicheReduite}

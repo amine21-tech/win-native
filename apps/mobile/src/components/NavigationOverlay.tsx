@@ -105,6 +105,8 @@ type Props = {
     ecart: string;
     /** « Via … », absent quand la route n'a pas de nom. */
     via: string | null;
+    /** << Une partie du trajet peut ne pas etre goudronnee >>. */
+    avis?: string | null;
   } | null;
   /** Confirme le changement de trajet, sans quitter le guidage. */
   onPrendreTrajet?: () => void;
@@ -597,6 +599,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
             {trajetChoisi.via ? `${trajetChoisi.via} · ` : ''}
             {t('nav.etaLong')} {formatClock24(new Date(now.getTime() + trajetChoisi.durationS * 1000))}
           </Text>
+          {trajetChoisi.avis ? <Text style={styles.choixAvis}>⚠ {trajetChoisi.avis}</Text> : null}
           <View style={styles.choixBoutons}>
             <Pressable
               onPress={onAnnulerTrajet}
@@ -929,6 +932,7 @@ const styles = StyleSheet.create({
   choixValeur: { flex: 1, fontSize: 25, lineHeight: 31, fontWeight: '800' as const },
   choixEcart: { color: '#B4771E', fontSize: 14, fontWeight: '800' as const },
   choixDetail: { fontSize: 12.5, marginTop: 1 },
+  choixAvis: { color: '#C96A10', fontSize: 12, lineHeight: 16, fontWeight: '700' as const, marginTop: 4 },
   choixBoutons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   choixBouton: {
     height: 48,

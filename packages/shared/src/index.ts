@@ -8,5 +8,6 @@ export * from './alertes.js';
 export * from './probation.js';
 export * from './sensInterdit.js';
 export * from './incidents.js';
+export * from './surface.js';
 export * from './wilayas.js';
 export * from './tarifs.js';

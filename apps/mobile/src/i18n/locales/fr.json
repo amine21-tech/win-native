@@ -519,6 +519,18 @@
     "avec_jam": "AVEC BOUCHON",
     "avec_crash": "AVEC ACCIDENT"
   },
+  "surface": {
+    "aVerifier": "À vérifier",
+    "carteGoudron": "GOUDRON",
+    "avis": "Une partie du trajet peut ne pas être goudronnée (zone sans route numérotée ni habitation).",
+    "attention": "Attention :",
+    "explication": "ce trajet passe par une zone où la route peut être en terre ou en cailloux, sur environ {{distance}}. Ce n'est pas recommandé pour une voiture normale.",
+    "goudronExiste": "Un trajet goudronné existe : +{{duree}}.",
+    "goudronAussiRapide": "Un trajet goudronné existe, sans perdre de temps.",
+    "goudronne": "Trajet goudronné",
+    "yAller": "Y aller quand même",
+    "annonce": "Attention : route peut-être non goudronnée sur {{distance}}"
+  },
   "sens": {
     "tuile": "Sens interdit",
     "tuileSous": "Rue à sens unique",

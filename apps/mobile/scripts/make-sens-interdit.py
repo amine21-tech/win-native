@@ -44,6 +44,18 @@ def fleche(d, n):
         d.ellipse((x - e / 2, y - e / 2, x + e / 2, y + e / 2), fill=ROUGE)
 
 
+ORANGE = (232, 128, 26, 255)  # #E8801A
+
+
+def attention(d, n):
+    # Le << ! >> des routes peut-etre non goudronnees (point 2 du document « routes de terre »).
+    d.ellipse((n * .03, n * .03, n * .97, n * .97), fill=ORANGE)
+    d.ellipse((n * .13, n * .13, n * .87, n * .87), fill=BLANC)
+    d.rounded_rectangle((n * .44, n * .25, n * .56, n * .57), radius=n * .06, fill=ORANGE)
+    d.ellipse((n * .43, n * .63, n * .57, n * .77), fill=ORANGE)
+
+
+ecrire('attention-terre', 28, attention)
 ecrire('sens-interdit', 30, panneau)
 ecrire('fleche-interdite', 18, fleche)
 print('panneau et fleche ecrits')

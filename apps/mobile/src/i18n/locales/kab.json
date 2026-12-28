@@ -519,6 +519,18 @@
     "avec_jam": "S UẒAḤMUR",
     "avec_crash": "S USEHWU"
   },
+  "surface": {
+    "aVerifier": "I usenqed",
+    "carteGoudron": "S UGUḌRUN",
+    "avis": "Ahat yella uḥric n ubrid ur nesɛi ara aguḍrun (tamnaḍt mebla abrid s wuṭṭun wala ixxamen).",
+    "attention": "Ḥader:",
+    "explication": "abrid-agi yettɛedday seg temnaḍt anda abrid izmer ad yili d akal neɣ d iblaḍen, azal n {{distance}}. Ur yelhi ara i tkerrust tamagnut.",
+    "goudronExiste": "Yella ubrid s uguḍrun: +{{duree}}.",
+    "goudronAussiRapide": "Yella ubrid s uguḍrun, mebla aruḥu n wakud.",
+    "goudronne": "Abrid s uguḍrun",
+    "yAller": "Ddu ɣas akken",
+    "annonce": "Ḥader: ahat abrid ur yesɛi ara aguḍrun ɣef {{distance}}"
+  },
   "sens": {
     "tuile": "Anekcum yegdel",
     "tuileSous": "Abrid n yiwet n tnila",

@@ -293,6 +293,29 @@ export function phraseRouteBloquee(lang: Language): string {
   return ROUTE_BLOQUEE[lang] ?? ROUTE_BLOQUEE.fr;
 }
 
+/** << Attention, route peut-etre non goudronnee sur 800 metres. >> — document de decembre 2026. */
+const ROUTE_DE_TERRE: Record<Language, string> = {
+  fr: 'Attention, route peut-être non goudronnée sur {d}.',
+  en: 'Caution, the road may be unpaved for {d}.',
+  ar: 'انتباه، قد تكون الطريق غير معبّدة على مسافة {d}.',
+  dz: 'رد بالك، الطريق تقدر ما تكونش مزفتة على {d}.',
+  kab: 'Ḥader, ahat abrid ur yesɛi ara aguḍrun ɣef {d}.',
+};
+
+export function phraseRouteDeTerre(lang: Language, metres: number): string {
+  /* Dit a voix haute : << 800 metres >>, << 2 kilometres >>, jamais << 1833 m >>. */
+  const km = metres >= 950;
+  const n = km ? Math.round(metres / 1000) : Math.max(100, Math.round(metres / 100) * 100);
+  const unite = {
+    fr: km ? (n > 1 ? 'kilomètres' : 'kilomètre') : 'mètres',
+    en: km ? (n > 1 ? 'kilometres' : 'kilometre') : 'metres',
+    ar: km ? 'كيلومتر' : 'متر',
+    dz: km ? 'كيلومتر' : 'متر',
+    kab: km ? 'ikilumitren' : 'lmitrat',
+  }[lang];
+  return (ROUTE_DE_TERRE[lang] ?? ROUTE_DE_TERRE.fr).replace('{d}', `${n} ${unite}`);
+}
+
 /** Bouchon, accident, inondation : la phrase dit LA CAUSE — document de decembre 2026, 2.4. */
 const INCIDENT: Record<Language, Record<'jam' | 'crash' | 'flood' | 'prudence', string>> = {
   fr: {

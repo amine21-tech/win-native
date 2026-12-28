@@ -519,6 +519,18 @@
     "avec_jam": "WITH JAM",
     "avec_crash": "WITH ACCIDENT"
   },
+  "surface": {
+    "aVerifier": "To check",
+    "carteGoudron": "PAVED",
+    "avis": "Part of this route may not be paved (area with no numbered road or houses).",
+    "attention": "Warning:",
+    "explication": "this route crosses an area where the road may be dirt or gravel, for about {{distance}}. It is not recommended for a normal car.",
+    "goudronExiste": "A paved route exists: +{{duree}}.",
+    "goudronAussiRapide": "A paved route exists, with no time lost.",
+    "goudronne": "Paved route",
+    "yAller": "Go anyway",
+    "annonce": "Warning: road may be unpaved for {{distance}}"
+  },
   "sens": {
     "tuile": "No entry",
     "tuileSous": "One-way street",

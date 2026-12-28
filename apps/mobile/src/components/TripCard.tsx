@@ -24,6 +24,8 @@ const OR_MEILLEUR = '#D4A017';
 const OR_CLAIR = '#FFE7A8';
 const BRUN = '#6B4400';
 const ROUGE_INCIDENT = '#C62828';
+const ORANGE_CLAIR = '#FFE0BF';
+const BRUN_ORANGE = '#6B3B00';
 
 /* LE DOUBLE CADRE DU 8 NOVEMBRE, point 7 : un cadre exterieur vert de 3 points en rayon 16, un
  * cadre interieur dore de 1,5 point en rayon 10, a 12 points du premier.
@@ -86,6 +88,9 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
   const { t } = useTranslation();
   const selected = routes[selectedIndex];
   const avecIncident = routes.find((r) => r.incident)?.incident;
+  const aVerifier = (r: Route) => r.surface?.aVerifier === true;
+  /* << Conseille >> et non << rapide >> des qu'un trajet douteux va plus vite que lui. */
+  const goudronConseille = routes.length > 1 && !aVerifier(routes[0]!) && routes.some((r) => aVerifier(r) && r.durationS < routes[0]!.durationS);
 
   return (
     /* BORDURE VERTE SUPERIEURE (point 6). Trois points de vert en haut du cadre : c'est ce qui
@@ -194,21 +199,23 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                     {r.incident
                       ? t(`incident.avec_${r.incident.raison}`)
                       : i === 0
-                        ? t('trip.carteRapide')
+                        ? t(goudronConseille ? 'surface.carteGoudron' : 'trip.carteRapide')
                         : t('trip.carteAlt', { n: i })}
                   </Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipDuree, { color: texte }]}>
                     {formatDuration(r.durationS)}
                   </Text>
-                  <View style={[styles.altPastille, { backgroundColor: i === 0 ? OR_MEILLEUR : OR_CLAIR }]}>
+                  <View style={[styles.altPastille, { backgroundColor: aVerifier(r) ? ORANGE_CLAIR : i === 0 ? OR_MEILLEUR : OR_CLAIR }]}>
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.altPastilleTexte, { color: i === 0 ? '#FFFFFF' : BRUN }]}
+                      style={[styles.altPastilleTexte, { color: aVerifier(r) ? BRUN_ORANGE : i === 0 ? '#FFFFFF' : BRUN }]}
                     >
-                      {i === 0
-                        ? `★ ${t(avecIncident ? 'trip.conseille' : 'trip.meilleur')}`
-                        : (ecart ?? t('trip.sameDuration'))}
+                      {aVerifier(r)
+                        ? `⚠ ${t('surface.aVerifier')}`
+                        : i === 0
+                          ? `★ ${t(avecIncident || goudronConseille ? 'trip.conseille' : 'trip.meilleur')}`
+                          : (ecart ?? t('trip.sameDuration'))}
                     </Text>
                   </View>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipSub, { color: texte }]}>
@@ -225,6 +232,14 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                 </Pressable>
                 );
               })}
+            </View>
+          ) : null}
+
+          {/* L'AVERTISSEMENT EST SOUS LES CARTES, sur toute la largeur : dans une carte de
+              quatre-vingt-dix points, sa phrase aurait pris neuf lignes. */}
+          {routes.some(aVerifier) ? (
+            <View style={styles.avis}>
+              <Text style={styles.avisTexte}>⚠ {t('surface.avis')}</Text>
             </View>
           ) : null}
 

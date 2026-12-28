@@ -64,7 +64,9 @@ export function BandeauIncident({
         {annonce.type === 'detour' && annonce.annulable ? (
           <>
             <Pressable onPress={onAnnuler} accessibilityRole="button" style={styles.bouton}>
-              <Text style={[styles.boutonTexte, { color: VERT }]}>{t('incident.annuler')}</Text>
+              <Text style={[styles.boutonTexte, { color: VERT }]} numberOfLines={1} adjustsFontSizeToFit>
+                {t('incident.annuler')}
+              </Text>
             </Pressable>
             <Text style={styles.detail}>{t('incident.fermeDans', { s: reste })}</Text>
           </>
@@ -99,7 +101,8 @@ const styles = StyleSheet.create({
   sur: { color: OR, fontSize: 11, fontWeight: '800' as const, letterSpacing: 0.5, textTransform: 'uppercase' },
   titre: { color: '#FFFFFF', fontSize: 17, lineHeight: 22, fontWeight: '800' as const },
   detail: { color: 'rgba(255,255,255,0.88)', fontSize: 12.5 },
-  pied: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  /* Le decompte SOUS le bouton, comme sur la maquette : a cote, il se repliait sur un ecran etroit. */
+  pied: { alignItems: 'flex-start', gap: 6 },
   /* Quarante-quatre points de haut : on l'atteint en roulant, sans viser. */
   bouton: { backgroundColor: '#FFFFFF', borderRadius: 22, height: 44, paddingHorizontal: 18, justifyContent: 'center' },
   boutonTexte: { fontSize: 14.5, fontWeight: '800' as const },

@@ -1,6 +1,6 @@
 import { api } from '../api/client';
 import type { ProfilItineraire } from '../store/session';
-import { decodePolyline } from '../shared';
+import { decodePolyline, type Surface } from '../shared';
 
 export type RouteMode = 'auto' | 'pedestrian';
 
@@ -25,7 +25,12 @@ type RawTrip = {
   summary: { time: number; length: number };
 };
 
-type RawRouteResponse = { trip: RawTrip; alternates?: { trip: RawTrip; incident?: Route['incident'] }[] };
+type RawRouteResponse = {
+  trip: RawTrip;
+  surface?: Surface;
+  incident?: Route['incident'];
+  alternates?: { trip: RawTrip; incident?: Route['incident']; surface?: Surface }[];
+};
 
 /* LES MASQUES DE VOIES VIVENT DANS voies.ts, un module sans aucune dependance : les scripts
  * de verification ont besoin de leurs valeurs, et importer ce fichier-ci leur ferait charger le
@@ -93,6 +98,10 @@ export type Route = {
    * vingt-six. Absent partout ailleurs.
    */
   incident?: { raison: 'jam' | 'crash'; ids: string[]; zones: { lat: number; lon: number }[]; retardS: number };
+  /** Partie peut-etre non goudronnee. Absente quand on ne l'a pas demandee, ou pas su. */
+  surface?: Surface;
+  /** Le trace tel que recu, pour demander sa surface sans le recoder. */
+  forme: string;
 };
 
 /** Longueur planaire d'un segment, en metres. A l'echelle d'un troncon de route,
@@ -144,6 +153,7 @@ function normalize(trip: RawTrip, narration: 'fr' | 'en'): Route {
     geometry,
     maneuvers,
     cumulativeM,
+    forme: leg.shape,
   };
 }
 
@@ -181,6 +191,8 @@ export async function fetchRoute(opts: {
   zones?: { lat: number; lon: number }[];
   /** << Des le depart >> : proposer un trajet qui evite un bouchon ou un accident signale. */
   avecIncidents?: boolean;
+  /** Mesurer la partie non goudronnee, et ranger ces trajets en dernier. */
+  avecSurface?: boolean;
 }): Promise<{ primary: Route; alternates: Route[] }> {
   const data = await api<RawRouteResponse>('/routing/route', {
     /* UNE ECHEANCE PLUS COURTE QUE LE FILET GENERAL, parce qu'un conducteur attend.
@@ -216,16 +228,25 @@ export async function fetchRoute(opts: {
       blocage: opts.blocage ?? false,
       zones: opts.zones ?? [],
       avecIncidents: opts.avecIncidents ?? false,
+      avecSurface: opts.avecSurface ?? false,
     },
   });
   const narration = opts.narrationLanguage === 'en-US' ? 'en' : 'fr';
-  return {
-    primary: normalize(data.trip, narration),
-    alternates: (data.alternates ?? []).map((a) => {
-      const r = normalize(a.trip, narration);
-      return a.incident ? { ...r, durationS: r.durationS + a.incident.retardS, incident: a.incident } : r;
-    }),
+  const lire = (brut: { trip: RawTrip; incident?: Route['incident']; surface?: Surface }): Route => {
+    const r = normalize(brut.trip, narration);
+    if (brut.surface) r.surface = brut.surface;
+    return brut.incident ? { ...r, durationS: r.durationS + brut.incident.retardS, incident: brut.incident } : r;
   };
+  return {
+    primary: lire(data),
+    alternates: (data.alternates ?? []).map(lire),
+  };
+}
+
+/** La surface d'un trajet deja calcule, pour la navigation. `null` si le serveur ne sait pas. */
+export async function lireSurface(forme: string): Promise<Surface | null> {
+  const { surface } = await api<{ surface?: Surface }>('/routing/surface', { method: 'POST', body: { forme } });
+  return surface ?? null;
 }
 
 export type Detour =

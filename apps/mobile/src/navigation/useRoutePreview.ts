@@ -34,6 +34,7 @@ export function useRoutePreview(from: Coords | null, to: Coords | null, mode: Ro
         alternates: 2,
         prefs,
         avecIncidents: mode === 'auto',
+        avecSurface: mode === 'auto',
       }),
   });
 }

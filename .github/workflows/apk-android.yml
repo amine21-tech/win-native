@@ -140,6 +140,9 @@ jobs:
       - name: Un bouchon ne detourne que si le gain est net, une inondation toujours
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-incidents.ts
 
+      - name: Un trajet peut-etre non goudronne passe en dernier, avec son avertissement
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-surface.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

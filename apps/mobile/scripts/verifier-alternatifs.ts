@@ -90,7 +90,7 @@ function ligne(lon0: number, lat0: number, n: number, pas = 0.001): [number, num
 
 /** Un trajet minimal : seuls la geometrie, la duree et la distance comptent ici. */
 function trajet(geometry: [number, number][], durationS: number, distanceM = 10_000): Route {
-  return { geometry, durationS, distanceM, maneuvers: [], cumulativeM: [] };
+  return { geometry, durationS, distanceM, maneuvers: [], cumulativeM: [], forme: '' };
 }
 
 /* ------------------------------------------------------------------ 1 */
@@ -226,6 +226,15 @@ verifier(
   'LE TRAJET « AVEC BOUCHON » EST TOUJOURS MONTRE, meme presque identique au conseille',
   ecarterDoublons(suivi, [{ ...memeChemin, durationS: 900, incident: { raison: 'jam', ids: ['a'], zones: [], retardS: 480 } }, autreChemin]).length === 2,
 );
+{
+  const terre = { douteuxM: 900, aVerifier: true, troncons: [] as [number, number][] };
+  const rapide = { ...autreChemin, durationS: 100, surface: terre };
+  verifier(
+    'UN TRAJET A VERIFIER PEUT ETRE PLUS RAPIDE : il est montre, mais en dernier',
+    ecarterDoublons(suivi, [rapide, encoreUnAutre]).map((r) => r.durationS).join() === `${encoreUnAutre.durationS},100` &&
+      ecarterDoublons(suivi, [{ ...rapide, surface: { ...terre, aVerifier: false } }]).length === 0,
+  );
+}
 /* LE POINT UNIQUE EST LOIN DE LA ROUTE, ET CE DETAIL EST TOUT LE CONTROLE. Pose SUR le trajet
  * suivi, il etait de toute facon ecarte comme doublon — la part commune d'un seul point
  * confondu vaut cent pour cent. Le refus venait donc d'un autre filtre que celui qu'on
@@ -568,7 +577,7 @@ verifier(
 );
 verifier(
   "avant le depart, le meme geste choisit tout de suite",
-  /else setSelectedRouteIndex\(rang\);/.test(touche),
+  /else choisirTrajet\(rang\);/.test(touche),
   '<< avant le depart : le choix est immediat >>',
 );
 verifier(
@@ -579,7 +588,7 @@ verifier(
 const donneesBulles = bloc(ecran, 'const bulles =', 'const trajetChoisi =');
 verifier(
   'la bulle repond comme le trace',
-  /onPress: \(\) => setSelectedRouteIndex\(i\)/.test(donneesBulles) &&
+  /onPress: \(\) => choisirTrajet\(i\)/.test(donneesBulles) &&
     /onPress: \(\) => setAltNavChoisi\(i\)/.test(donneesBulles) &&
     /<Marker id=\{id\} lngLat=\{point\} anchor=\{ANCRE\[cote\]\} onPress=\{onPress\}>/.test(bulle),
   "<< appui sur le trace [...] sur sa bulle ou sur sa carte en bas >>",
@@ -733,7 +742,7 @@ verifier(
 );
 verifier(
   'les trois cartes portent le style du document',
-  /\? t\('trip\.carteRapide'\)\s*: t\('trip\.carteAlt', \{ n: i \}\)/.test(cartes) &&
+  /\? t\(goudronConseille \? 'surface\.carteGoudron' : 'trip\.carteRapide'\)\s*: t\('trip\.carteAlt', \{ n: i \}\)/.test(cartes) &&
     /FOND_CHOISI = '#F2F8F4'/.test(cartes) && /altChipChoisie: \{\s*borderWidth: 3,\s*borderColor: VERT_TRACE/.test(cartes) &&
     /altChip: \{\s*flex: 1,\s*borderWidth: 2,\s*borderRadius: 18/.test(cartes) &&
     /altBandeau: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 6 \}/.test(cartes) &&
@@ -749,7 +758,7 @@ verifier(
   'corps des textes, pastille et coche du document',
   /altChipTitle: \{ fontSize: 9\.5/.test(cartes) && /altChipDuree: \{ fontSize: 22/.test(cartes) &&
     /altChipSub: \{ fontSize: 13/.test(cartes) && /altChipVia: \{ fontSize: 10\.5/.test(cartes) &&
-    /backgroundColor: i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\(avecIncident \? 'trip\.conseille' : 'trip\.meilleur'\)\}`/.test(cartes) &&
+    /backgroundColor: aVerifier\(r\) \? ORANGE_CLAIR : i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\(avecIncident \|\| goudronConseille \? 'trip\.conseille' : 'trip\.meilleur'\)\}`/.test(cartes) &&
     /\{choisie \? \(\s*<View style=\{styles\.altCoche\}>/.test(cartes),
 );
 verifier(

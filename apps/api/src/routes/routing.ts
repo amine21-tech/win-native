@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   debutDuTrajet,
@@ -8,9 +9,11 @@ import {
   longitude,
   NEARBY_RADIUS_M,
   raisonPrincipale,
+  rangerParSurface,
   retardS,
   type Incident,
   type PointSens,
+  type Surface,
 } from '@win/shared';
 import { env } from '../env.js';
 import { HttpError, parse } from '../lib/http.js';
@@ -21,8 +24,10 @@ import {
 } from '../lib/blocagesValhalla.js';
 import { db } from '../db/client.js';
 import { actifsPresDuTrajet, contournerLesSensInterdits, sensInterditsActifs } from '../lib/sensInterdits.js';
-import { traceDeLaReponse } from '../lib/blocagesTrace.js';
+import { decoderPolyline6, traceDeLaReponse } from '../lib/blocagesTrace.js';
 import { incidentsActifs, incidentsSurTrajet, inondationsSurTrace, passeEncoreDessus, zoneAEviter } from '../lib/incidents.js';
+import { aretesDuTrajet, mesurerSurface, surfaceActive, type Arete } from '../lib/surface.js';
+import { lireTuile } from '../lib/tuilesOsm.js';
 import {
   optionsAuto,
   optionsBlocage,
@@ -120,6 +125,12 @@ const routeRequest = z.object({
    * ancienne, qui ne sait pas afficher les deux cartes, recoit exactement la reponse d'hier.
    */
   avecIncidents: z.boolean().default(false),
+
+  /**
+   * Mesurer la partie peut-etre non goudronnee de chaque trajet, et ranger ces trajets-la en
+   * dernier. Demande par les ecrans ou l'on CHOISIT ; un recalcul en roulant ne l'attend pas.
+   */
+  avecSurface: z.boolean().default(false),
 });
 
 type RouteInput = z.infer<typeof routeRequest>;
@@ -202,6 +213,62 @@ const trajetDe = (reponse: unknown): PointSens[] => traceDeLaReponse(reponse).ma
 const dureeDe = (reponse: unknown): number =>
   (reponse as { trip?: { summary?: { time?: number } } } | null)?.trip?.summary?.time ?? Infinity;
 
+type Trajet = { trip?: unknown; surface?: Surface | undefined; incident?: unknown };
+const formesDe = (t: Trajet): string[] =>
+  ((t.trip as { legs?: { shape?: string }[] } | undefined)?.legs ?? []).flatMap((l) => (typeof l.shape === 'string' ? [l.shape] : []));
+
+/** Valhalla refuse plus de dix kilometres de perimetre a eviter, toutes zones confondues : une zone
+ * en fait mille deux cents. Au-dela de huit, il rejetterait la requete entiere. */
+const ZONES_MAX = 8;
+
+/** Au-dela, on affiche les trajets sans avis plutot que de faire attendre. */
+const SURFACE_MAX_MS = 3_500;
+
+/**
+ * La surface d'un trajet, ou `undefined` si l'on n'a pas su — moteur muet, tuile absente, trop
+ * lent. L'absence d'avis n'est jamais un avertissement.
+ */
+async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = SURFACE_MAX_MS): Promise<Surface | undefined> {
+  if (!forme || !surfaceActive()) return undefined;
+  const aretes = async (corps: Record<string, unknown>): Promise<Arete[] | null> => {
+    const r = await fetch(`${moteur}/trace_attributes`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...corps,
+        costing: 'auto',
+        shape_match: 'edge_walk',
+        filters: {
+          action: 'include',
+          attributes: ['names', 'length', 'road_class', 'use', 'unpaved', 'begin_shape_index', 'end_shape_index'].map((a) => `edge.${a}`),
+        },
+      }),
+      signal: AbortSignal.timeout(limiteMs),
+    });
+    return r.ok ? (((await r.json()) as { edges?: Arete[] }).edges ?? null) : null;
+  };
+  const mesure = mesurerSurface({
+    forme,
+    aretes: (f) => aretesDuTrajet(f, aretes),
+    tuile: lireTuile,
+    lieuxWin: async (chemins) => {
+      const wkt = `SRID=4326;MULTILINESTRING(${chemins.map((c) => `(${c.map(([x, y]) => `${x} ${y}`).join(',')})`).join(',')})`;
+      const lignes = (await lireBase(sql`
+        SELECT ST_X(p.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS lat FROM places p
+         WHERE p.deleted_at IS NULL AND ST_DWithin(p.geom, ST_GeogFromText(${wkt}), 50) LIMIT 500
+      `)) as { lon: number; lat: number }[];
+      return lignes.map((l) => [l.lon, l.lat] as PointSens);
+    },
+  }).catch(() => null);
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const trop = new Promise<null>((r) => (minuteur = setTimeout(() => r(null), limiteMs)));
+  try {
+    return (await Promise.race([mesure, trop])) ?? undefined;
+  } finally {
+    clearTimeout(minuteur);
+  }
+}
+
 const routes: FastifyPluginAsync = async (app) => {
   /**
    * UN ITINERAIRE, AVEC TOUT CE QUE WIN SAIT : routes barrees, inondations, sens interdits.
@@ -214,7 +281,7 @@ const routes: FastifyPluginAsync = async (app) => {
    * lui, prefere un trajet imparfait a pas de trajet.
    */
   const calculer = async (input: RouteInput, obligatoires = 0): Promise<Record<string, unknown> | null> => {
-      const zones = input.mode === 'auto' ? input.zones.map((z) => zoneAEviter(z, [input.from, input.to])) : [];
+      const zones = input.mode === 'auto' ? input.zones.slice(-ZONES_MAX).map((z) => zoneAEviter(z, [input.from, input.to])) : [];
       if (obligatoires > 0 && zones.slice(-obligatoires).some((z) => z === null)) return null;
       const carres = zones.filter((z): z is PointSens[] => z !== null);
 
@@ -450,9 +517,9 @@ const routes: FastifyPluginAsync = async (app) => {
    * RELU : un moteur a qui l'on interdit un carre peut encore froler l'incident par la rue d'a cote.
    */
   const detour = async (input: RouteInput, incidents: Incident[]): Promise<Record<string, unknown> | null> => {
-    const aEviter = incidents.slice(0, 10);
+    const aEviter = incidents.slice(0, ZONES_MAX);
     const r = await calculer(
-      { ...input, alternates: 0, avecIncidents: false, zones: [...input.zones, ...aEviter].slice(-10) },
+      { ...input, alternates: 0, avecIncidents: false, zones: [...input.zones, ...aEviter].slice(-ZONES_MAX) },
       aEviter.length,
     );
     return r && !passeEncoreDessus(trajetDe(r), incidents) ? r : null;
@@ -463,6 +530,24 @@ const routes: FastifyPluginAsync = async (app) => {
     { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (req) => {
       const input = parse(routeRequest, req.body);
+      return ranger(input, await avecDepart(input));
+    },
+  );
+
+  /** << Ajouter les champs douteux_m et a_verifier, puis trier. >> */
+  const ranger = async (input: RouteInput, reponse: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    if (!input.avecSurface || input.mode !== 'auto') return reponse;
+    const { trip, alternates, ...reste } = reponse;
+    const trajets: Trajet[] = [{ trip }, ...((alternates as Trajet[] | undefined) ?? [])];
+    const moteur = valhallaFor(input.from, input.to);
+    const mesures = await Promise.all(trajets.map((t) => surfaceDe(formesDe(t)[0], moteur)));
+    const juges = trajets.map((t, i) => (mesures[i] ? { ...t, surface: mesures[i] } : t));
+    const [premier, ...autres] = rangerParSurface(juges);
+    return { ...reste, ...premier, alternates: autres };
+  };
+
+  /** << Des le depart >> : le trajet conseille d'abord, puis le plus court avec son incident. */
+  const avecDepart = async (input: RouteInput): Promise<Record<string, unknown>> => {
       const reponse = (await calculer(input))!;
       if (!input.avecIncidents || input.mode !== 'auto' || !incidentsActifs()) return reponse;
       /* JAMAIS DE PANNE : une base muette ou un detour introuvable laisse la reponse d'hier. */
@@ -473,6 +558,8 @@ const routes: FastifyPluginAsync = async (app) => {
         const mieux = await detour(input, incidents);
         const retard = retardS(incidents);
         if (!mieux || !jugerDetour(dureeDe(reponse), retard, dureeDe(mieux)).vaut) return reponse;
+        /* UN CHEMIN DE TERRE N'EST PAS UN DETOUR << RAISONNABLE >> pour eviter un bouchon. */
+        if ((await surfaceDe(formesDe(mieux)[0], valhallaFor(input.from, input.to)))?.aVerifier) return reponse;
         /* DEUX CARTES : le conseille d'abord, puis le trajet le plus court avec son bouchon. */
         return {
           ...mieux,
@@ -481,8 +568,17 @@ const routes: FastifyPluginAsync = async (app) => {
       } catch {
         return reponse;
       }
-    },
-  );
+  };
+
+  /** La surface du trajet en cours, demandee a part : un recalcul en roulant ne l'attend pas. */
+  app.post('/routing/surface', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const { forme } = parse(z.object({ forme: z.string().min(2).max(600_000) }), req.body);
+    const debut = decoderPolyline6(forme)[0];
+    if (!debut) return {};
+    const ici = { lat: debut[1], lon: debut[0] };
+    const surface = await surfaceDe(forme, valhallaFor(ici, ici), 8_000);
+    return surface ? { surface } : {};
+  });
 
   /**
    * << VERIFIER CHAQUE NAVIGATION >> — document de decembre 2026, point 1, paragraphe 3.2.
@@ -511,6 +607,7 @@ const routes: FastifyPluginAsync = async (app) => {
       }
       const { gainS, vaut } = jugerDetour(input.tempsRestantS, retardS(incidents), dureeDe(mieux));
       if (!inondation && !vaut) return {};
+      if (!inondation && (await surfaceDe(formesDe(mieux)[0], valhallaFor(input.from, input.to), 2_500))?.aVerifier) return {};
       return {
         raison: raisonPrincipale(incidents),
         ids: incidents.map((i) => i.id),
