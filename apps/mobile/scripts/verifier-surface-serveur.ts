@@ -8,7 +8,7 @@
  *   npx tsx apps/mobile/scripts/verifier-surface-serveur.ts
  */
 import { gzipSync } from 'node:zlib';
-import { aretesDuTrajet, avisSurArete, estHabite, estNumerotee, mesurerSurface, type Arete } from '../../api/src/lib/surface';
+import { aretesDuTrajet, avisSurArete, commercesAuBord, enAgglomeration, estNumerotee, mesurerSurface, type Arete } from '../../api/src/lib/surface';
 import { decoderTuile, tuileDe, type Environnement } from '../../api/src/lib/tuilesOsm';
 import type { PointSens } from '../src/shared/sensInterdit';
 
@@ -67,32 +67,35 @@ async function principal() {
   verifier('autoroute, nationale, route numerotee : jamais', [a({ road_class: 'motorway' }), a({ road_class: 'trunk' }), a({ road_class: 'primary' }), a({ names: ['CW 5'] })].every((x) => avisSurArete(x) === 'sure'));
   verifier('une bretelle ou un rond-point non plus', avisSurArete(a({ use: 'ramp' })) === 'sure' && avisSurArete(a({ use: 'turn_channel' })) === 'sure');
   verifier('sans numero : on va regarder', avisSurArete(a({})) === 'a_regarder');
+  verifier('EN VILLE, JAMAIS — sauf une vraie piste', avisSurArete(a({ density: 5 })) === 'sure' && avisSurArete(a({ density: 4 })) === 'a_regarder' && avisSurArete(a({ density: 12, use: 'track' })) === 'piste');
 
   console.log('\nCE QU IL Y A AU BORD');
-  const vide = (): Environnement => ({ batiments: [], lieux: [], habite: [] });
+  const vide = (): Environnement => ({ commerces: [], habite: [], bourgs: [] });
   const route: PointSens[] = [[4, 36.7], [4.01, 36.7]];
   const nord = (m: number) => 36.7 + m / 110_540;
-  const carre = (m: number, l = 0.0001): PointSens[] => [[4.005, nord(m)], [4.005 + l, nord(m)], [4.005 + l, nord(m + 10)], [4.005, nord(m + 10)], [4.005, nord(m)]];
-  verifier('personne : inhabite', !estHabite(route, vide()));
-  verifier('une maison a quarante metres suffit, a soixante non', estHabite(route, { ...vide(), batiments: [carre(40)] }) && !estHabite(route, { ...vide(), batiments: [carre(60)] }));
-  verifier('un commerce ou une mosquee aussi', estHabite(route, { ...vide(), lieux: [[4.003, nord(45)]] }) && !estHabite(route, { ...vide(), lieux: [[4.003, nord(80)]] }));
-  verifier('dans une zone batie', estHabite(route, { ...vide(), habite: [[[3.9, 36.6], [4.1, 36.6], [4.1, 36.8], [3.9, 36.8], [3.9, 36.6]]] }));
-  verifier('un hangar bien plus long que la route, ses coins au loin', estHabite([[4.005, 36.7], [4.0055, 36.7]], { ...vide(), batiments: [[[4, nord(30)], [4.01, nord(30)], [4.01, nord(60)], [4, nord(60)], [4, nord(30)]]] }));
+  const boutiques = (n: number, m: number): PointSens[] => Array.from({ length: n }, (_, i) => [4.002 + i * 0.001, nord(m)]);
+  verifier('trois commerces a cinquante-cinq metres comptent, a soixante-cinq non', commercesAuBord(route, { ...vide(), commerces: boutiques(3, 55) }) === 3 && commercesAuBord(route, { ...vide(), commerces: boutiques(3, 65) }) === 0);
+  verifier('le meme commerce lu dans deux tuiles ne compte qu une fois', commercesAuBord(route, { ...vide(), commerces: [...boutiques(2, 20), ...boutiques(2, 20)] }) === 2);
+  verifier('dans une zone batie', enAgglomeration(route, { ...vide(), habite: [[[3.9, 36.6], [4.1, 36.6], [4.1, 36.8], [3.9, 36.8], [3.9, 36.6]]] }));
+  verifier('a moins de cinq cents metres du centre d un village', enAgglomeration(route, { ...vide(), bourgs: [{ ou: [4.01, nord(300)], rayonM: 500 }] }) && !enAgglomeration(route, { ...vide(), bourgs: [{ ou: [4.01, nord(900)], rayonM: 500 }] }));
 
   console.log('\nLA TUILE');
   const [tx, ty] = tuileDe([4.05, 36.71]);
   const brute = new Uint8Array([
     ...couche('building', [objet([], [[0, 0], [2048, 0], [2048, 2048], [0, 2048]], true)]),
+    ...couche('place', [objet([0, 0], [[2048, 2048]], false), objet([0, 1], [[10, 10]], false)], ['class'], ['village', 'hamlet']),
     ...couche('poi', [objet([0, 0], [[4096, 4096]], false), objet([0, 1], [[10, 10]], false)], ['class'], ['shop', 'bus']),
-    ...couche('landuse', [objet([0, 0], [[0, 0], [5, 0], [5, 5]], true), objet([0, 1], [[0, 0], [5, 0], [5, 5]], true)], ['class'], ['residential', 'cemetery']),
+    ...couche('landuse', [objet([0, 0], [[4096, 0], [4096, 4096], [0, 4096]], true), objet([0, 1], [[0, 0], [5, 0], [5, 5]], true)], ['class'], ['residential', 'cemetery']),
     ...couche('water', [objet([], [[0, 0], [5, 0], [5, 5]], true)]),
   ]);
   const t = decoderTuile(brute, tx, ty);
-  verifier('un batiment, ferme, au bon endroit', t.batiments.length === 1 && t.batiments[0]!.length === 5 && [1, 2, 3].every((i) => tuileDe(t.batiments[0]![i]!).join() === `${tx},${ty}`), t.batiments);
-  verifier('un arret de bus ne rend pas une route habitee', t.lieux.length === 1, t.lieux);
-  verifier('un cimetiere n est pas une zone batie, un quartier oui', t.habite.length === 1, t.habite.length);
+  const centre = t.bourgs[0]?.ou;
+  verifier('un village, a sa place ; un hameau ne compte pas', t.bourgs.length === 1 && t.bourgs[0]!.rayonM === 500 && tuileDe(centre!).join() === `${tx},${ty}`, t.bourgs);
+  verifier('LES MAISONS NE SONT MEME PAS LUES', !('batiments' in t));
+  verifier('un arret de bus n est pas un commerce', t.commerces.length === 1, t.commerces);
+  verifier('un cimetiere n est pas une zone batie, un quartier oui, et son contour est ferme', t.habite.length === 1 && t.habite[0]!.length === 4 && t.habite[0]![2]![0] < t.habite[0]![1]![0], t.habite);
   verifier('compressee, elle se lit pareil', JSON.stringify(decoderTuile(gzipSync(brute), tx, ty)) === JSON.stringify(t));
-  verifier('vide, elle ne contient rien', decoderTuile(new Uint8Array(), tx, ty).batiments.length === 0);
+  verifier('vide, elle ne contient rien', decoderTuile(new Uint8Array(), tx, ty).commerces.length === 0);
 
   console.log('\nLE TRAJET ENTIER');
   const points: PointSens[] = Array.from({ length: 11 }, (_, i) => [4 + i * 0.01, 36.7]);
@@ -110,7 +113,13 @@ async function principal() {
   s = await joue(aretes((i) => (i === 4 ? { length: 0.25 } : { names: ['RN 12'] })));
   verifier('deux cent cinquante metres : sous le seuil, on n avertit pas', s?.aVerifier === false && lues === 0, s);
   s = await joue(aretes((i) => (i === 4 ? {} : { names: ['RN 12'] })), vide(), [[4.045, 36.7003]]);
-  verifier('UN LIEU ENREGISTRE PAR WIN AU BORD LEVE LE DOUTE', s?.douteuxM === 0, s);
+  verifier('un seul lieu ne suffit pas', s?.douteuxM === 900, s);
+  s = await joue(aretes((i) => (i === 4 ? {} : { names: ['RN 12'] })), { ...vide(), habite: [[[3, 36], [5, 36], [5, 37], [3, 37], [3, 36]]] });
+  verifier('EN AGGLOMERATION, une rue sans numero ni commerce n est pas douteuse', s?.douteuxM === 0, s);
+  s = await joue(aretes((i) => (i === 4 ? {} : { names: ['RN 12'] })), vide(), [[4.042, 36.7003], [4.045, 36.7003], [4.048, 36.7003]]);
+  verifier('TROIS COMMERCES ENREGISTRES PAR WIN LEVENT LE DOUTE', s?.douteuxM === 0, s);
+  s = await joue(aretes((i) => (i >= 3 && i <= 6 ? { length: i === 4 ? 0.02 : 0.9, names: ['Chemin du marche'] } : { names: ['RN 12'] })), vide(), [[4.032, 36.7003], [4.036, 36.7003], [4.043, 36.7003]]);
+  verifier('un troncon de vingt metres est juge avec la route qu il prolonge', s?.douteuxM === 2_700, s);
   s = await joue(aretes((i) => (i === 4 ? { use: 'track' } : { names: ['RN 12'] })), { ...vide(), habite: [[[3, 36], [5, 36], [5, 37], [3, 37], [3, 36]]] });
   verifier('mais une piste reste une piste, meme dans un village', s?.douteuxM === 900, s);
   verifier('TUILE INTROUVABLE : ON NE CONCLUT RIEN', (await joue(aretes(() => ({})), null)) === null);

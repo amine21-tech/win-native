@@ -261,7 +261,7 @@ async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = S
         shape_match: 'edge_walk',
         filters: {
           action: 'include',
-          attributes: ['names', 'length', 'road_class', 'use', 'unpaved', 'begin_shape_index', 'end_shape_index'].map((a) => `edge.${a}`),
+          attributes: ['names', 'length', 'road_class', 'use', 'unpaved', 'density', 'begin_shape_index', 'end_shape_index'].map((a) => `edge.${a}`),
         },
       }),
       signal: AbortSignal.timeout(limiteMs),
@@ -276,7 +276,10 @@ async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = S
       const wkt = `SRID=4326;MULTILINESTRING(${chemins.map((c) => `(${c.map(([x, y]) => `${x} ${y}`).join(',')})`).join(',')})`;
       const lignes = (await lireBase(sql`
         SELECT ST_X(p.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS lat FROM places p
-         WHERE p.deleted_at IS NULL AND ST_DWithin(p.geom, ST_GeogFromText(${wkt}), 50) LIMIT 500
+         WHERE p.deleted_at IS NULL AND ST_DWithin(p.geom, ST_GeogFromText(${wkt}), 60)
+           /* Ce qui n'est ni un commerce ni un service ne prouve rien : une adresse ajoutee sous
+            * << autre >> est le plus souvent une maison. */
+           AND p.category NOT IN ('autre', 'immobilier', 'parking') LIMIT 500
       `)) as { lon: number; lat: number }[];
       return lignes.map((l) => [l.lon, l.lat] as PointSens);
     },
@@ -656,7 +659,11 @@ const routes: FastifyPluginAsync = async (app) => {
     const moteur = valhallaFor(input.from, input.to);
     const mesures = await Promise.all(trajets.map((t) => surfaceDe(formesDe(t)[0], moteur)));
     const juges = trajets.map((t, i) => (mesures[i] ? { ...t, surface: mesures[i] } : t));
-    const [premier, ...autres] = rangerParSurface(juges);
+    /* Le retard d'un bouchon compte dans la duree : c'est elle qu'on affiche. */
+    const [premier, ...autres] = rangerParSurface(
+      juges,
+      (t) => dureeDe(t) + ((t.incident as { retardS?: number } | undefined)?.retardS ?? 0),
+    );
     return { ...reste, ...premier, alternates: autres };
   };
 

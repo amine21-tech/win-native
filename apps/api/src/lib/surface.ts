@@ -1,4 +1,12 @@
-import { projeterSurLigne, SEUIL_DOUTEUX_M, type PointSens, type Surface } from '@win/shared';
+import {
+  DIST_COMMERCE_M,
+  haversine,
+  NB_COMMERCES_MIN,
+  projeterSurLigne,
+  SEUIL_DOUTEUX_M,
+  type PointSens,
+  type Surface,
+} from '@win/shared';
 import { decoderPolyline6 } from './blocagesTrace.js';
 import { tuileDe, type Environnement } from './tuilesOsm.js';
 
@@ -7,12 +15,14 @@ export function surfaceActive(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['WIN_SURFACE_ON'] !== '0';
 }
 
-/** << Aucun batiment ni lieu enregistre a moins de 50 m du troncon. >> */
-const BORD_M = 50;
+/** Marge autour de la route pour choisir les tuiles : le centre du village peut etre a cote. */
+const MARGE_TUILES_M = 500;
+/** << Pour un troncon court, compter les commerces sur la route continue. >> */
+const ROUTE_CONTINUE_M = 300;
 /** Deux morceaux douteux separes de moins que cela n'en font qu'un, a l'oreille comme a l'oeil. */
 const RECOLLER_M = 80;
 /** Au-dela, on renonce : autant de tuiles pour un seul trajet n'est plus une verification. */
-const TUILES_MAX = 60;
+const TUILES_MAX = 150;
 
 /** Ce que Valhalla sait de chaque troncon du trajet. */
 export type Arete = {
@@ -20,6 +30,8 @@ export type Arete = {
   road_class?: string;
   use?: string;
   unpaved?: boolean;
+  /** Densite du reseau de rues autour, de 0 a 15, calculee par Valhalla. */
+  density?: number;
   length: number;
   begin_shape_index: number;
   end_shape_index: number;
@@ -40,6 +52,14 @@ const GRANDES = new Set(['motorway', 'trunk', 'primary']);
 /** Une bretelle, un rond-point, un bac ne sont pas des chemins. */
 const USAGES_ROUTE = new Set(['road', 'track', 'service_road', 'other', 'residential', 'living_street', 'driveway', 'alley']);
 
+/**
+ * A PARTIR D'ICI, C'EST UNE VILLE. Les zones baties manquent sur la carte d'Algerie, et le centre
+ * d'une ville ne dit rien de ses faubourgs ; le nombre de rues autour, si. Mesure du 29 decembre sur
+ * quarante-quatre trajets : les troncons marques a tort en ville — Oran, Blida, Boumerdes,
+ * Constantine — avaient une densite de 5 a 15 ; ceux de campagne, de 0 a 3.
+ */
+const DENSITE_VILLE = 5;
+
 type Avis = 'sure' | 'piste' | 'a_regarder';
 
 export function avisSurArete(a: Arete): Avis {
@@ -47,6 +67,8 @@ export function avisSurArete(a: Arete): Avis {
    * est douteux meme s'il est borde de batiments. >> */
   if (a.use === 'track' || a.unpaved === true) return 'piste';
   if (GRANDES.has(a.road_class ?? '') || estNumerotee(a.names)) return 'sure';
+  /* << En ville, la regle ne s'applique pas du tout. >> */
+  if ((a.density ?? 0) >= DENSITE_VILLE) return 'sure';
   return USAGES_ROUTE.has(a.use ?? 'road') ? 'a_regarder' : 'sure';
 }
 
@@ -63,27 +85,55 @@ function dansLePolygone(p: PointSens, anneau: readonly PointSens[]): boolean {
   return dedans;
 }
 
-/** Y a-t-il une maison, un commerce, une mosquee au bord, ou est-on dans une zone batie ? */
-export function estHabite(route: readonly PointSens[], env: Environnement): boolean {
+/** << Hors agglomeration : le troncon n'est dans aucune zone batie, ville ou village. >> */
+export function enAgglomeration(route: readonly PointSens[], env: Environnement): boolean {
+  const milieu = route[Math.floor(route.length / 2)]!;
+  return (
+    env.bourgs.some((b) => haversine(b.ou[1], b.ou[0], milieu[1], milieu[0]) <= b.rayonM) ||
+    env.habite.some((z) => dansLePolygone(milieu, z))
+  );
+}
+
+/** Combien de commerces et de lieux de service au bord de cette route ? */
+export function commercesAuBord(route: readonly PointSens[], env: Environnement): number {
   const lat = route[0]![1];
-  const [dx, dy] = [BORD_M / mLon(lat), BORD_M / M_LAT];
+  const [dx, dy] = [DIST_COMMERCE_M / mLon(lat), DIST_COMMERCE_M / M_LAT];
   const xs = route.map((p) => p[0]);
   const ys = route.map((p) => p[1]);
   const [o, e, s, n] = [Math.min(...xs) - dx, Math.max(...xs) + dx, Math.min(...ys) - dy, Math.max(...ys) + dy];
-  const proche = (p: PointSens) =>
-    p[0] >= o && p[0] <= e && p[1] >= s && p[1] <= n && (projeterSurLigne(p, route)?.distanceM ?? Infinity) <= BORD_M;
-  if (env.lieux.some(proche)) return true;
-  /* Les coins du batiment, puis la route vue du batiment : un long hangar parallele a la chaussee
-   * peut n'avoir aucun coin a moins de cinquante metres. */
-  for (const b of env.batiments) {
-    if (b.some(proche)) return true;
-    const bx = b.map((p) => p[0]);
-    const by = b.map((p) => p[1]);
-    if (Math.max(...bx) < o || Math.min(...bx) > e || Math.max(...by) < s || Math.min(...by) > n) continue;
-    if (route.some((p) => dansLePolygone(p, b) || (projeterSurLigne(p, b)?.distanceM ?? Infinity) <= BORD_M)) return true;
+  /* Une tuile deborde sur sa voisine : le meme commerce peut etre lu deux fois. */
+  const vus = new Set<string>();
+  for (const p of env.commerces) {
+    if (p[0] < o || p[0] > e || p[1] < s || p[1] > n) continue;
+    if ((projeterSurLigne(p, route)?.distanceM ?? Infinity) <= DIST_COMMERCE_M) vus.add(`${p[0].toFixed(5)},${p[1].toFixed(5)}`);
   }
-  const milieu = route[Math.floor(route.length / 2)]!;
-  return env.habite.some((z) => dansLePolygone(milieu, z));
+  return vus.size;
+}
+
+type Examinee = { a: Arete; avis: Avis; debutM: number; finM: number; route: PointSens[] };
+
+/**
+ * LA ROUTE CONTINUE AUTOUR D'UN TRONCON COURT : ses voisins de meme nom ou de meme type, jusqu'a
+ * trois cents metres. << Sinon une route bordee de commerces serait jugee vide par erreur >> — entre
+ * deux ruelles, un troncon fait parfois quinze metres.
+ */
+export function routeContinue(toutes: readonly Examinee[], x: Examinee): PointSens[] {
+  const memeRoute = (y: Examinee | undefined): y is Examinee =>
+    y !== undefined &&
+    y.avis === 'a_regarder' &&
+    y.route.length >= 2 &&
+    (x.a.names?.some((n) => y.a.names?.includes(n)) || y.a.road_class === x.a.road_class);
+  const i = toutes.indexOf(x);
+  let [g, d] = [i, i];
+  const longueur = () => toutes[d]!.finM - toutes[g]!.debutM;
+  while (longueur() < ROUTE_CONTINUE_M) {
+    const avant = memeRoute(toutes[g - 1]);
+    const apres = memeRoute(toutes[d + 1]);
+    if (!avant && !apres) break;
+    if (avant) g--;
+    if (apres && longueur() < ROUTE_CONTINUE_M) d++;
+  }
+  return toutes.slice(g, d + 1).flatMap((y) => y.route);
 }
 
 /** Valhalla refuse de relire plus de deux cents kilometres d'un coup, dans son reglage d'usine. */
@@ -144,7 +194,7 @@ export async function mesurerSurface(args: {
   const examinees = aretes.map((a) => {
     const debutM = avance;
     avance += a.length * 1000;
-    return { avis: avisSurArete(a), debutM, finM: avance, route: points.slice(a.begin_shape_index, a.end_shape_index + 1) };
+    return { a, avis: avisSurArete(a), debutM, finM: avance, route: points.slice(a.begin_shape_index, a.end_shape_index + 1) };
   });
 
   const aRegarder = examinees.filter((x) => x.avis === 'a_regarder' && x.route.length >= 2);
@@ -154,11 +204,11 @@ export async function mesurerSurface(args: {
   const pistes = examinees.filter((x) => x.avis === 'piste');
   let vides: typeof examinees = [];
   if (longueur(aRegarder) + longueur(pistes) > SEUIL_DOUTEUX_M) {
-    /* La marge de cinquante metres peut deborder sur la tuile voisine. */
+    /* La marge peut deborder sur la tuile voisine. */
     const cles = new Map<string, [number, number]>();
     for (const x of aRegarder) {
       for (const [lon, lat] of x.route) {
-        const [dx, dy] = [BORD_M / mLon(lat), BORD_M / M_LAT];
+        const [dx, dy] = [MARGE_TUILES_M / mLon(lat), MARGE_TUILES_M / M_LAT];
         for (const p of [[lon - dx, lat - dy], [lon + dx, lat - dy], [lon - dx, lat + dy], [lon + dx, lat + dy]] as PointSens[]) {
           const t = tuileDe(p);
           cles.set(t.join('/'), t);
@@ -171,13 +221,15 @@ export async function mesurerSurface(args: {
       args.lieuxWin(aRegarder.map((x) => x.route)),
     ]);
     if (lues.some((t) => t === null)) return null;
-    const env: Environnement = { batiments: [], lieux: [...win], habite: [] };
+    const env: Environnement = { commerces: [...win], habite: [], bourgs: [] };
     for (const t of lues as Environnement[]) {
-      for (const b of t.batiments) env.batiments.push(b);
-      for (const p of t.lieux) env.lieux.push(p);
+      for (const p of t.commerces) env.commerces.push(p);
       for (const z of t.habite) env.habite.push(z);
+      for (const b of t.bourgs) env.bourgs.push(b);
     }
-    vides = aRegarder.filter((x) => !estHabite(x.route, env));
+    vides = aRegarder.filter(
+      (x) => !enAgglomeration(x.route, env) && commercesAuBord(routeContinue(examinees, x), env) < NB_COMMERCES_MIN,
+    );
   }
 
   const troncons: [number, number][] = [];

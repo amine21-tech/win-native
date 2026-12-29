@@ -14,17 +14,37 @@ import type { PointSens } from '@win/shared';
  * dependance de plus dans l'image du serveur couterait davantage a entretenir.
  */
 export type Environnement = {
-  /** Contours de batiments. */
-  batiments: PointSens[][];
-  /** Commerces, mosquees, ecoles, administrations... */
-  lieux: PointSens[];
+  /** Commerces et lieux de service. LES MAISONS N'Y SONT PAS : << 3 ou 4 maisons ne prouvent pas
+   * qu'une route est goudronnee >>. */
+  commerces: PointSens[];
   /** Zones baties. */
   habite: PointSens[][];
+  /** Centres de villes, de villages et de quartiers, avec le rayon qu'on leur prete. */
+  bourgs: { ou: PointSens; rayonM: number }[];
 };
 
 const Z = 14;
-/** Arrets et gares longent les routes vides aussi bien que les autres : ils ne prouvent rien. */
-const LIEUX_SANS_VALEUR = new Set(['bus', 'railway', 'aerialway', 'gate', 'lift_gate', 'bollard', 'toll_booth']);
+/**
+ * LES COMMERCES ET LIEUX DE SERVICE du document — commerces, restaurants, cafes, mosquees,
+ * administrations, postes, banques, pharmacies, ecoles, stations-service — sous les noms que leur
+ * donnent les tuiles. UNE LISTE DE CE QUI COMPTE, et non de ce qui ne compte pas : un arret de bus,
+ * un parking ou un portail longent aussi bien une piste.
+ */
+const COMMERCES = new Set([
+  'shop', 'grocery', 'bakery', 'butcher', 'clothing_store', 'hairdresser', 'alcohol_shop', 'ice_cream', 'laundry',
+  'music', 'bicycle', 'car', 'restaurant', 'cafe', 'fast_food', 'bar', 'beer', 'place_of_worship', 'town_hall',
+  'office', 'post', 'bank', 'atm', 'pharmacy', 'doctors', 'dentist', 'hospital', 'veterinary', 'school', 'college',
+  'library', 'fuel', 'police', 'fire_station', 'lodging', 'cinema', 'sports_centre',
+]);
+const ZONES_BATIES = new Set(['residential', 'suburb', 'neighbourhood', 'quarter', 'commercial', 'retail']);
+/**
+ * L'ETENDUE D'UNE VILLE, D'UN VILLAGE. Les zones baties sont presque absentes de la carte
+ * d'Algerie — sept sur neuf tuiles de grandes villes, le 29 decembre. Leur CENTRE, lui, y est : on
+ * lui prete un rayon prudent. Un hameau n'en a pas : ce sont justement << 3 ou 4 maisons >>.
+ */
+const RAYON_BOURG_M: Record<string, number> = {
+  city: 2_000, town: 1_000, village: 500, suburb: 500, quarter: 400, neighbourhood: 400,
+};
 
 function* champs(b: Uint8Array): Generator<[number, number | Uint8Array]> {
   let i = 0;
@@ -97,7 +117,7 @@ function geometrie(cmds: number[]): [number, number][][] {
 }
 
 export function decoderTuile(donnees: Uint8Array, tx: number, ty: number): Environnement {
-  const env: Environnement = { batiments: [], lieux: [], habite: [] };
+  const env: Environnement = { commerces: [], habite: [], bourgs: [] };
   if (donnees.length === 0) return env;
   const b = donnees[0] === 0x1f && donnees[1] === 0x8b ? gunzipSync(donnees) : donnees;
   const texte = new TextDecoder();
@@ -119,7 +139,7 @@ export function decoderTuile(donnees: Uint8Array, tx: number, ty: number): Envir
         valeurs.push(s instanceof Uint8Array ? texte.decode(s) : '');
       }
     }
-    if (nom !== 'building' && nom !== 'poi' && nom !== 'landuse') continue;
+    if (nom !== 'poi' && nom !== 'landuse' && nom !== 'place') continue;
     const versLonLat = ([x, y]: [number, number]): PointSens => {
       const n = 2 ** Z;
       return [
@@ -140,10 +160,13 @@ export function decoderTuile(donnees: Uint8Array, tx: number, ty: number): Envir
         return undefined;
       };
       const lignes = geometrie(forme).map((l) => l.map(versLonLat));
-      if (nom === 'building') env.batiments.push(...lignes);
-      else if (nom === 'landuse') {
-        if (['residential', 'suburb', 'neighbourhood', 'quarter'].includes(lire('class') ?? '')) env.habite.push(...lignes);
-      } else if (!LIEUX_SANS_VALEUR.has(lire('class') ?? '')) env.lieux.push(...lignes.flat());
+      const classe = lire('class') ?? '';
+      if (nom === 'landuse') {
+        if (ZONES_BATIES.has(classe)) env.habite.push(...lignes);
+      } else if (nom === 'place') {
+        const rayonM = RAYON_BOURG_M[classe];
+        if (rayonM) for (const ou of lignes.flat()) env.bourgs.push({ ou, rayonM });
+      } else if (COMMERCES.has(classe)) env.commerces.push(...lignes.flat());
     }
   }
   return env;

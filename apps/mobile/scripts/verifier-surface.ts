@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ANNONCE_DOUTEUX_M, rangerParSurface, SEUIL_DOUTEUX_M, type Surface } from '../src/shared/surface';
+import { ANNONCE_DOUTEUX_M, DIST_COMMERCE_M, NB_COMMERCES_MIN, rangerParSurface, SEUIL_DOUTEUX_M, type Surface } from '../src/shared/surface';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = '') {
@@ -17,11 +17,20 @@ function verifier(nom: string, ok: boolean, detail = '') {
 }
 const lire = (c: string) => readFileSync(resolve(__dirname, '../../..', c), 'utf8').replace(/\r\n/g, '\n');
 const surf = (douteuxM: number): Surface => ({ douteuxM, aVerifier: douteuxM > SEUIL_DOUTEUX_M, troncons: [] });
-const ordre = (...t: [string, number | null][]) =>
-  rangerParSurface(t.map(([nom, d]) => (d === null ? { nom } : { nom, surface: surf(d) }))).map((x) => x.nom).join('');
+/** nom, longueur douteuse (null : inconnue), duree. */
+const ordre = (...t: [string, number | null, number?][]) =>
+  rangerParSurface(
+    t.map(([nom, d, s = 0]) => (d === null ? { nom, s } : { nom, s, surface: surf(d) })),
+    (x) => x.s,
+  )
+    .map((x) => x.nom)
+    .join('');
 
 console.log('\nLE DOUTEUX EST EN DERNIER, ET RIEN NE DISPARAIT');
-verifier('trois cents metres, cinq cents metres', SEUIL_DOUTEUX_M === 300 && ANNONCE_DOUTEUX_M === 500);
+verifier('trois cents metres, cinq cents metres, trois commerces a soixante metres', [SEUIL_DOUTEUX_M, ANNONCE_DOUTEUX_M, NB_COMMERCES_MIN, DIST_COMMERCE_M].join() === '300,500,3,60');
+verifier('DANS CHAQUE NIVEAU, DU PLUS RAPIDE AU PLUS LENT', ordre(['a', 0, 30], ['b', 900, 10], ['c', 0, 20], ['d', 900, 5]) === 'cadb');
+verifier('EN VILLE, AUCUN DOUTEUX : l ordre du moteur ne bouge pas', ordre(['a', 0, 30], ['b', 0, 20]) === 'ab');
+verifier('tous douteux : non plus', ordre(['a', 900, 30], ['b', 900, 20]) === 'ab');
 verifier('le plus rapide est douteux : il passe apres les deux autres', ordre(['a', 1_800], ['b', 0], ['c', 0]) === 'bca');
 verifier('TOUS DOUTEUX : l ordre du moteur ne change pas', ordre(['a', 900], ['b', 400], ['c', 2_000]) === 'abc');
 verifier('aucun douteux : rien ne bouge', ordre(['a', 0], ['b', 300], ['c', 120]) === 'abc');
