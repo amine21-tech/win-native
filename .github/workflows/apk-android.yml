@@ -143,6 +143,10 @@ jobs:
       - name: Un trajet peut-etre non goudronne passe en dernier, avec son avertissement
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-surface.ts
 
+      # Des seuils ne se relisent pas : cette etape FAIT ROULER une voiture, avec le bruit d'un GPS.
+      - name: Une sortie suivie ne recalcule jamais, une sortie ratee recalcule vite
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-hors-trajet.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

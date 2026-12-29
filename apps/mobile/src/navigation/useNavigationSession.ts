@@ -1,6 +1,7 @@
 import { speakGuidance, stopSpeaking } from '../speech/voice';
 import { clipDistance, clipManoeuvre, type CleVoix } from '../speech/voixKab';
-import { EST_SORTIE, manoeuvreRatee } from './manoeuvreRatee';
+import { memeDebut, suivre, SUIVI_NEUF, type Suivi } from './horsTrajet';
+import { EST_SORTIE } from './manoeuvreRatee';
 import {
   phraseItineraireRecalcule,
   phraseSortieRatee,
@@ -29,44 +30,8 @@ import { useSession } from '../store/session';
 
 type Coords = { lat: number; lon: number };
 
-/* LES TRENTE METRES ONT DISPARU, ET C'EST LE CORRECTIF DU 14 DECEMBRE. Cette constante
- * faisait franchir la manoeuvre des qu'on APPROCHAIT du point, trente metres avant le virage :
- * le panneau passait a la direction d'apres et les fleches cessaient de clignoter en plein
- * abord du virage. La regle qui la remplace — atteindre le point PUIS s'en eloigner — vit dans
- * engagementVirage.ts, qui porte la demonstration et n'importe rien. */
-/* Detection de la sortie d'itineraire — portage de `RoutingSession::OnLocationPositionChanged`
- * d'Organic Maps (libs/routing/routing_session.cpp, licence Apache 2.0), demande par le client.
- *
- * Leur methode ne ressemble pas a un simple seuil de distance, et c'est tout l'interet :
- *
- *   1. LA TOLERANCE SUIT LA PRECISION ANNONCEE PAR LE GPS. Ils projettent la position dans un
- *      rectangle de `max(matchingThreshold, horizontalAccuracy)` — 50 m pour une voiture. Un
- *      seuil fixe declare « sorti de l'itineraire » un conducteur parfaitement sur sa route des
- *      que le GPS annonce 80 m de precision, ce qui arrive entre deux immeubles.
- *
- *   2. ON COMPTE DES POINTS, PAS DES MESURES. Une mesure hors trace vaut DEUX points si le
- *      vehicule roule (au-dela de 3 km/h), UN seul s'il est a l'arret. Un conducteur arrete a un
- *      feu, dont le GPS derive, met donc deux fois plus longtemps a declencher un recalcul qu'un
- *      conducteur qui s'eloigne vraiment.
- *
- *   3. UNE MESURE QUI NE S'ELOIGNE PAS DAVANTAGE NE COMPTE PAS. Si la distance au trace n'a pas
- *      bouge depuis la mesure precedente, c'est du bruit et non un ecart : on ne compte rien.
- *      Sans cela, un telephone pose pres d'une route comptait indefiniment.
- *
- * Seul le total exige differe : six points au lieu de dix, soit trois mesures (environ trois
- * secondes) pour un vehicule qui roule, six pour un vehicule lent. Le client demande un recalcul
- * rapide ; Organic Maps vise plutot l'economie de batterie. Un ecart franc — plus de 120 m —
- * vaut trois points, ce qui le ramene a deux mesures.
- *
- * Le cap du vehicule est transmis avec la demande (voir loadRoute) : le nouveau trajet part dans
- * le sens ou l'on roule, au lieu de commencer par un demi-tour vers le trace abandonne.
- */
-const OFF_ROUTE_CERTAIN_M = 120;
-/** Au-dessus de cette vitesse, une mesure hors trace compte double (Organic Maps : 3 km/h). */
-const MIN_SPEED_FOR_REBUILD_MPS = 3 / 3.6;
-/** Ecart minimal, en metres, pour qu'une mesure compte comme un vrai eloignement. */
-const RUNAWAY_SENSITIVITY_M = 1;
-const OFF_ROUTE_SCORE_TO_RECALC = 6;
+/* A-T-ON QUITTE LE TRAJET ? La reponse vit dans horsTrajet.ts depuis le 29 decembre, hors de React :
+ * elle est faite de seuils, et des seuils se reglent au simulateur, pas a la relecture. */
 /* Six secondes, et non quatre (point 10E du client, 27 octobre : « anti-boucle »). Le client
  * veut un recalcul tres reactif ; le revers est qu'un trajet mal engage pourrait se recalculer
  * en chaine, chaque nouveau trace etant aussitot juge abandonne. Six secondes laissent au
@@ -85,11 +50,6 @@ const PLAFOND_RECALCUL_MS = 25_000;
  */
 const RECALCUL_LENT_MS = 3_000;
 
-
-/* LA REGLE DU VIRAGE RATE VIT DANS manoeuvreRatee.ts, hors de ce suivi : elle est faite de
- * quatre nombres et d'une condition a deux termes, et elle est eprouvee par
- * scripts/verifier-manoeuvre-ratee.ts. Le code du document — un simple seuil de vingt metres —
- * recalculerait a chaque virage PRIS ; le second terme est ce qui l'en empeche. */
 
 /**
  * PRE-CALCUL ANTICIPATIF (point 10C du client, 27 octobre).
@@ -111,53 +71,6 @@ const RECALCUL_LENT_MS = 3_000;
 const PRECALCUL_DISTANCE_M = 1_000;
 /** Longueur dont on prolonge la voie rapide au-dela de la sortie, pour deviner le point de repli. */
 const PRECALCUL_DEPASSEMENT_M = 300;
-
-/**
- * SEUIL D'ECART ET TEMPS DE CONFIRMATION, SELON LA VITESSE (point 5A du client).
- *
- * Un seuil unique ne peut pas convenir aux deux bouts de l'echelle, et c'est exactement le
- * reproche que le client fait a Waze :
- *
- *   - Sur autoroute, a 120 km/h, une sortie ratee se paie en kilometres. Il faut s'en rendre
- *     compte en une seconde, et vingt metres d'ecart y sont deja sans ambiguite : les voies
- *     sont larges, bien cartographiees, et rien ne passe a vingt metres d'une autoroute sauf la
- *     bretelle que l'on vient justement de prendre par erreur.
- *
- *   - En ville, les memes vingt metres ne veulent rien dire. Entre deux immeubles, le GPS saute
- *     d'un trottoir a l'autre, et la rue parallele est a quinze metres. Declencher la un
- *     recalcul, c'est recalculer en boucle un trajet parfaitement suivi.
- *
- * D'ou trois regimes. Le temps de confirmation s'AJOUTE au comptage de points herite d'Organic
- * Maps : il faut desormais que l'ecart dure, et pas seulement qu'il se repete. Les deux
- * ensemble sont ce qui permet de descendre a vingt metres sans recalculer a tort.
- */
-const DEVIATION_BANDS = [
-  { minSpeedMps: 70 / 3.6, thresholdM: 20, confirmMs: 1_000 },
-  { minSpeedMps: 30 / 3.6, thresholdM: 25, confirmMs: 2_000 },
-  { minSpeedMps: 0, thresholdM: 30, confirmMs: 2_000 },
-] as const;
-
-function deviationBand(speedMps: number): (typeof DEVIATION_BANDS)[number] {
-  return DEVIATION_BANDS.find((band) => speedMps >= band.minSpeedMps) ?? DEVIATION_BANDS[2];
-}
-
-/**
- * DEMI-TOUR (point 5E du client).
- *
- * Un conducteur qui fait demi-tour reste, lui, parfaitement SUR le trace : son ecart au trace
- * est nul, et la detection de sortie d'itineraire ne se declenchera donc jamais. Il roulerait
- * ainsi vers son point de depart pendant que l'application continue de lui annoncer des
- * virages qu'il a deja passes.
- *
- * On surveille donc le SENS : des que le vehicule recule de plus de vingt metres le long de
- * l'itineraire, ce qui reste du trajet n'est plus le bon et il faut le reprendre d'ou l'on est.
- * La reference ne retient que le point le plus avance atteint — elle suit le conducteur tant
- * qu'il avance, et reste en place des qu'il revient en arriere.
- */
-const U_TURN_BACKWARD_M = 20;
-
-/** Apres un demi-tour, on laisse le nouveau trajet s'installer avant d'en redetecter un. */
-const U_TURN_COOLDOWN_MS = 8_000;
 
 /** Distances d'annonce, exprimees en SECONDES de trajet puis bornees : a 120 km/h une
  * consigne donnee a 200 m arrive trop tard pour changer de file, et en ville la meme
@@ -278,18 +191,13 @@ export function useNavigationSession(params: {
   /** Index du segment ou l'on se trouvait a la mesure precedente : point de depart de la
    * recherche suivante (voir locateOnRoute). */
   const segmentHintRef = useRef<number | undefined>(undefined);
-  const offRouteScoreRef = useRef(0);
-  /** Distance au trace lors de la derniere mesure comptee, pour ne pas compter du bruit. */
-  const offRouteDistanceRef = useRef(0);
+  /** La pastille de lenteur a ete montree pendant un calcul discret : il faudra l'eteindre. */
+  const lenteurDite = useRef(false);
+  /** Ce que horsTrajet sait du suivi : derniere position rattachee, ecarts a la suite. */
+  const suiviRef = useRef<Suivi>(SUIVI_NEUF);
+  /** La manoeuvre dont on a deja dit qu'elle etait ratee. */
+  const rateeDiteRef = useRef<Route['maneuvers'][number] | null>(null);
   const lastRecalcAtRef = useRef(0);
-  /** Heure de la premiere mesure hors trace de la serie en cours — voir DEVIATION_BANDS. */
-  const offRouteSinceRef = useRef(0);
-  /** Point le plus avance atteint sur le trace, pour reperer une marche arriere. */
-  const farthestTraveledRef = useRef(0);
-  const lastUTurnAtRef = useRef(0);
-  /* Sortie deja signalee comme ratee, reperee par son index sur le trace : sans cette memoire,
-   * chaque mesure GPS suivante redeclencherait l'annonce et le recalcul tant qu'on s'eloigne. */
-  const sortieRateeRef = useRef<number | null>(null);
   /* L'annonce de sortie ratee est prononcee depuis le suivi, qui tourne hors du rendu React.
    * Elle a donc besoin de la langue parlee et du reglage de voix par REFERENCE : les lire
    * directement figerait les valeurs du premier rendu pour toute la navigation. */
@@ -338,21 +246,22 @@ export function useNavigationSession(params: {
   /** La consigne de depart n'a ete donnee qu'une fois pour cet itineraire. */
   const departureSaidRef = useRef(false);
 
-  const applyRoute = useCallback((next: Route | null) => {
+  /**
+   * `memeDebut` : ce trajet commence exactement comme celui qu'il remplace. Le conducteur ne doit
+   * alors rien voir ni entendre — ni la consigne de depart redite, ni le prochain virage annonce
+   * une deuxieme fois.
+   */
+  const applyRoute = useCallback((next: Route | null, memeDebut = false) => {
+    const annonce = announcedForRef.current;
+    const deja = memeDebut && annonce.index === maneuverIndexRef.current + 1 ? annonce.stage : 0;
     setRoute(next);
     setManeuverIndex(0);
     setTraveledM(0);
     setProgress(null);
     segmentHintRef.current = undefined;
-    offRouteScoreRef.current = 0;
-    offRouteDistanceRef.current = 0;
-    offRouteSinceRef.current = 0;
-    farthestTraveledRef.current = 0;
-    /* Le nouveau trace a ses propres index : garder celui d'une sortie ratee sur l'ANCIEN
-     * pourrait, par coincidence, bloquer la detection d'une sortie du nouveau. */
-    sortieRateeRef.current = null;
-    announcedForRef.current = { index: -1, stage: 0 };
-    departureSaidRef.current = false;
+    suiviRef.current = SUIVI_NEUF;
+    announcedForRef.current = memeDebut ? { index: 1, stage: deja } : { index: -1, stage: 0 };
+    departureSaidRef.current = memeDebut;
   }, []);
 
   /** `premier` : le calcul de depart. Les recalculs en roulant, eux, sont presses — voir
@@ -370,8 +279,13 @@ export function useNavigationSession(params: {
      * ferait donc clignoter le bandeau sans explication — ce qui est precisement le contraire
      * de << discretement >>.
      */
-    async (from: Coords, premier = false, silencieux = false) => {
+    async (from: Coords, premier = false, allure: 'visible' | 'discret' | 'muet' = 'visible', ancien: Route | null = routeRef.current) => {
       if (!destination) return;
+      /* TROIS ALLURES. `visible` : le depart, et une manoeuvre vraiment ratee — le conducteur attend
+       * une explication. `muet` : un blocage confirme devant ; son bandeau le dira. `discret` : on
+       * semble avoir quitte le trajet, sans en etre sur. << Comparer le nouveau trajet a l'ancien. Si
+       * les 300 premiers metres sont les memes, remplacer le trajet sans bandeau ni voix. >> */
+      const silencieux = allure !== 'visible';
       const evitement = getAvoidRef.current?.() ?? { points: [], blocage: false, zones: [] };
       if (!silencieux) {
         setRecalculating(true);
@@ -383,9 +297,14 @@ export function useNavigationSession(params: {
       /* L'AVERTISSEMENT DE LENTEUR N'EST PAS ARME EN MODE SILENCIEUX : il n'a de sens que si
        * quelque chose est affiche. Prevenir que << la connexion est lente >> au sujet d'un
        * calcul dont le conducteur ignore l'existence ne lui apprendrait rien et l'inquieterait. */
-      const lenteur = silencieux
-        ? null
-        : setTimeout(() => setRecalculLent(true), RECALCUL_LENT_MS);
+      const lenteur =
+        allure === 'muet'
+          ? null
+          : setTimeout(() => {
+              lenteurDite.current = true;
+              setRecalculating(true);
+              setRecalculLent(true);
+            }, RECALCUL_LENT_MS);
       try {
         const { primary } = await fetchRoute({
           from,
@@ -409,12 +328,18 @@ export function useNavigationSession(params: {
           zones: evitement.zones,
         });
         setError(false);
-        applyRoute(primary);
+        const pareil = !premier && ancien !== null && memeDebut(primary, ancien);
+        applyRoute(primary, pareil);
         /* CONFIRMATION VOCALE D'UN RECALCUL REUSSI (point 15.A). Jamais au premier calcul : la
          * consigne de conduite suit immediatement et dit deja que le guidage a pris. Apres un
          * recalcul, en revanche, rien ne parlait — le conducteur voyait le trace changer sans
          * savoir si le calcul avait abouti. */
-        if (!premier && voiceRef.current) {
+        if (!premier && !pareil && allure === 'discret') {
+          /* Le trajet change vraiment : la pastille le dit apres coup, et tient ses deux secondes. */
+          setRecalculating(true);
+          setTimeout(() => setRecalculating(false), 60);
+        }
+        if (!premier && !pareil && voiceRef.current) {
           speakGuidance(
             phraseItineraireRecalcule(spokenLangRef.current),
             spokenLangRef.current,
@@ -427,7 +352,9 @@ export function useNavigationSession(params: {
       } finally {
         if (lenteur) clearTimeout(lenteur);
         setRecalculLent(false);
-        if (!silencieux) setRecalculating(false);
+        if (allure === 'visible') setRecalculating(false);
+        else if (lenteurDite.current) setRecalculating(false);
+        lenteurDite.current = false;
       }
     },
     [destination, mode, lang, applyRoute],
@@ -579,46 +506,6 @@ export function useNavigationSession(params: {
     engagementRef.current = engagement;
     if (idx !== maneuverIndexRef.current) setManeuverIndex(idx);
 
-    const band = deviationBand(speedMps);
-    // La tolerance s'ouvre avec la precision annoncee : un GPS qui s'avoue a 80 m pres ne
-    // permet pas d'affirmer qu'un vehicule a quitte sa route. C'est elle qui rend les seuils
-    // serres ci-dessus utilisables : ils ne mordent que lorsque le signal est bon.
-    const tolerance = Math.max(band.thresholdM, getAccuracyRef.current?.() ?? 0);
-
-    const now = Date.now();
-    const cooledDown = now - lastRecalcAtRef.current > RECALC_COOLDOWN_MS;
-
-    /* Demi-tour : teste AVANT la tolerance, puisqu'un demi-tour se fait sur le trace et ne
-     * creuse aucun ecart. */
-    if (traveled > farthestTraveledRef.current) farthestTraveledRef.current = traveled;
-    if (
-      farthestTraveledRef.current - traveled > U_TURN_BACKWARD_M &&
-      speedMps >= MIN_SPEED_FOR_REBUILD_MPS &&
-      now - lastUTurnAtRef.current > U_TURN_COOLDOWN_MS &&
-      cooledDown
-    ) {
-      lastUTurnAtRef.current = now;
-      lastRecalcAtRef.current = now;
-      farthestTraveledRef.current = traveled;
-      offRouteScoreRef.current = 0;
-      offRouteDistanceRef.current = 0;
-      offRouteSinceRef.current = 0;
-      void loadRoute(position);
-      return;
-    }
-
-    /* SORTIE D'AUTOROUTE MANQUEE — recalcul SANS delai de confirmation (point 10B, 27 octobre).
-     *
-     * Pourquoi un cas a part. Rater une sortie ne creuse presque pas d'ecart : la bretelle
-     * s'ecarte de la voie rapide par un angle tres ouvert, et il faut parfois deux cents metres
-     * avant que les vingt metres du seuil soient atteints. Pendant ce temps, a 110 km/h, on
-     * s'eloigne de six secondes par seconde — et le recalcul n'arrive qu'apres le delai de
-     * confirmation, soit trop tard pour la sortie suivante.
-     *
-     * La regle du client contourne la mesure d'ecart : si la manoeuvre qu'on vient de depasser
-     * etait une sortie ou une bretelle, et qu'on l'a depassee de plus de trente metres sans
-     * l'avoir prise, c'est rate. On recalcule tout de suite, sans attendre, et on le DIT —
-     * parce qu'un conducteur qui vient de rater sa sortie cherche deja ce qu'il doit faire. */
     /* A UN KILOMETRE D'UNE SORTIE, on prepare deja l'itineraire du cas ou elle serait ratee
      * (point 10C). Le point de depart devine est celui de la sortie prolonge de trois cents
      * metres dans le sens de la voie rapide — la ou l'on se trouve quand on vient de passer
@@ -645,84 +532,53 @@ export function useNavigationSession(params: {
       repliRef.current = { pour: null, route: null, enCours: false };
     }
 
-    /* LA REGLE S'APPLIQUE DESORMAIS A TOUS LES VIRAGES, pas seulement aux sorties (correctif
-     * du 8 novembre, point 3) : vingt metres au-dela du point de manoeuvre, et hors du trace.
-     * Le texte annonce differe selon le cas — dire << sortie manquee >> a quelqu'un qui vient
-     * de depasser une rue l'enverrait chercher une bretelle qui n'existe pas. */
-    const manoeuvreDepassee = currentRoute.maneuvers[idx];
-    if (
-      manoeuvreDepassee &&
-      manoeuvreRatee({
-        type: manoeuvreDepassee.type,
-        depassementM: traveled - (currentRoute.cumulativeM[manoeuvreDepassee.shapeIndex] ?? 0),
-        ecartM: located.distanceM,
-        toleranceM: tolerance,
-      }) &&
-      sortieRateeRef.current !== manoeuvreDepassee.shapeIndex &&
-      cooledDown
-    ) {
-      sortieRateeRef.current = manoeuvreDepassee.shapeIndex;
-      lastRecalcAtRef.current = now;
-      offRouteScoreRef.current = 0;
-      offRouteDistanceRef.current = 0;
-      offRouteSinceRef.current = 0;
-      direManoeuvreRateeRef.current(EST_SORTIE.has(manoeuvreDepassee.type));
-
-      /* LE REPLI PREPARE S'AFFICHE TOUT DE SUITE, sans appel reseau — c'est tout l'objet du
-       * pre-calcul. Il part d'un point DEVINE, a quelques dizaines de metres pres : on lance
-       * donc aussitot le calcul exact depuis la position reelle, qui le remplacera en une
-       * seconde. Le conducteur voit une reponse immediate, et elle se corrige d'elle-meme. */
-      const repli = repliRef.current;
-      if (repli.pour === manoeuvreDepassee.shapeIndex && repli.route) {
-        applyRoute(repli.route);
-        repliRef.current = { pour: null, route: null, enCours: false };
-      }
-      void loadRoute(position);
+    /* A-T-ON QUITTE LE TRAJET ? — document << Recalcul fiable >>, point 3 : jamais sur un seul point. */
+    const now = Date.now();
+    const { suivi, verdict } = suivre(
+      suiviRef.current,
+      {
+        lat: position.lat,
+        lon: position.lon,
+        precisionM: getAccuracyRef.current?.() ?? 0,
+        vitesseMs: speedMps,
+        capDeg,
+        t: now,
+      },
+      currentRoute,
+    );
+    if (verdict.etat === 'sur' || verdict.etat === 'doute') {
+      suiviRef.current = suivi;
       return;
     }
+    /* Trop tot apres le dernier recalcul : on garde ce que l'on sait, le point suivant conclura. */
+    if (now - lastRecalcAtRef.current <= RECALC_COOLDOWN_MS) return;
+    suiviRef.current = suivi;
+    lastRecalcAtRef.current = now;
 
-    if (located.distanceM <= tolerance) {
-      offRouteScoreRef.current = 0;
-      offRouteDistanceRef.current = 0;
-      offRouteSinceRef.current = 0;
+    if (verdict.etat !== 'rate') {
+      void loadRoute(position, false, 'discret', currentRoute);
       return;
     }
-
-    // Premiere mesure hors trace de la serie : on retient l'heure, c'est elle qui ouvre le
-    // temps de confirmation. Un ecart isole ne declenche donc jamais rien a lui seul.
-    if (offRouteSinceRef.current === 0) offRouteSinceRef.current = now;
-
-    // Toujours a la meme distance du trace qu'a la mesure precedente : c'est du bruit.
-    if (Math.abs(located.distanceM - offRouteDistanceRef.current) < RUNAWAY_SENSITIVITY_M) return;
-    offRouteDistanceRef.current = located.distanceM;
-
-    /* UN ECART FRANC NE SE COMPTE PLUS, IL SE CONSTATE.
-     *
-     * Le comptage par points sert a ne pas recalculer pour du bruit GPS. Mais au-dela de cent
-     * vingt metres du trace il n'y a plus de doute a lever : aucune derive de signal ne fait
-     * cela, et le conducteur a bel et bien pris une autre route. Attendre une deuxieme mesure
-     * pour en etre sur lui coutait une seconde de plus a un moment ou chaque seconde compte —
-     * c'est exactement ce que le client demande de supprimer.
-     *
-     * Le temps de confirmation, lui, reste : il est d'une seconde a vitesse d'autoroute, et
-     * c'est le delai minimal pour que deux mesures successives disent la meme chose. En
-     * dessous de ce seuil, rien ne change — c'est la que le bruit se produit. */
-    offRouteScoreRef.current +=
-      located.distanceM > OFF_ROUTE_CERTAIN_M
-        ? OFF_ROUTE_SCORE_TO_RECALC
-        : speedMps >= MIN_SPEED_FOR_REBUILD_MPS
-          ? 2
-          : 1;
-
-    const confirmed = now - offRouteSinceRef.current >= band.confirmMs;
-    if (offRouteScoreRef.current >= OFF_ROUTE_SCORE_TO_RECALC && confirmed && cooledDown) {
-      lastRecalcAtRef.current = now;
-      offRouteScoreRef.current = 0;
-      offRouteDistanceRef.current = 0;
-      offRouteSinceRef.current = 0;
-      void loadRoute(position);
+    /* VRAIMENT RATE : on le DIT tout de suite, parce qu'un conducteur qui vient de rater sa sortie
+     * cherche deja ce qu'il doit faire. Le texte differe selon le cas — dire << sortie manquee >> a
+     * une fourche enverrait chercher une bretelle qui n'existe pas. */
+    const manquee = currentRoute.maneuvers[verdict.manoeuvre]!;
+    /* Une seule fois par manoeuvre : sans reseau, le meme rate se constate toutes les six secondes. */
+    if (rateeDiteRef.current !== manquee) direManoeuvreRateeRef.current(EST_SORTIE.has(manquee.type));
+    rateeDiteRef.current = manquee;
+    /* LE REPLI PREPARE S'AFFICHE TOUT DE SUITE, sans appel reseau — c'est tout l'objet du
+     * pre-calcul. Il part d'un point DEVINE, a quelques dizaines de metres pres : on lance donc
+     * aussitot le calcul exact depuis la position reelle. S'il commence pareil, il le remplace
+     * sans un mot. */
+    const repli = repliRef.current;
+    let ancien: Route = currentRoute;
+    if (repli.pour === manquee.shapeIndex && repli.route) {
+      applyRoute(repli.route);
+      ancien = repli.route;
+      repliRef.current = { pour: null, route: null, enCours: false };
     }
-  }, [position, active, loadRoute]);
+    void loadRoute(position, false, 'visible', ancien);
+  }, [position, active, loadRoute, applyRoute]);
 
   const currentManeuver: Maneuver | null = route?.maneuvers[maneuverIndex] ?? null;
   const nextManeuver: Maneuver | null = route?.maneuvers[maneuverIndex + 1] ?? null;
@@ -891,7 +747,7 @@ export function useNavigationSession(params: {
        * qui n'est pas encore visible. Le recalcul CLASSIQUE, lui, garde sa banniere (C4) :
        * celui-la suit une erreur du conducteur, et il attend une explication.
        */
-      void loadRoute(from, false, true);
+      void loadRoute(from, false, 'muet');
     },
     [loadRoute],
   );

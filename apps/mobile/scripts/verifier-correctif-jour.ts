@@ -159,7 +159,8 @@ verifier(
 );
 verifier(
   'il demande explicitement le mode silencieux',
-  /void loadRoute\(from, false, true\)/.test(session),
+  /void loadRoute\(from, false, 'muet'\)/.test(session) &&
+    /allure === 'muet'\s*\?\s*null/.test(session),
 );
 verifier(
   "il ne touche pas a l'etat qui affiche la pastille",
