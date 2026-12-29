@@ -65,6 +65,7 @@ const sansCommentaires = (source: string) =>
 
 const ROUTAGE = sansCommentaires(lire('..', 'api', 'src', 'routes', 'routing.ts'));
 const MODULE = sansCommentaires(lire('..', 'api', 'src', 'lib', 'blocagesValhalla.ts'));
+const PONT = sansCommentaires(lire('..', 'api', 'src', 'lib', 'pontBlocages.ts'));
 const TRACE = lire('..', 'api', 'src', 'lib', 'blocagesTrace.ts');
 const SIGNALEMENTS = sansCommentaires(lire('..', 'api', 'src', 'routes', 'reports.ts'));
 const FRAGMENTS = lire('..', 'api', 'src', 'lib', 'blocagesSql.ts');
@@ -176,12 +177,14 @@ const nomDuTrace = (r: unknown): string =>
 /* LE POINT SIGNALE EST A DOUZE METRES DE LA ROUTE, comme dans la vraie vie : c'est l'ecart
  * qu'un signalement depose depuis la voiture presente, et c'est lui qui a fait echouer la
  * premiere version. La projection, elle, est sur le trace. */
-const barrage = (id: string): BlocageSurTrace => ({
+const barrage = (id: string, sur?: readonly (readonly [number, number])[]): BlocageSurTrace => ({
   id,
-  lat: 36.600108,
-  lon: 3.9,
-  latTrace: 36.6,
-  lonTrace: 3.9,
+  /* Au milieu du premier segment du trace qui le porte : le contournement regarde vraiment si la
+   * route rendue passe encore la. */
+  lat: (sur ? (sur[0]![1] + sur[1]![1]) / 2 : 36.6) + 0.000108,
+  lon: sur ? (sur[0]![0] + sur[1]![0]) / 2 : 3.9,
+  latTrace: sur ? (sur[0]![1] + sur[1]![1]) / 2 : 36.6,
+  lonTrace: sur ? (sur[0]![0] + sur[1]![0]) / 2 : 3.9,
   kind: 'block',
 });
 
@@ -211,7 +214,7 @@ async function scenario(args: {
          * cherchant lequel des traces connus a produit cette ligne. */
         for (const t of args.traces) {
           if (ligneWkt(allegerTrace(decoderPolyline6(t))) === wkt) {
-            return (args.surLeTrace[t] ?? []).map(barrage);
+            return (args.surLeTrace[t] ?? []).map((id) => barrage(id, decoderPolyline6(t)));
           }
         }
         return [];
@@ -246,9 +249,10 @@ const TRACE_C = '_izlhA~pvjiD_ulLnnqC_mqNvxq`@';
     (() => {
       const premier = s.envois[0] as { exclude_locations?: { lat: number }[] } | undefined;
       const envoye = premier?.exclude_locations?.[0]?.lat;
-      return envoye === 36.6;
+      const [p, q] = decoderPolyline6(TRACE_A);
+      return envoye === (p![1] + q![1]) / 2;
     })(),
-    `envoye : ${JSON.stringify((s.envois[0] as Record<string, unknown>)?.['exclude_locations'])} — le point signale serait 36.600108`,
+    `envoye : ${JSON.stringify((s.envois[0] as Record<string, unknown>)?.['exclude_locations'])} — le point signale serait 0.000108 plus au nord`,
   );
   verifier(
     '1. un barrage sur le trace : l itineraire est recalcule en l excluant',
@@ -377,8 +381,8 @@ verifier(
   'plus petit que les 35 m de l annonce vocale : exclure a tort coute un detour a tout le monde',
 );
 verifier(
-  'trois recalculs au plus, et quarante exclusions',
-  MAX_PASSES === 3 && MAX_EXCLUS === 40,
+  'trois recalculs au plus, et quarante-huit exclusions',
+  MAX_PASSES === 3 && MAX_EXCLUS === 48,
   'Valhalla en accepte cinquante par defaut (service_limits.max_exclude_locations)',
 );
 verifier(
@@ -395,16 +399,16 @@ console.log('LU DANS LES FICHIERS — LE BRANCHEMENT');
 console.log('============================================================');
 verifier(
   'le calcul d itineraire passe par le contournement',
-  /contournerLesBlocages\(\{/.test(ROUTAGE) && /chercherBlocagesSurTrace\(wkt\)/.test(ROUTAGE),
+  /contournerLesBlocages\(\{/.test(ROUTAGE) && /blocagesSurTrajet\(lireBase, localiser, pointsDuWkt\(wkt\)\)/.test(ROUTAGE),
 );
 verifier(
   'le pieton en est epargne',
-  /actif: blocagesActifs\(\) && input\.mode !== 'pedestrian'/.test(ROUTAGE),
+  /actif: blocagesActifs\(\) && auto,/.test(ROUTAGE) && /auto && blocagesActifs\(\)\s*\? await blocagesDeLaZone/.test(ROUTAGE),
   "point 5B du 21 novembre : un barrage se franchit a pied",
 );
 verifier(
   'les points du telephone sont COMPLETES, et non remplaces',
-  /dejaExclus: evitementsAbandonnes \? \[\] : input\.avoid/.test(ROUTAGE) &&
+  /dejaExclus: evitementsAbandonnes \? \[\] : avoid/.test(ROUTAGE) &&
     /\.\.\.args\.dejaExclus\.map/.test(MODULE),
   'le telephone connait le barrage que le conducteur vient de signaler, avant le serveur',
 );
@@ -442,26 +446,26 @@ console.log('============================================================');
  * barree >> sur un trajet qui passe dessus, ni un detour sans raison visible. */
 verifier(
   'le detour lit la phase par les fonctions partagees, pas par une regle a lui',
-  /exclutLesItineraires\(/.test(MODULE) && /phaseBlocage\(\{/.test(MODULE),
+  /blocageEnVigueur\(\{ temoins: l\.temoins, bloqueLe: l\.bloqueLe, oui: l\.oui \}\)/.test(PONT),
   'la carte, l application et l itineraire comptent les temoins de la meme facon',
 );
 verifier(
   'et il ne regarde plus l heure qu il est pour decider',
-  !/maintenant/.test(MODULE),
+  !/maintenant/.test(PONT),
   'depuis le 14 decembre, aucun delai ne rouvre un segment : le silence ne decide plus rien',
 );
 verifier(
   'le jugement est rendu en TypeScript, pas tranche dans la requete',
-  /blocageConfirme\(l\.temoins\)/.test(MODULE) && !/>= 2;/.test(MODULE),
+  /\.filter\(enVigueur\)/.test(PONT) && !/>= 2/.test(PONT),
   'les memes fonctions que la carte et que l application : une seule facon de compter les temoins',
 );
 verifier(
   'un blocage efface par << a disparu >> ne detourne personne',
-  /AND NOT \$\{degageSql\}/.test(MODULE) && /r\.status = 'active'/.test(MODULE),
+  /AND NOT \$\{degageSql\}/.test(PONT) && /r\.status = 'active'/.test(PONT),
 );
 verifier(
-  'seules les routes barrees et les travaux sortent les itineraires',
-  /r\.kind IN \('block', 'works'\)/.test(MODULE),
+  'seules les routes barrees sortent les itineraires',
+  /r\.kind = 'block'/.test(PONT),
   "ni un dos d ane ni un radar ne modifie un itineraire",
 );
 /* UNE SEULE DEFINITION DES FRAGMENTS SQL. Ils vivaient dans routes/reports.ts ; la carte et le
@@ -471,7 +475,7 @@ verifier(
 verifier(
   'la carte et l itineraire lisent les MEMES fragments SQL',
   /from '\.\.\/lib\/blocagesSql\.js'/.test(SIGNALEMENTS) &&
-    /from '\.\/blocagesSql\.js'/.test(MODULE) &&
+    /from '\.\/blocagesSql\.js'/.test(PONT) &&
     /export const temoinsColumn = sql`/.test(FRAGMENTS) &&
     /export const degageSql = sql`/.test(FRAGMENTS),
 );

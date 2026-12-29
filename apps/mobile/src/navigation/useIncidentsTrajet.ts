@@ -22,7 +22,9 @@ type Coords = { lat: number; lon: number };
 
 export type AnnonceIncident =
   | { type: 'detour'; raison: KindIncident; gainS: number; ecartS: number; annulable: boolean; ancien: Route; nouveau: Route; ids: string[] }
-  | { type: 'prudence' };
+  | { type: 'prudence' }
+  /** Route barree confirmee devant : le nouveau trajet est applique, << meme ecran >>. */
+  | { type: 'barree' };
 
 /**
  * BOUCHON, ACCIDENT, INONDATION PENDANT LA NAVIGATION — document de decembre 2026, point 1.
@@ -139,7 +141,8 @@ export function useIncidentsTrajet(p: {
    * fait redire la consigne de depart, qui couperait << Bouchon evite >>. Ce crochet est monte
    * apres la session de navigation ; ses effets passent donc apres les siens. */
   useEffect(() => {
-    if (annonce) dire.current(annonce.type === 'prudence' ? 'prudence' : annonce.raison, annonce.type === 'detour' ? annonce.gainS : 0);
+    if (!annonce || annonce.type === 'barree') return;
+    dire.current(annonce.type === 'prudence' ? 'prudence' : annonce.raison, annonce.type === 'detour' ? annonce.gainS : 0);
   }, [annonce]);
 
   const fermer = useCallback(() => setAnnonce(null), []);

@@ -66,7 +66,7 @@ const bandeau = lire('apps/mobile/src/components/BandeauIncident.tsx');
 const ecran = lire('apps/mobile/app/index.tsx');
 verifier('le rayon est celui des signalisations, reutilise', /debutDuTrajet\(input\.trace, NEARBY_RADIUS_M\)/.test(route) && /debutDuTrajet\(resteAParcourir\(route, avanceM\), NEARBY_RADIUS_M\)/.test(crochet));
 verifier('deux temoins differents, et non expire', /count\(DISTINCT x\.d\)/.test(base) && /\$\{temoinsIncident\} >= \$\{CONFIRMATIONS_INCIDENT\}/.test(base) && /r\.expires_at IS NULL OR r\.expires_at > now\(\)/.test(base));
-verifier('LA ROUTE BARREE GARDE SON PROPRE COMPTE', !/temoinsIncident/.test(lire('apps/api/src/lib/blocagesSql.ts')) && /AND r\.kind IN \('block', 'works'\)/.test(lire('apps/api/src/lib/blocagesValhalla.ts')));
+verifier('LA ROUTE BARREE GARDE SON PROPRE COMPTE', !/temoinsIncident/.test(lire('apps/api/src/lib/blocagesSql.ts')) && /r\.kind = 'block'/.test(lire('apps/api/src/lib/pontBlocages.ts')));
 verifier('voiture seulement', /if \(input\.mode !== 'auto' \|\| !incidentsActifs\(\)\) return \{\};/.test(route) && /actif: navigating && routeMode === 'auto'/.test(ecran));
 verifier('une inondation signalee par un seul ne detourne plus personne', !/r\.kind === 'flood' \|\|/.test(ecran));
 verifier('le detour est relu avant d etre propose', /passeEncoreDessus\(trajetDe\(r\), incidents\)/.test(route));

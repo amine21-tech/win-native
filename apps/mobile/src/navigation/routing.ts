@@ -29,6 +29,7 @@ type RawRouteResponse = {
   trip: RawTrip;
   surface?: Surface;
   incident?: Route['incident'];
+  blocageIgnore?: boolean;
   alternates?: { trip: RawTrip; incident?: Route['incident']; surface?: Surface }[];
 };
 
@@ -100,6 +101,8 @@ export type Route = {
   incident?: { raison: 'jam' | 'crash'; ids: string[]; zones: { lat: number; lon: number }[]; retardS: number };
   /** Partie peut-etre non goudronnee. Absente quand on ne l'a pas demandee, ou pas su. */
   surface?: Surface;
+  /** Aucun autre chemin : << route barree signalee sur le trajet >>. */
+  blocageIgnore?: boolean;
   /** Le trace tel que recu, pour demander sa surface sans le recoder. */
   forme: string;
 };
@@ -237,10 +240,17 @@ export async function fetchRoute(opts: {
     if (brut.surface) r.surface = brut.surface;
     return brut.incident ? { ...r, durationS: r.durationS + brut.incident.retardS, incident: brut.incident } : r;
   };
+  const primary = lire(data);
+  if (data.blocageIgnore) primary.blocageIgnore = true;
   return {
-    primary: lire(data),
+    primary,
     alternates: (data.alternates ?? []).map(lire),
   };
+}
+
+/** Ce qui coupe, desormais, le reste de ce trajet : routes barrees et sens interdits confirmes. */
+export function lireBlocages(forme: string, segment: number): Promise<{ blocages: string[]; sens: string[] }> {
+  return api('/routing/blocages', { method: 'POST', body: { forme, segment } });
 }
 
 /** La surface d'un trajet deja calcule, pour la navigation. `null` si le serveur ne sait pas. */

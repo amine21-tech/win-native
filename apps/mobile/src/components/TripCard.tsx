@@ -139,6 +139,12 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
           </>
           )}
 
+          {/* AUCUN AUTRE CHEMIN : on montre quand meme le trajet, et on dit ce qu'il traverse. */}
+          {selected?.blocageIgnore ? (
+            <View style={styles.avis}>
+              <Text style={styles.avisTexte}>⛔ {t('incident.sansDetour')}</Text>
+            </View>
+          ) : null}
           {/* << DES LE DEPART >> — document de decembre 2026, ecran 3. */}
           {avecIncident ? (
             <View style={styles.avis}>

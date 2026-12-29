@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { OUI_POUR_DEBLOQUER, PREUVE_PASSAGE_M, RAYON_TEMOIN_M } from '@win/shared';
+import { OUI_POUR_DEBLOQUER, RAYON_TEMOIN_M } from '@win/shared';
 
 /**
  * ================================================================================
@@ -66,33 +66,24 @@ import { OUI_POUR_DEBLOQUER, PREUVE_PASSAGE_M, RAYON_TEMOIN_M } from '@win/share
  * dos d'ane ni un radar ne modifie un itineraire.
  */
 /**
- * LA PREUVE DES DIX METRES — point H du correctif v2, phase 1.
+ * LA PREUVE DES DIX METRES NE COMPTE PLUS — document << Recalcul fiable >>, 29 decembre.
  *
- *   << Condition : chaque utilisateur a depasse le segment de 10 m (preuve qu'il l'a vecu). >>
+ *   << Quand 2 utilisateurs differents signalent une route barree [...], le blocage devient
+ *   actif. >> Aucune autre condition.
  *
- * UNE MESURE ABSENTE N'EST PAS UNE PREUVE REFUSEE, et c'est la clef de cet ajout. `parcourus_m`
- * est nulle sur tout ce qui a ete depose avant cette version de l'application. Exiger la mesure
- * aurait desarme, le jour de la mise en ligne, TOUS les blocages deposes par des telephones pas
- * encore mis a jour — une regression invisible, et payee par l'utilisateur pour une mise a jour
- * qu'il n'a pas faite. Ce qu'on ecarte, c'est une mesure PRESENTE et insuffisante : le
- * signalement depose a l'arret, trois cents metres avant, par quelqu'un qui croit savoir.
- *
- * Le meme fragment sert aux trois termes du compte, ce qui est tout l'interet de le nommer :
- * un temoin est un temoin, qu'il ait appuye sur << route bloquee >>, confirme, ou signale a
- * cent metres de la.
+ * Le point H du 22 novembre ecartait un temoin qui n'avait pas roule dix metres dans la minute.
+ * Or devant une barriere, on est ARRETE : deux personnes bien reelles, sur place, comptaient pour
+ * zero, et la route restait dans les itineraires. La mesure est toujours enregistree
+ * (`parcourus_m`), au cas ou un abus demanderait d'y revenir ; elle ne decide plus de rien.
  */
-export const preuveVecueSql = (colonne: ReturnType<typeof sql.raw>) =>
-  sql`(${colonne} IS NULL OR ${colonne} >= ${PREUVE_PASSAGE_M})`;
-
 export const temoinsColumn = sql`
   CASE WHEN r.kind = 'block' THEN
-    (CASE WHEN ${preuveVecueSql(sql.raw('r.parcourus_m'))} THEN 1 ELSE 0 END)
+    1
     + (SELECT count(DISTINCT v.device_id)::int
          FROM report_votes v
         WHERE v.report_id = r.id
           AND v.vote = 'confirm'
-          AND v.device_id IS DISTINCT FROM r.created_by
-          AND ${preuveVecueSql(sql.raw('v.parcourus_m'))})
+          AND v.device_id IS DISTINCT FROM r.created_by)
     + (SELECT count(DISTINCT r2.created_by)::int
          FROM reports r2
         WHERE r2.id <> r.id
@@ -101,7 +92,6 @@ export const temoinsColumn = sql`
           AND (r2.expires_at IS NULL OR r2.expires_at > now())
           AND ST_DWithin(r2.geom, r.geom, ${RAYON_TEMOIN_M})
           AND r2.created_by IS DISTINCT FROM r.created_by
-          AND ${preuveVecueSql(sql.raw('r2.parcourus_m'))}
           AND NOT EXISTS (SELECT 1 FROM report_votes v2
                            WHERE v2.report_id = r.id
                              AND v2.vote = 'confirm'

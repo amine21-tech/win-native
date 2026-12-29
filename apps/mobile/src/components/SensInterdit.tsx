@@ -107,16 +107,20 @@ export function FeuilleSensSignale({
                 </Text>
               </Text>
             </View>
-            <Text style={styles.section}>{t('sens.confirmations')}</Text>
-            <View style={styles.barres}>
-              {Array.from({ length: r.requis }, (_, i) => (
-                <View key={i} style={[styles.barre, { backgroundColor: i < r.confirmations ? VERT : '#E1E4E6' }]} />
-              ))}
-            </View>
-            <Text style={styles.compte}>
-              <Text style={styles.gras}>
-                {t('sens.surDeux', { n: Math.min(r.confirmations, r.requis), requis: r.requis })}{' '}
-              </Text>
+            {/* UN SEUL SIGNALEMENT SUFFIT depuis le 29 decembre : il n'y a plus de compte a montrer,
+                seulement le resultat. La jauge revient d'elle-meme si le serveur en redemande deux. */}
+            {r.requis > 1 ? (
+              <>
+                <Text style={styles.section}>{t('sens.confirmations')}</Text>
+                <View style={styles.barres}>
+                  {Array.from({ length: r.requis }, (_, i) => (
+                    <View key={i} style={[styles.barre, { backgroundColor: i < r.confirmations ? VERT : '#E1E4E6' }]} />
+                  ))}
+                </View>
+              </>
+            ) : null}
+            <Text style={[styles.compte, r.actif && styles.gras]}>
+              {r.requis > 1 ? `${t('sens.surDeux', { n: Math.min(r.confirmations, r.requis), requis: r.requis })} ` : '✓ '}
               {t(r.actif ? 'sens.prisEnCompte' : 'sens.encoreUn')}
             </Text>
           </>
@@ -239,7 +243,7 @@ export function FicheSensInterdit({
             </Text>
           </View>
         </View>
-        <Text style={styles.compte}>{t('sens.confirmePar', { n: sens?.confirmations ?? 2 })}</Text>
+        <Text style={styles.compte}>{(sens?.confirmations ?? 1) > 1 ? t('sens.confirmePar', { n: sens!.confirmations }) : t('sens.confirmeParUn')}</Text>
         <Text style={[styles.gras, styles.compte]}>{t('sens.toujoursLa')}</Text>
         <OuiNon oui={t('sens.ouiCourt')} non={t('sens.non')} onReponse={onReponse} />
         {onLever ? (

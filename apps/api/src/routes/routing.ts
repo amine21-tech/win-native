@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   debutDuTrajet,
+  entreeDansLeSensInterdit,
+  haversine,
   INONDATION_PROCHE_M,
   jugerDetour,
   latitude,
@@ -17,11 +19,15 @@ import {
 } from '@win/shared';
 import { env } from '../env.js';
 import { HttpError, parse } from '../lib/http.js';
+import { blocagesActifs, contournerLesBlocages, empruntEncore } from '../lib/blocagesValhalla.js';
 import {
-  blocagesActifs,
-  chercherBlocagesSurTrace,
-  contournerLesBlocages,
-} from '../lib/blocagesValhalla.js';
+  blocagesDeLaZone,
+  blocagesSurTrajet,
+  contournerDepuisLaRue,
+  sansLesBouts,
+  type BlocageRoute,
+  type Localiser,
+} from '../lib/pontBlocages.js';
 import { db } from '../db/client.js';
 import { actifsPresDuTrajet, contournerLesSensInterdits, sensInterditsActifs } from '../lib/sensInterdits.js';
 import { decoderPolyline6, traceDeLaReponse } from '../lib/blocagesTrace.js';
@@ -221,6 +227,21 @@ const formesDe = (t: Trajet): string[] =>
  * en fait mille deux cents. Au-dela de huit, il rejetterait la requete entiere. */
 const ZONES_MAX = 8;
 
+/** Valhalla en accepte cinquante, dans son reglage d'usine. */
+const EXCLUS_MAX = 50;
+
+const localiserAvec =
+  (moteur: string): Localiser =>
+  async (p) => {
+    const r = await fetch(`${moteur}/locate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ locations: [{ lat: p.lat, lon: p.lon, radius: 40 }], costing: 'auto', verbose: true }),
+      signal: AbortSignal.timeout(2_000),
+    });
+    return r.ok ? r.json() : null;
+  };
+
 /** Au-dela, on affiche les trajets sans avis plutot que de faire attendre. */
 const SURFACE_MAX_MS = 3_500;
 
@@ -270,6 +291,20 @@ async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = S
 }
 
 const routes: FastifyPluginAsync = async (app) => {
+  /** << Chaque calcul ecrit une ligne de journal : demande, nombre de blocages, duree. >> */
+  const noter = (debutMs: number, input: RouteInput, blocages: number, issue: string) =>
+    app.log.info(
+      {
+        de: [input.from.lat.toFixed(4), input.from.lon.toFixed(4)].join(','),
+        vers: [input.to.lat.toFixed(4), input.to.lon.toFixed(4)].join(','),
+        mode: input.mode,
+        blocages,
+        issue,
+        ms: Date.now() - debutMs,
+      },
+      'itineraire',
+    );
+
   /**
    * UN ITINERAIRE, AVEC TOUT CE QUE WIN SAIT : routes barrees, inondations, sens interdits.
    *
@@ -281,6 +316,32 @@ const routes: FastifyPluginAsync = async (app) => {
    * lui, prefere un trajet imparfait a pas de trajet.
    */
   const calculer = async (input: RouteInput, obligatoires = 0): Promise<Record<string, unknown> | null> => {
+      const debutMs = Date.now();
+      const auto = input.mode === 'auto';
+      const moteur = valhallaFor(input.from, input.to);
+      const localiser: Localiser = localiserAvec(moteur);
+
+      /* REGLE 2 : << EXCLURE LES BLOCAGES AVANT LE CALCUL >>. Le trajet principal ET ses alternatifs
+       * les evitent donc du premier coup. Une base muette rend une liste vide, et le filet plus
+       * bas fait ce qu'il peut : << jamais de panne >>. */
+      const blocs: BlocageRoute[] =
+        auto && blocagesActifs()
+          ? await blocagesDeLaZone(lireBase, localiser, input.from, input.to).catch((err: unknown) => {
+              app.log.error({ err }, 'blocages de la zone illisibles');
+              return [];
+            })
+          : [];
+      /* LE TELEPHONE ENVOIE ENCORE LES SIENS, au point ou ils ont ete signales. Ceux que le serveur
+       * connait partent accroches a leur route ; les renvoyer aussi a leur place brute fermerait
+       * la rue d'a cote. */
+      const avoid = auto
+        ? input.avoid.filter((a) => !blocs.some((b) => haversine(a.lat, a.lon, b.lat, b.lon) < 5))
+        : [];
+      const aExclure = [
+        ...blocs.map((b) => ({ lat: b.latTrace, lon: b.lonTrace })),
+        ...avoid.map((a) => ({ lat: a.lat, lon: a.lon })),
+      ].slice(0, EXCLUS_MAX);
+
       const zones = input.mode === 'auto' ? input.zones.slice(-ZONES_MAX).map((z) => zoneAEviter(z, [input.from, input.to])) : [];
       if (obligatoires > 0 && zones.slice(-obligatoires).some((z) => z === null)) return null;
       const carres = zones.filter((z): z is PointSens[] => z !== null);
@@ -321,9 +382,7 @@ const routes: FastifyPluginAsync = async (app) => {
          * trajet, elle peut le rendre introuvable et renvoyer << aucun itineraire >> a quelqu'un
          * qui voulait traverser la rue.
          */
-        ...(input.avoid.length > 0 && input.mode !== 'pedestrian'
-          ? { exclude_locations: input.avoid.map((p) => ({ lat: p.lat, lon: p.lon })) }
-          : {}),
+        ...(aExclure.length > 0 ? { exclude_locations: aExclure } : {}),
         ...(carres.length > 0 ? { exclude_polygons: carres } : {}),
         directions_options: { units: 'kilometers', language: input.language },
       };
@@ -347,7 +406,7 @@ const routes: FastifyPluginAsync = async (app) => {
       const timeoutMs = input.quick ? 2_500 : 12_000;
 
       const ask = async (body: unknown): Promise<Response> =>
-        fetch(`${valhallaFor(input.from, input.to)}/route`, {
+        fetch(`${moteur}/route`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
@@ -393,7 +452,47 @@ const routes: FastifyPluginAsync = async (app) => {
       }
 
       let evitementsAbandonnes = false;
-      if (!response.ok && input.avoid.length > 0) {
+      if (!response.ok && blocs.length > 0) {
+        /* REGLE NEUVE : ON SE TROUVE PEUT-ETRE DANS LA RUE BARREE. Le moteur la ferme tout entiere et
+         * repond << aucun chemin >> a qui vient de la signaler. On en ressort par le bout libre. */
+        const evite = { ...(payload as Record<string, unknown>) };
+        const sortie = await contournerDepuisLaRue({
+          from: input.from,
+          to: input.to,
+          blocages: blocs,
+          localiser,
+          relier: async (a, b, eviter) => {
+            const { exclude_locations: _x, ...libre } = evite;
+            const r = await ask({
+              ...(eviter ? evite : libre),
+              locations: [a, b].map(([lon, lat]) => ({ lat, lon })),
+              alternates: 0,
+            });
+            return r.ok ? trajetDe(await r.json()) : null;
+          },
+          relire: async (forme) => {
+            const r = await fetch(`${moteur}/trace_route`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                encoded_polyline: forme,
+                shape_match: 'walk_or_snap',
+                costing: 'auto',
+                costing_options: payload.costing_options,
+                turn_lanes: true,
+                directions_options: payload.directions_options,
+              }),
+              signal: AbortSignal.timeout(timeoutMs),
+            });
+            return r.ok ? r.json() : null;
+          },
+        }).catch(() => null);
+        if (sortie) {
+          noter(debutMs, input, blocs.length, 'sortie de la rue barree');
+          return { ...sortie, blocagesAppliques: aExclure.length, blocagesEvites: blocs.map((b) => b.id), blocageIgnore: false };
+        }
+      }
+      if (!response.ok && aExclure.length > 0) {
         const { exclude_locations: _dropped, ...withoutAvoid } = payload as Record<string, unknown>;
         try {
           response = await ask(withoutAvoid);
@@ -445,7 +544,9 @@ const routes: FastifyPluginAsync = async (app) => {
          * posent leurs propres carres a la place des notres ; on les remet a cote. */
         const siens = ((corps['exclude_polygons'] as unknown[] | undefined) ?? []).filter((p) => !gardees.includes(p));
         const tous = [...gardees, ...siens];
-        const { exclude_polygons: _remplaces, ...reste } = corps;
+        const { exclude_polygons: _remplaces, exclude_locations, ...autres } = corps;
+        const points = (exclude_locations as unknown[] | undefined)?.slice(0, EXCLUS_MAX);
+        const reste = points?.length ? { ...autres, exclude_locations: points } : autres;
         const r = await ask(tous.length > 0 ? { ...reste, exclude_polygons: tous } : reste);
         if (!r.ok) return null;
         return (await r.json()) as unknown;
@@ -458,15 +559,25 @@ const routes: FastifyPluginAsync = async (app) => {
       const resultat = await contournerLesBlocages({
         premiere,
         corps: payload as Record<string, unknown>,
-        dejaExclus: evitementsAbandonnes ? [] : input.avoid,
-        actif: blocagesActifs() && input.mode !== 'pedestrian',
+        dejaExclus: evitementsAbandonnes ? [] : avoid,
+        dejaDemandes: evitementsAbandonnes ? [] : blocs,
+        actif: blocagesActifs() && auto,
         appeler: async (corps) => {
           const r = await demander(corps);
           if (r) dernierCorps = corps;
           return r;
         },
-        chercher: (wkt) => chercherBlocagesSurTrace(wkt),
+        chercher: (wkt) => blocagesSurTrajet(lireBase, localiser, pointsDuWkt(wkt)),
       });
+      /* << Trajet principal ET toutes les alternatives >> : un alternatif qui emprunterait encore
+       * une route barree n'est pas propose. */
+      if (blocs.length > 0) {
+        const rep = resultat.reponse as { alternates?: unknown[] };
+        const libres = rep.alternates?.filter((a) => !blocs.some((b) => empruntEncore(b, sansLesBouts(trajetDe(a), 12) ?? [])));
+        if (libres && libres.length !== rep.alternates!.length) {
+          (resultat as { reponse: unknown }).reponse = { ...rep, alternates: libres };
+        }
+      }
 
       /* DEUX CHAMPS AJOUTES A LA REPONSE, ET AUCUN RETIRE. Une application deja installee ne les
        * lit pas et ne s'en porte pas plus mal ; celle d'apres pourra afficher << route barree
@@ -498,7 +609,10 @@ const routes: FastifyPluginAsync = async (app) => {
         appeler: demander,
         chercher: (trajet) => actifsPresDuTrajet(async (q) => (await db.execute(q)) as unknown as unknown[], trajet),
       });
+      noter(debutMs, input, aExclure.length, resultat.ignore ? 'AUCUN DETOUR' : 'ok');
       const deplus = {
+        /** << Chaque reponse contient blocages_appliques >> : combien ont ete envoyes au moteur. */
+        ...(auto ? { blocagesAppliques: evitementsAbandonnes ? 0 : aExclure.length } : {}),
         ...(resultat.evites.length > 0 || resultat.ignore
           ? { blocagesEvites: resultat.evites, blocageIgnore: resultat.ignore }
           : {}),
@@ -569,6 +683,95 @@ const routes: FastifyPluginAsync = async (app) => {
         return reponse;
       }
   };
+
+  /**
+   * << GET /api/admin/test-route : renvoie l'itineraire et la liste des blocages appliques, pour
+   * tester sans l'application. >> Reserve a l'administration.
+   */
+  app.get('/admin/test-route', { preHandler: [app.requireAdmin] }, async (req) => {
+    const point = z
+      .string()
+      .transform((s) => s.split(',').map(Number))
+      .pipe(z.tuple([latitude, longitude]))
+      .transform(([lat, lon]) => ({ lat, lon }));
+    const { from, to, mode } = parse(
+      z.object({ from: point, to: point, mode: z.enum(['auto', 'pedestrian']).default('auto') }),
+      req.query,
+    );
+    const input = parse(routeRequest, { from, to, mode, profil: 'court' });
+    const { trip, alternates, ...reste } = (await calculer(input))!;
+    const localiser = localiserAvec(valhallaFor(from, to));
+    const blocages = mode === 'auto' ? await blocagesDeLaZone(lireBase, localiser, from, to) : [];
+    return {
+      ...reste,
+      trajets: [{ trip }, ...((alternates as Trajet[] | undefined) ?? [])].map((x) => ({
+        km: (x.trip as { summary?: { length?: number } }).summary?.length,
+        minutes: Math.round(dureeDe(x) / 60),
+        traverse: blocages.filter((b) => empruntEncore(b, trajetDe(x))).map((b) => b.id),
+      })),
+      blocages: blocages.map((b) => ({ id: b.id, signale: [b.lat, b.lon], surLaRoute: [b.latTrace, b.lonTrace], accroche: b.accroche })),
+    };
+  });
+
+  /**
+   * LE FILET DES NAVIGATIONS EN COURS — regle 4. Le telephone envoie le trajet qui lui reste, le
+   * serveur dit ce qui le coupe desormais : routes barrees et sens interdits. Rien n'est calcule
+   * ici ; s'il y a quelque chose, le telephone demande un nouveau trajet.
+   */
+  app.post('/routing/blocages', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const { forme, segment } = parse(
+      z.object({ forme: z.string().min(2).max(600_000), segment: z.number().int().min(0).default(0) }),
+      req.body,
+    );
+    /* La forme telle que le telephone l'a recue, et le segment ou il en est : ce qui est derriere
+     * ne le concerne plus. */
+    const trace = decoderPolyline6(forme).slice(segment).map(([x, y]) => [x, y] as PointSens);
+    if (trace.length < 2) return { blocages: [], sens: [] };
+    const [lon, lat] = trace[0]!;
+    const localiser = localiserAvec(valhallaFor({ lat, lon }, { lat, lon }));
+    const blocages = blocagesActifs() ? await blocagesSurTrajet(lireBase, localiser, trace) : [];
+    const sens = sensInterditsActifs() ? await actifsPresDuTrajet(lireBase, trace) : [];
+    return {
+      blocages: blocages.map((b) => b.id),
+      sens: sens.filter((s) => entreeDansLeSensInterdit(trace, s.trace) !== null).map((s) => s.id),
+    };
+  });
+
+  /**
+   * LA PORTE DU SITE WEB — regle 1 : << un seul point d'entree, impossible a contourner >>.
+   *
+   * Les pages web parlent directement a Valhalla, par l'adresse publique `/valhalla/route`. Nginx
+   * dirige desormais cette adresse ici (deploy/nginx-valhalla-ferme.sh). Elles envoient et
+   * recoivent exactement ce qu'elles echangeaient : seules les exclusions s'ajoutent, et rien pour
+   * un pieton. Aucune page n'a donc a changer.
+   */
+  app.post('/valhalla/route', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const corps = parse(
+      z.object({ locations: z.array(z.object({ lat: latitude, lon: longitude }).passthrough()).min(2).max(20), costing: z.string().max(30) }).passthrough(),
+      req.body,
+    );
+    const [de, vers] = [corps.locations[0]!, corps.locations[corps.locations.length - 1]!];
+    const moteur = valhallaFor(de, vers);
+    let exclus: unknown[] = Array.isArray(corps['exclude_locations']) ? (corps['exclude_locations'] as unknown[]) : [];
+    if (corps.costing === 'auto' && blocagesActifs()) {
+      const blocs = await blocagesDeLaZone(lireBase, localiserAvec(moteur), de, vers).catch(() => []);
+      exclus = [...blocs.map((b) => ({ lat: b.latTrace, lon: b.lonTrace })), ...exclus].slice(0, EXCLUS_MAX);
+    }
+    const ask = (b: unknown) =>
+      fetch(`${moteur}/route`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(b),
+        signal: AbortSignal.timeout(12_000),
+      });
+    try {
+      let r = await ask(exclus.length > 0 ? { ...corps, exclude_locations: exclus } : corps);
+      if (!r.ok && exclus.length > 0) r = await ask(corps);
+      return reply.code(r.status).type('application/json').send(await r.text());
+    } catch {
+      throw new HttpError(503, 'routage_indisponible', "Le service d'itineraire ne repond pas.");
+    }
+  });
 
   /** La surface du trajet en cours, demandee a part : un recalcul en roulant ne l'attend pas. */
   app.post('/routing/surface', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {

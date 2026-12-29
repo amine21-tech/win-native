@@ -50,8 +50,14 @@
  * peut pas etre eprouvee avant la mise en ligne.
  */
 
+import { TEMOINS_BLOCAGE } from './constants.js';
+
 /**
  * Reponses << elle est ouverte >> qui rouvrent le segment.
+ *
+ * DEUX DEPUIS LE 29 DECEMBRE — document << Recalcul fiable >> : << Permanent jusqu'a levee (2
+ * utilisateurs repondent "Non, plus la") >>. Fermer et rouvrir demandent donc le meme nombre.
+ * Ce qui suit raconte la regle d'avant, et pourquoi elle valait un :
  *
  * UNE SEULE, tranche le 14 decembre : « à partir de l'utilisateur qui veut mentionner qu'il est
  * ouvert, là on va la mettre à jour comme quoi il est ouvert ». C'est le meme chiffre que le
@@ -63,7 +69,7 @@
  * d'une touche. Le garde-fou n'est pas le nombre, c'est la PRESENCE — seul quelqu'un qui est
  * la, maintenant, voit l'alerte.
  */
-export const OUI_POUR_DEBLOQUER = 1;
+export const OUI_POUR_DEBLOQUER = 2;
 
 /**
  * Metres a depasser au-dela du point pour que le signalement compte comme VECU.
@@ -194,4 +200,22 @@ export function doitPoserLaQuestion(args: {
 export function preuveVecue(metresParcourus: number | null | undefined): boolean {
   if (typeof metresParcourus !== 'number' || !Number.isFinite(metresParcourus)) return true;
   return metresParcourus >= PREUVE_PASSAGE_M;
+}
+
+/**
+ * CE BLOCAGE EST-IL EN VIGUEUR ? La seule question que pose le calcul d'itineraire.
+ *
+ * UNE FOIS CONFIRME, IL LE RESTE. Jusqu'au 29 decembre on recomptait les temoins a chaque calcul :
+ * qu'un des deux appareils soit efface, ou que son signalement voisin soit retire, et une route
+ * confirmee cessait d'etre evitee sans que personne ait dit qu'elle etait rouverte. C'est arrive a
+ * la Rue du Stade, confirmee le 19 novembre et comptee << un temoin >> depuis. `bloqueLe` est
+ * l'instant de la confirmation : il suffit.
+ */
+export function blocageEnVigueur(b: {
+  temoins: number | null | undefined;
+  bloqueLe?: DateSouple;
+  oui?: number | null;
+}): boolean {
+  const confirme = enDate(b.bloqueLe) !== null || (b.temoins ?? 1) >= TEMOINS_BLOCAGE;
+  return confirme && exclutLesItineraires(phaseBlocage({ bloqueLe: b.bloqueLe, oui: b.oui ?? 0 }));
 }

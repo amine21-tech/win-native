@@ -313,12 +313,12 @@ verifier(
 );
 verifier(
   'et le recalcul part des le second',
-  /nav\.recalculerPourBlocage\(position\)/.test(INDEX) && /blocageConfirme\(r\.temoins\)/.test(INDEX),
+  /nav\.recalculerPourBlocage\(position\)/.test(INDEX) && /useBlocagesTrajet\(\{/.test(INDEX),
   '<< l\'app propose immediatement un itineraire de remplacement >> — a verifier, verifie',
 );
 verifier(
   'la route barree est exclue DUREMENT du calcul',
-  /exclude_locations: input\.avoid/.test(lire('..', 'api', 'src', 'routes', 'routing.ts')),
+  /exclude_locations: aExclure/.test(lire('..', 'api', 'src', 'routes', 'routing.ts')),
   '<< aucun conducteur n\'y est guide >> — exclusion dure de Valhalla, pas une penalite',
 );
 /* << DEUX >> EST DEVENU << UN >> LE 14 DECEMBRE. Ce que cette regle prouve n'a pas bouge :

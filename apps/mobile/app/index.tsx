@@ -7,7 +7,7 @@ import {
   type CameraRef,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Location from 'expo-location';
@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageConfirme, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, exclutLesItineraires, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
+import { bearing as geoBearing, blocageEnVigueur, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -55,6 +55,7 @@ import { decouper } from '../src/navigation/troncons';
 import { CONTOUR_TRACE, selonZoom } from '../src/navigation/reglageTraces';
 import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
 import { voiePrincipale } from '../src/navigation/voiePrincipale';
+import { useBlocagesTrajet } from '../src/navigation/useBlocagesTrajet';
 import { useIncidentsTrajet } from '../src/navigation/useIncidentsTrajet';
 import { useRouteDeTerre } from '../src/navigation/useRouteDeTerre';
 import { BandeauIncident } from '../src/components/BandeauIncident';
@@ -1227,8 +1228,7 @@ export default function MapScreen() {
     const retenus = liveReportsRef.current.filter(
       (r) =>
         bloqueLaRoute(r.kind) &&
-        blocageConfirme(r.temoins) &&
-        exclutLesItineraires(phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 })),
+        blocageEnVigueur({ temoins: r.temoins, bloqueLe: r.bloqueLe, oui: r.praticableOui }),
     );
     return {
       points: retenus.slice(0, 20).map((r) => ({ lat: r.lat, lon: r.lon })),
@@ -1381,15 +1381,36 @@ export default function MapScreen() {
   const [vueSens, setVueSens] = useState<[number, number, number, number] | null>(null);
   const { sens: sensInterdits, ajouter: ajouterSens, oter: oterSens } = useSensInterdits(position, vueSens);
 
+  /* << QU'AUCUN CACHE NE GARDE UN ITINERAIRE CALCULE AVANT LE BLOCAGE >> — regle 1. L'apercu est
+   * garde une minute : il est refait des qu'un blocage apparait, ou qu'on en leve un. */
+  const cacheRequetes = useQueryClient();
+  const oublierApercu = (kind: ReportKind) => {
+    if (kind === 'block' || kind === 'flood') void cacheRequetes.invalidateQueries({ queryKey: ['route-preview'] });
+  };
+
   useRealtime(position, {
     // Sans filtre, un signalement deja charge (le sien, ou recu apres une reconnexion) apparaissait
     // deux fois : deux points superposes et deux alertes vocales.
-    onNew: (report) => setLiveReports((current) => [report, ...current.filter((r) => r.id !== report.id)]),
-    onUpdated: (report) =>
-      setLiveReports((current) => current.map((r) => (r.id === report.id ? report : r))),
-    onRemoved: (reportId) => setLiveReports((current) => current.filter((r) => r.id !== reportId)),
-    onSensActif: ajouterSens,
-    onSensLeve: oterSens,
+    onNew: (report) => {
+      setLiveReports((current) => [report, ...current.filter((r) => r.id !== report.id)]);
+      oublierApercu(report.kind);
+    },
+    onUpdated: (report) => {
+      setLiveReports((current) => current.map((r) => (r.id === report.id ? report : r)));
+      oublierApercu(report.kind);
+    },
+    onRemoved: (reportId) => {
+      setLiveReports((current) => current.filter((r) => r.id !== reportId));
+      oublierApercu('block');
+    },
+    onSensActif: (s) => {
+      ajouterSens(s);
+      oublierApercu('block');
+    },
+    onSensLeve: (id) => {
+      oterSens(id);
+      oublierApercu('block');
+    },
   });
 
   /* Distance deja parcourue sur l'itineraire. Elle sert a mesurer ce qui reste jusqu'a un
@@ -2522,40 +2543,40 @@ ${t(`report.badge_${report.kind}`)}`,
    * meme signalement relancerait le calcul a chaque seconde — et le nouveau trajet, qui
    * contourne deja ce blocage, le garderait pourtant dans la liste des signalements proches.
    */
-  const blocagesTraitesRef = useRef<Set<string>>(new Set());
-
+  /* LE JUGEMENT EST PASSE AU SERVEUR LE 29 DECEMBRE — voir useBlocagesTrajet. Ici, on demande le
+   * nouveau trajet et on dit pourquoi : << reutiliser l'ecran de nouveau trajet deja en place >>.
+   * Le recalcul etait muet depuis le 11 novembre ; ce document-ci le veut visible. */
+  const [barree, setBarree] = useState(false);
+  const attenteBarreeRef = useRef<Route | null>(null);
+  useBlocagesTrajet({
+    actif: navigating && routeMode === 'auto',
+    route: nav.route,
+    avanceM: avanceSurTraceM,
+    segment: nav.progress?.segmentIndex ?? 0,
+    reports: liveReports,
+    onCoupe: ({ blocages, sens }, route) => {
+      if (!position) return;
+      if (blocages.length > 0) attenteBarreeRef.current = route;
+      const nouveaux = sens.filter((id) => !sensTraitesRef.current.has(id));
+      for (const id of nouveaux) sensTraitesRef.current.add(id);
+      if (nouveaux[0]) attenteSensRef.current = { id: nouveaux[0], route };
+      if (blocages.length > 0 || nouveaux.length > 0) nav.recalculerPourBlocage(position);
+    },
+  });
   useEffect(() => {
-    if (!navigating) {
-      blocagesTraitesRef.current.clear();
+    if (!navigating || !nav.route) {
+      attenteBarreeRef.current = null;
+      setBarree(false);
       return;
     }
-    if (!nav.route || !position) return;
-
-    /* LE RECALCUL PROACTIF SUIT LA MEME REGLE QUE L'EVITEMENT (point H, phase 2) : detourner
-     * un conducteur a cause d'un segment qu'on vient de rouvrir provisoirement serait le priver
-     * du passage ET de la question. Les deux endroits lisent donc la meme fonction. */
-    const bloquants = liveReports.filter(
-      (r) =>
-        bloqueLaRoute(r.kind) &&
-        blocageConfirme(r.temoins) &&
-        exclutLesItineraires(
-          phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 }),
-        ),
-    );
-    if (bloquants.length === 0) return;
-
-    const surTrace = projeterSurTrace(nav.route, bloquants);
-    for (const r of bloquants) {
-      const place = surTrace.get(r.id);
-      if (!place) continue; // pas sur notre route
-      if (place.distanceDepuisDepart - avanceSurTraceM <= 0) continue; // deja passe
-      if (blocagesTraitesRef.current.has(r.id)) continue;
-
-      blocagesTraitesRef.current.add(r.id);
-      nav.recalculerPourBlocage(position);
-      break; // un seul recalcul, meme si deux blocages apparaissent ensemble
-    }
-  }, [navigating, nav.route, nav.recalculerPourBlocage, liveReports, position, avanceSurTraceM]);
+    if (!attenteBarreeRef.current || attenteBarreeRef.current === nav.route) return;
+    attenteBarreeRef.current = null;
+    /* ON N'ANNONCE UN DETOUR QUE S'IL Y EN A UN. */
+    if (nav.route.blocageIgnore) setToast(t('incident.sansDetour'));
+    else setBarree(true);
+  }, [navigating, nav.route, t]);
+  const fermerBarree = useCallback(() => setBarree(false), []);
+  const annonceBarree = useMemo(() => ({ type: 'barree' as const }), []);
 
   /* ================================================================================
    * SENS INTERDIT — signaler, voir, confirmer, eviter
@@ -4723,6 +4744,14 @@ ${t(`report.badge_${report.kind}`)}`,
           onFermer={fermerQuestionSens}
         />
       ) : null}
+      {barree && !incidents.annonce ? (
+        <BandeauIncident
+          annonce={annonceBarree}
+          haut={(navBounds.bannerBottom || insets.top) + spacing.sm}
+          onAnnuler={fermerBarree}
+          onFermer={fermerBarree}
+        />
+      ) : null}
       {incidents.annonce ? (
         <BandeauIncident
           annonce={incidents.annonce}
@@ -4731,7 +4760,7 @@ ${t(`report.badge_${report.kind}`)}`,
           onFermer={incidents.fermer}
         />
       ) : null}
-      {bandeauSens && !incidents.annonce ? (
+      {bandeauSens && !incidents.annonce && !barree ? (
         <BandeauSensPris haut={(navBounds.bannerBottom || insets.top) + spacing.sm} onFin={fermerBandeauSens} />
       ) : null}
       <FeuilleSensSignale

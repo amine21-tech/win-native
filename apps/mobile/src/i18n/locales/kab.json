@@ -505,6 +505,8 @@
     "forward10": "Ddu 10 n tesnatin"
   },
   "incident": {
+    "barree": "Abrid yemdel zdat-k: yettwabeddel ubrid",
+    "sansDetour": "Yella ubrid yemdel deg ubrid-ik: ulac abrid nniḍen",
     "nouveauTrajet": "Abrid amaynut",
     "securite": "Taɣellist",
     "evite_jam": "Yettwattixer uẓaḥmur: tettarbaḥeḍ {{duree}}",
@@ -535,7 +537,7 @@
     "tuile": "Anekcum yegdel",
     "tuileSous": "Abrid n yiwet n tnila",
     "commentTitre": "Amek iteddu",
-    "comment": "Mi ara d-mmlen 2 n yinehharen yiwen n unekcum yegdelen, WIN ad yales asiḍen n yiberdan n tkerrust. Deg tnila-agi kan: tayeḍ teqqim teldi.",
+    "comment": "Mi ara d-yemmel yiwen n useqdac anekcum yegdelen, WIN ad yales asiḍen n yiberdan n tkerrust. Deg tnila-agi kan: tayeḍ teqqim teldi.",
     "envoi": "Tuzna…",
     "signale": "Yettwammel unekcum yegdelen",
     "merci": "Tanemmirt, tettɛawaneḍ inehharen",
@@ -560,6 +562,7 @@
     "auxVoitures": "Anekcum yegdel i tkeryas",
     "sensFleche": "deg tnila n uneccab →",
     "confirmePar": "Sentmen-t {{n}} n yiseqdacen. Iberdan n tkerrust ttixren-as. Tanila nniḍen teldi.",
+    "confirmeParUn": "Yemmel-it-id yiwen n useqdac. Iberdan n tkerrust ttixren-as. Tanila nniḍen teldi.",
     "leverAdmin": "Kkes anekcum-agi yegdelen (anedbal)",
     "misAJour": "Abrid yettwaleqqem",
     "prisTitre": "Anekcum yegdelen yettwaḥseb",

@@ -485,12 +485,12 @@ verifier(
  * radar, le dos d'ane comme le nid-de-poule. Seul le nombre a change ; l'uniformite, qui
  * etait le fond de sa demande, est verifiee ici type par type. */
 verifier(
-  'le meme seuil pour TOUS les types de symboles — point J du correctif v2',
-  seuilDegagement('block') === 1 &&
+  'le meme seuil pour tous les symboles, sauf la route barree qui en demande deux',
+  seuilDegagement('block') === 2 &&
     seuilDegagement('radar') === 1 &&
     seuilDegagement('bump') === 1 &&
     seuilDegagement('pothole') === 1 &&
-    VOTES_DEGAGEMENT === 1,
+    VOTES_DEGAGEMENT === 2,
   '<< s applique a TOUS les symboles et signalisations de la carte >>',
 );
 verifier(

@@ -54,7 +54,7 @@ export type PointLonLat = readonly [number, number];
  * chiffre : dix de marge pour les points que le telephone envoie deja de son cote, qui
  * s'ajoutent a ceux-ci dans la meme requete.
  */
-export const MAX_EXCLUS = 40;
+export const MAX_EXCLUS = 48;
 
 /**
  * COMBIEN DE FOIS ON REVERIFIE. Le trace de contournement peut croiser un AUTRE barrage — c'est

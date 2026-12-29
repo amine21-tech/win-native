@@ -505,6 +505,8 @@
     "forward10": "Forward 10 seconds"
   },
   "incident": {
+    "barree": "Road closed ahead: route changed",
+    "sansDetour": "Road closure reported on the route: no other way found",
     "nouveauTrajet": "New route",
     "securite": "Safety",
     "evite_jam": "Traffic jam avoided: you save {{duree}}",
@@ -535,7 +537,7 @@
     "tuile": "No entry",
     "tuileSous": "One-way street",
     "commentTitre": "How it works",
-    "comment": "As soon as 2 drivers report the same no-entry street, WIN recalculates car routes to avoid it. It applies in that direction only: the other direction stays open.",
+    "comment": "As soon as one user reports a no-entry street, WIN recalculates car routes to avoid it. It applies in that direction only: the other direction stays open.",
     "envoi": "Sending report…",
     "signale": "No entry reported",
     "merci": "Thank you, you are helping drivers",
@@ -560,6 +562,7 @@
     "auxVoitures": "No entry for cars",
     "sensFleche": "in the direction of the arrow →",
     "confirmePar": "Confirmed by {{n}} users. Car routes avoid it. The other direction stays open.",
+    "confirmeParUn": "Reported by 1 user. Car routes avoid it. The other direction stays open.",
     "leverAdmin": "Remove this no entry (administrator)",
     "misAJour": "Route updated",
     "prisTitre": "No entry taken into account",

@@ -19,8 +19,9 @@ import { bearing, haversine } from './geo.js';
 /** Longitude d'abord, comme partout sur la carte. */
 export type PointSens = [number, number];
 
-/** Utilisateurs differents necessaires pour activer. */
-export const CONFIRMATIONS_SENS = 2;
+/** Utilisateurs necessaires pour activer. UN SEUL depuis le 29 decembre — document << Recalcul
+ * fiable >> : << le sens interdit est actif des 1 seul signalement >>. C'etait deux. */
+export const CONFIRMATIONS_SENS = 1;
 /** Utilisateurs differents repondant « Non, plus la » necessaires pour lever. */
 export const LEVEES_SENS = 2;
 /** << Refuser si la precision GPS est superieure a 30 m >>. */

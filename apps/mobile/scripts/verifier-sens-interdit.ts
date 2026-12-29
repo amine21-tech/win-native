@@ -44,9 +44,9 @@ const lire = (c: string) => readFileSync(resolve(RACINE, c), 'utf8').replace(/\r
 
 console.log('\nLES NOMBRES DU DOCUMENT');
 verifier(
-  'deux pour activer, deux pour lever, trente metres, quarante-cinq degres, cent cinquante metres, dix par heure',
+  'un seul pour activer, deux pour lever, trente metres, quarante-cinq degres, cent cinquante metres, dix par heure',
   [CONFIRMATIONS_SENS, LEVEES_SENS, MEME_SENS_M, PRECISION_SENS_MAX_M, MEME_SENS_DEG, QUESTION_SENS_M, SENS_PAR_HEURE].join() ===
-    '2,2,30,30,45,150,10',
+    '1,2,30,30,45,150,10',
 );
 verifier('359 et 1 degre sont voisins', ecartCap(359, 1) === 2 && ecartCap(1, 359) === 2 && ecartCap(0, 180) === 180 && ecartCap(-90, 270) === 0);
 verifier('inverser, c est cent quatre-vingts degres', capInterdit(270, true) === 90 && capInterdit(90, true) === 270 && capInterdit(90, false) === 90);

@@ -1,13 +1,10 @@
-import { sql } from 'drizzle-orm';
-import { blocageConfirme, exclutLesItineraires, phaseBlocage, type ReportKind } from '@win/shared';
-import { degageSql, temoinsColumn } from './blocagesSql.js';
+import type { ReportKind } from '@win/shared';
 import {
   allegerTrace,
   ligneWkt,
   MAX_EXCLUS,
   MAX_PASSES,
   petitPolygone,
-  RAYON_TRACE_M,
   traceDeLaReponse,
 } from './blocagesTrace.js';
 
@@ -98,112 +95,47 @@ export type BlocageSurTrace = {
   readonly latTrace: number;
   readonly lonTrace: number;
   readonly kind: ReportKind;
+  /** Direction de la route barree, quand le blocage y est accroche (voir lib/pontBlocages.ts). */
+  readonly cap?: number | null;
 };
-
-type LigneBase = {
-  id: string;
-  kind: ReportKind;
-  lat: number;
-  lon: number;
-  latTrace: number;
-  lonTrace: number;
-  temoins: number | null;
-  bloqueLe: string | null;
-  praticableOui: number | null;
-};
-
-/**
- * LES ROUTES BARREES CONFIRMEES QUI SONT SUR CE TRACE.
- *
- * ================================================================================
- * LA DECISION N'EST PAS PRISE EN SQL, ET C'EST VOLONTAIRE
- * ================================================================================
- *
- * La vue du document tranche en SQL (<< AND (SELECT COUNT(DISTINCT v.user_id) ...) >= 2 >>). Ici
- * la requete RAMENE les elements du jugement — temoins, date de confirmation, reponses
- * << praticable >> — et le jugement lui-meme est rendu par `blocageConfirme` et `phaseBlocage`,
- * en TypeScript. Ce sont les MEMES fonctions que celles dont depend la carte et celles que
- * l'application applique de son cote.
- *
- * CE QUE LA VUE DU DOCUMENT AURAIT CASSE. Elle exclut tout blocage a deux temoins, point. Or
- * depuis le point H du correctif v2 un blocage confirme traverse trois etats : `bloque`,
- * `probation` (provisoirement rouvert au bout de 7 ou 30 jours, pour que deux conducteurs
- * puissent repondre << praticable ? >>) et `degage`. Un blocage en PROBATION doit rester
- * ROUTABLE : c'est la condition meme pour que quelqu'un y repasse et reponde. En l'excluant,
- * plus personne n'y passe, plus personne ne repond, et la route reste coupee pour toujours —
- * la phase 2 serait morte sans qu'aucun test ne le montre, puisque rien n'aurait change a
- * l'ecran. C'est la raison d'etre de `exclutLesItineraires`, et elle est respectee ici.
- *
- * `LIMIT 50` : le plafond de Valhalla. Au-dela, la liste serait refusee de toute facon.
- */
-export async function chercherBlocagesSurTrace(
-  wkt: string,
-  rayonM: number = RAYON_TRACE_M,
-): Promise<BlocageSurTrace[]> {
-  /* ================================================================================
-   * LA BASE EST IMPORTEE ICI, A L'APPEL, ET NON EN TETE DE FICHIER
-   * ================================================================================
-   *
-   * `db/client.js` VALIDE LA CONFIGURATION DES SON CHARGEMENT : sans DATABASE_URL, JWT_SECRET et
-   * PUBLIC_BASE_URL, il refuse de se charger — ce qui est juste pour un serveur qui demarre, et
-   * fatal pour un verificateur. Importe en tete, il rendait `contournerLesBlocages` impossible a
-   * rejouer dans un terminal : le script mourait sur << Configuration invalide >> avant d'avoir
-   * teste la moindre regle.
-   *
-   * CE N'EST PAS UN CONTOURNEMENT, C'EST LA REGLE DE CE DEPOT. Une regle qu'on ne peut eprouver
-   * qu'en deployant n'est pas eprouvee ; c'est ce qui est ecrit dans shared/probation.ts, et
-   * c'est ce qui vaut ici. Le seul endroit de ce module qui a besoin d'une base, c'est cette
-   * fonction-ci — et elle n'est jamais appelee par le verificateur, qui injecte la sienne.
-   *
-   * LE COUT EST NUL EN PRODUCTION : l'import est mis en cache par Node des le premier appel. */
-  const { db } = await import('../db/client.js');
-  const lignes = (await db.execute(sql`
-    SELECT r.id,
-           r.kind,
-           ST_Y(r.geom::geometry) AS lat,
-           ST_X(r.geom::geometry) AS lon,
-           /* LA PROJECTION DU BARRAGE SUR LE TRACE — c'est elle qu'on exclura, et non le point
-            * signale : voir la mesure du 17 decembre en tete de BlocageSurTrace. PostGIS la
-            * calcule en geometrie plane, ce qui est exact a cette echelle (vingt-cinq metres). */
-           ST_Y(ST_ClosestPoint(ST_GeogFromText(${wkt})::geometry, r.geom::geometry)) AS "latTrace",
-           ST_X(ST_ClosestPoint(ST_GeogFromText(${wkt})::geometry, r.geom::geometry)) AS "lonTrace",
-           ${temoinsColumn} AS "temoins",
-           r.bloque_le AS "bloqueLe",
-           CASE WHEN r.bloque_le IS NULL THEN 0 ELSE
-             (SELECT count(*)::int FROM report_praticable p
-               WHERE p.report_id = r.id AND p.praticable AND p.created_at > r.bloque_le)
-           END AS "praticableOui"
-      FROM reports r
-     WHERE r.status = 'active'
-       AND r.kind IN ('block', 'works')
-       AND (r.expires_at IS NULL OR r.expires_at > now())
-       AND NOT ${degageSql}
-       AND ST_DWithin(r.geom, ST_GeogFromText(${wkt}), ${rayonM})
-     LIMIT 50
-  `)) as unknown as LigneBase[];
-
-  return lignes
-    .filter(
-      (l) =>
-        blocageConfirme(l.temoins) &&
-        exclutLesItineraires(
-          phaseBlocage({
-            bloqueLe: l.bloqueLe,
-            oui: l.praticableOui ?? 0,
-          }),
-        ),
-    )
-    .map((l) => ({
-      id: l.id,
-      lat: Number(l.lat),
-      lon: Number(l.lon),
-      latTrace: Number(l.latTrace),
-      lonTrace: Number(l.lonTrace),
-      kind: l.kind,
-    }));
-}
 
 /** Ce que la route doit savoir du resultat, en plus de la reponse Valhalla elle-meme. */
+/** Un detour qui longe la route barree sur la chaussee d'a cote est un BON detour. */
+const ENCORE_DESSUS_M = 8;
+const SUR_LA_ROUTE_M = 3;
+
+/**
+ * Ce trace emprunte-t-il encore la route qu'on vient de lui interdire ?
+ *
+ * LA PANNE DU 29 DECEMBRE ETAIT ICI. On se demandait seulement s'il passait a moins de vingt-cinq
+ * metres du barrage. Pres de la RN 25, le detour trouve par Valhalla passe a quatorze metres, sur
+ * la nationale voisine : il etait juge << encore dessus >>, jete, et le conducteur recevait
+ * l'itineraire d'origine — celui qui traverse le barrage. Reproduit avec un signalement reel.
+ *
+ * Accroche a sa route, un blocage a une DIRECTION : on regarde si le trace est sur cette ligne-la,
+ * dans un sens ou dans l'autre. Un pont qui l'enjambe n'est pas la route.
+ */
+export function empruntEncore(b: BlocageSurTrace, trace: readonly (readonly [number, number])[]): boolean {
+  const kx = 111_320 * Math.cos((b.latTrace * Math.PI) / 180);
+  for (let i = 1; i < trace.length; i++) {
+    const ax = (trace[i - 1]![0] - b.lonTrace) * kx;
+    const ay = (trace[i - 1]![1] - b.latTrace) * 110_540;
+    const dx = (trace[i]![0] - trace[i - 1]![0]) * kx;
+    const dy = (trace[i]![1] - trace[i - 1]![1]) * 110_540;
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) continue;
+    const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (b.cap == null) {
+      if (d <= ENCORE_DESSUS_M) return true;
+    } else if (d <= SUR_LA_ROUTE_M) {
+      const ecart = Math.abs(((((Math.atan2(dx, dy) * 180) / Math.PI - b.cap) % 180) + 270) % 180 - 90);
+      if (ecart < 30) return true;
+    }
+  }
+  return false;
+}
+
 export type ResultatBlocages = {
   /** La reponse a rendre au telephone. */
   readonly reponse: unknown;
@@ -249,21 +181,28 @@ export async function contournerLesBlocages(args: {
   readonly actif: boolean;
   readonly appeler: (corps: Record<string, unknown>) => Promise<unknown>;
   readonly chercher: (wkt: string) => Promise<BlocageSurTrace[]>;
+  /** Blocages deja exclus de la PREMIERE demande (regle 2 : << exclure avant le calcul >>). */
+  readonly dejaDemandes?: readonly BlocageSurTrace[];
 }): Promise<ResultatBlocages> {
   const sansRien = { reponse: args.premiere, evites: [], ignore: false } as const;
   if (!args.actif) return sansRien;
 
   /** Les barrages qu'on demande a Valhalla d'eviter, et a quel cran on en est pour chacun. */
   const exclus = new Map<string, { b: BlocageSurTrace; polygone: boolean }>();
+  for (const b of args.dejaDemandes ?? []) exclus.set(b.id, { b, polygone: false });
   const ids = () => [...exclus.keys()];
   let meilleure = args.premiere;
 
   try {
     for (let calculs = 0; ; ) {
-      const wkt = ligneWkt(allegerTrace(traceDeLaReponse(meilleure)));
+      const trace = traceDeLaReponse(meilleure);
+      const wkt = ligneWkt(allegerTrace(trace));
       if (!wkt) break;
 
-      const trouves = await args.chercher(wkt);
+      const trouves = (await args.chercher(wkt)).filter((b) => {
+        const deja = exclus.get(b.id);
+        return !deja || empruntEncore(deja.b, trace);
+      });
       /* LA SEULE SORTIE PAR LE HAUT : plus aucun barrage sur le trace qu'on s'apprete a rendre. */
       if (trouves.length === 0) break;
 

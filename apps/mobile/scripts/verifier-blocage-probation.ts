@@ -80,9 +80,9 @@ console.log('\n============================================================');
 console.log('LES CHIFFRES DU DOCUMENT');
 console.log('============================================================');
 verifier(
-  'UNE reponse << elle est ouverte >> rouvre le segment',
-  OUI_POUR_DEBLOQUER === 1,
-  '<< a partir de l utilisateur qui veut mentionner qu il est ouvert >> — 14 decembre',
+  'DEUX reponses << elle est ouverte >> rouvrent le segment',
+  OUI_POUR_DEBLOQUER === 2,
+  '<< Permanent jusqu a levee (2 utilisateurs repondent "Non, plus la") >> — 29 decembre',
 );
 verifier('10 metres de preuve de passage', PREUVE_PASSAGE_M === 10);
 verifier(
@@ -232,13 +232,13 @@ verifier(
   'il n y a plus deux delais, parce qu il n y a plus de delai',
 );
 verifier(
-  'UNE SEULE REPONSE << ELLE EST OUVERTE >> ROUVRE',
-  phase({ quand: apres(HEURE), oui: 1 }) === 'degage',
+  'UNE SEULE REPONSE NE ROUVRE PAS, DEUX ROUVRENT',
+  phase({ quand: apres(HEURE), oui: 1 }) === 'bloque' && phase({ quand: apres(HEURE), oui: 2 }) === 'degage',
   'le lendemain de la confirmation, sans attendre quoi que ce soit',
 );
 verifier(
   'et elle rouvre aussi bien au bout de deux ans',
-  phase({ quand: apres(730 * JOUR), oui: 1 }) === 'degage',
+  phase({ quand: apres(730 * JOUR), oui: 2 }) === 'degage',
 );
 verifier(
   'un blocage non confirme reste bloque',
@@ -262,8 +262,8 @@ verifier(
   'un refus ne fait plus repartir un delai : il efface les reponses du cycle precedent',
 );
 verifier(
-  'jusqu a ce que quelqu un reponde qu elle est ouverte',
-  phaseBlocage({ bloqueLe: refusLe, oui: 1 }) === 'degage',
+  'jusqu a ce que deux personnes repondent qu elle est ouverte',
+  phaseBlocage({ bloqueLe: refusLe, oui: 2 }) === 'degage',
 );
 
 console.log('\nCE QUI SORT LES ITINERAIRES DU SEGMENT');
@@ -366,16 +366,14 @@ verifier(
 
 console.log('\nLe serveur');
 verifier(
-  'la preuve des dix metres entre dans le compte des temoins',
-  /IS NULL OR \$\{colonne\} >= \$\{PREUVE_PASSAGE_M\}/.test(api),
-  '<< chaque utilisateur a depasse le segment de 10 m >>, et une mesure absente ne refuse rien',
+  'UN TEMOIN A L ARRET COMPTE AUTANT QU UN AUTRE',
+  !/preuveVecueSql|PREUVE_PASSAGE_M/.test(sansCommentaires(api)),
+  '<< quand 2 utilisateurs differents signalent [...] le blocage devient actif >> — devant une barriere, on est arrete',
 );
 verifier(
-  'ELLE EST APPLIQUEE AUX TROIS SORTES DE TEMOIN',
-  ["sql.raw('r.parcourus_m')", "sql.raw('v.parcourus_m')", "sql.raw('r2.parcourus_m')"].every((c) =>
-    api.includes(`preuveVecueSql(${c})`),
-  ),
-  'l auteur, celui qui a confirme d un vote, et celui qui a signale le meme endroit',
+  'mais la distance parcourue reste enregistree',
+  (api.match(/\$\{input\.parcourusM \?\? null\}/g) ?? []).length === 2,
+  'au cas ou un abus demanderait d y revenir',
 );
 verifier(
   "l'instant de la confirmation est note une seule fois",
@@ -444,9 +442,9 @@ verifier(
   /parcourusM: metresParcourus\(traceRef\.current, Date\.now\(\)\)/.test(ecran),
 );
 verifier(
-  'un segment rouvert par un temoin ne detourne plus personne',
-  (ecran.match(/exclutLesItineraires\(/g) ?? []).length === 2,
-  "l'evitement ET le recalcul proactif lisent la meme regle",
+  'l evitement et le recalcul proactif lisent la meme regle',
+  /blocageEnVigueur\(\{/.test(ecran) &&
+    /blocageEnVigueur\(\{/.test(lire('src', 'navigation', 'useBlocagesTrajet.ts')),
 );
 verifier(
   "l'ecran ne calcule plus la phase a partir de l'heure qu il est",

@@ -505,6 +505,8 @@
     "forward10": "Avancer de 10 secondes"
   },
   "incident": {
+    "barree": "Route barrée devant : trajet modifié",
+    "sansDetour": "Route barrée signalée sur le trajet : aucun autre chemin trouvé",
     "nouveauTrajet": "Nouveau trajet",
     "securite": "Sécurité",
     "evite_jam": "Bouchon évité : vous gagnez {{duree}}",
@@ -535,7 +537,7 @@
     "tuile": "Sens interdit",
     "tuileSous": "Rue à sens unique",
     "commentTitre": "Comment ça marche",
-    "comment": "Dès que 2 conducteurs signalent le même sens interdit, WIN recalcule les itinéraires voiture pour l'éviter. Valable dans ce sens seulement : l'autre sens reste ouvert.",
+    "comment": "Dès qu'un utilisateur signale un sens interdit, WIN recalcule les itinéraires voiture pour l'éviter. Valable dans ce sens seulement : l'autre sens reste ouvert.",
     "envoi": "Envoi du signalement…",
     "signale": "Sens interdit signalé",
     "merci": "Merci, vous aidez les conducteurs",
@@ -560,6 +562,7 @@
     "auxVoitures": "Sens interdit aux voitures",
     "sensFleche": "dans le sens de la flèche →",
     "confirmePar": "Confirmé par {{n}} utilisateurs. Les itinéraires voiture l'évitent. L'autre sens reste ouvert.",
+    "confirmeParUn": "Signalé par 1 utilisateur. Les itinéraires voiture l'évitent. L'autre sens reste ouvert.",
     "leverAdmin": "Lever ce sens interdit (administrateur)",
     "misAJour": "Itinéraire mis à jour",
     "prisTitre": "Sens interdit pris en compte",

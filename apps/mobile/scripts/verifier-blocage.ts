@@ -30,6 +30,7 @@ import {
   VOTES_DEGAGEMENT,
   type ReportKind,
 } from '../src/shared/constants';
+import { blocageEnVigueur } from '../src/shared/probation';
 
 let fautes = 0;
 function verifier(nom: string, ok: boolean, detail = '') {
@@ -49,19 +50,24 @@ verifier(
   `${TEMOINS_BLOCAGE}`,
 );
 
+/* LA RUE DU STADE, 29 decembre : confirmee le 19 novembre, un des deux appareils efface depuis. */
+const HIER = '2026-11-19 12:08:55+00';
+verifier('CONFIRME UN JOUR, CONFIRME JUSQU A LA LEVEE, meme si un temoin disparait', blocageEnVigueur({ temoins: 1, bloqueLe: HIER, oui: 0 }));
+verifier('un seul temoin, jamais confirme : en attente', !blocageEnVigueur({ temoins: 1, bloqueLe: null }) && !blocageEnVigueur({ temoins: null }));
+verifier('deux temoins, confirmation pas encore notee : en vigueur', blocageEnVigueur({ temoins: 2, bloqueLe: null }));
+verifier('rouvert par deux personnes : il ne bloque plus', !blocageEnVigueur({ temoins: 3, bloqueLe: HIER, oui: 2 }) && blocageEnVigueur({ temoins: 3, bloqueLe: HIER, oui: 1 }));
+
 console.log('\nSEUIL DE DEGAGEMENT — une route rendue doit redevenir utilisable vite');
 verifier(
-  'route bloquee : UN vote « plus la » suffit',
-  seuilDegagement('block') === 1,
+  'route bloquee : deux votes « plus la »',
+  seuilDegagement('block') === 2,
   `${seuilDegagement('block')}`,
 );
-/* DEGAGER RESTE AU MOINS AUSSI FACILE QUE BLOQUER EST STRICT, et cet ecart est le vrai sujet.
- * Il faut toujours DEUX temoins independants pour barrer une route — le document de decembre
- * le demande explicitement — mais UN SEUL suffit pour la rouvrir. Le desequilibre est
- * volontaire : il est plus grave de laisser fermee une route ouverte que l'inverse. */
+/* DEUX POUR FERMER, DEUX POUR ROUVRIR depuis le 29 decembre — document << Recalcul fiable >>. Du
+ * 14 au 29, une seule reponse suffisait pour rouvrir. */
 verifier(
-  'bloquer demande deux temoins, degager un seul',
-  TEMOINS_BLOCAGE === 2 && seuilDegagement('block') === 1,
+  'bloquer demande deux temoins, degager aussi',
+  TEMOINS_BLOCAGE === 2 && seuilDegagement('block') === 2,
   `${TEMOINS_BLOCAGE} pour fermer, ${seuilDegagement('block')} pour rouvrir`,
 );
 /* << DEUX VOTES "DISPARU" DE 2 UTILISATEURS DIFFERENTS -> SYMBOLE RETIRE DE LA CARTE POUR
@@ -72,7 +78,7 @@ verifier(
  * ON BALAIE LES QUATORZE TYPES plutot que d'en citer trois : la regle est universelle, et un
  * type oublie serait exactement le defaut que le client a rapporte — un symbole qui ne disparait
  * pas quand deux personnes disent qu'il n'est plus la. */
-const seuilsAutres = REPORT_KINDS.filter((k) => seuilDegagement(k) !== 1);
+const seuilsAutres = REPORT_KINDS.filter((k) => k !== 'block' && seuilDegagement(k) !== 1);
 verifier(
   'les quatorze types s effacent sur UN SEUL vote, sans exception',
   seuilsAutres.length === 0,
@@ -89,8 +95,8 @@ verifier(
   'trois jusqu au correctif v2, deux jusqu au 14 decembre, un depuis la decision du client',
 );
 verifier(
-  'le degagement est plus facile que la confirmation n\'est stricte',
-  seuilDegagement('block') <= ABSENT_VOTE_THRESHOLD,
+  'rouvrir n\'est jamais plus dur que fermer',
+  seuilDegagement('block') <= TEMOINS_BLOCAGE,
   'il est plus grave de laisser fermee une route ouverte que l\'inverse',
 );
 /* CHAQUE TYPE DOIT RENDRE UN SEUIL UTILISABLE. Le plancher etait DEUX ; il est UN depuis la

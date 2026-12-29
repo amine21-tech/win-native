@@ -226,10 +226,10 @@ export const RAYON_TEMOIN_M = 150;
  * laisser une route ouverte fermee que l'inverse, puisque le conducteur detourne ne decouvre
  * jamais son erreur.
  */
-/* UN SEUL, comme tous les autres types depuis le 14 decembre — voir
- * ABSENT_VOTE_THRESHOLD. Degager reste au moins aussi facile que bloquer est
- * strict : il est plus grave de laisser fermee une route ouverte que l'inverse. */
-export const VOTES_DEGAGEMENT = 1;
+/* DEUX DEPUIS LE 29 DECEMBRE, POUR LA ROUTE BARREE SEULEMENT. Document << Recalcul fiable >> :
+ * << Permanent jusqu'a levee (2 utilisateurs repondent "Non, plus la") >>. C'etait un seul depuis
+ * le 14 decembre ; les autres types gardent ce seuil-la (ABSENT_VOTE_THRESHOLD). */
+export const VOTES_DEGAGEMENT = 2;
 
 /** Votes « plus la » necessaires pour retirer un signalement, selon son type. */
 export function seuilDegagement(kind: ReportKind): number {

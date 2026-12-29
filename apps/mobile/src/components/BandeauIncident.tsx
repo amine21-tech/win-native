@@ -41,8 +41,8 @@ export function BandeauIncident({
     return () => clearInterval(m);
   }, [annonce, onFermer]);
 
-  const eau = annonce.type === 'prudence' || annonce.raison === 'flood';
-  const kind = annonce.type === 'prudence' ? 'flood' : annonce.raison;
+  const kind = annonce.type === 'barree' ? 'block' : annonce.type === 'prudence' ? 'flood' : annonce.raison;
+  const eau = kind === 'flood';
   const minutes = (s: number) => formatDuration(Math.max(60, Math.abs(s)));
   return (
     <View style={[styles.cadre, { top: haut, backgroundColor: eau ? BLEU : VERT }]} accessibilityRole="alert">
@@ -53,7 +53,9 @@ export function BandeauIncident({
           <Text style={styles.titre}>
             {annonce.type === 'prudence'
               ? t('incident.prudence')
-              : t(`incident.evite_${annonce.raison}`, { duree: minutes(annonce.gainS) })}
+              : annonce.type === 'barree'
+                ? t('incident.barree')
+                : t(`incident.evite_${annonce.raison}`, { duree: minutes(annonce.gainS) })}
           </Text>
           {annonce.type === 'detour' && eau && annonce.ecartS >= 60 ? (
             <Text style={styles.detail}>{t('incident.tempsEnPlus', { duree: minutes(annonce.ecartS) })}</Text>
@@ -72,7 +74,7 @@ export function BandeauIncident({
           </>
         ) : (
           <Pressable onPress={onFermer} accessibilityRole="button" style={styles.bouton}>
-            <Text style={[styles.boutonTexte, { color: BLEU }]}>OK</Text>
+            <Text style={[styles.boutonTexte, { color: eau ? BLEU : VERT }]}>OK</Text>
           </Pressable>
         )}
       </View>
