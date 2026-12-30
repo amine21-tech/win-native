@@ -157,6 +157,9 @@
   "search": {
     "loading": "جارٍ البحث…",
     "empty": "لا توجد نتائج",
+    "rienDeProche": "لا يوجد عنوان قريب في الوقت الحالي",
+    "plusLoin": "أبعد",
+    "aDistance": "على بعد {{distance}}",
     "favorites": "المفضلة",
     "history": "الأخيرة",
     "clearHistory": "حذف كل السجل",
@@ -278,6 +281,7 @@
       "g_admin": "إدارات وأخرى"
     },
     "items": {
+      "administration": "إدارة",
       "restaurant": "مطاعم",
       "pharmacy": "صيدليات",
       "hospital": "مستشفيات",

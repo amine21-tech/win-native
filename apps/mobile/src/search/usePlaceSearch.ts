@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
 import { usePlaces } from '../store/places';
 import {
   CATEGORY_OSM,
@@ -22,9 +21,10 @@ import {
   wilayasVisees,
   PERIMETRE_VIP_M,
   rankSearchResults,
-  resolveCategoryQuery,
+  rubriqueDemandee,
+  sansRayon,
+  vipPuisDistance,
   type Language,
-  type Place,
 } from '../shared';
 import {
   fetchPhoton,
@@ -34,6 +34,7 @@ import {
   type GeocodedResult,
 } from './geocode';
 import { paysDuLieu } from '../pays/pays';
+import { demanderWin, parLaRoute, type FicheWin, type ModeRecherche, type ReponseWin } from './rechercheWin';
 
 const DEBOUNCE_MS = 150;
 
@@ -88,9 +89,9 @@ const cache = new Map<string, { at: number; value: SearchOutcome }>();
 const CACHE_MAX = 100;
 
 /** La cle d'une recherche : le texte, la langue, et le quartier ou l'on se trouve. */
-function cleCache(q: string, here: Coords | null, lang: Language): string {
+function cleCache(q: string, here: Coords | null, lang: Language, mode: ModeRecherche): string {
   const lieu = here ? `${here.lat.toFixed(2)},${here.lon.toFixed(2)}` : 'noloc';
-  return `${q.toLowerCase().trim()}|${lang}|${lieu}`;
+  return `${q.toLowerCase().trim()}|${lang}|${mode}|${lieu}`;
 }
 
 function cacheSet(cle: string, value: SearchOutcome) {
@@ -109,7 +110,7 @@ export function clearSearchCache() {
   cache.clear();
 }
 
-function mapPlace(p: Place, lang: Language): GeocodedResult {
+function mapPlace(p: FicheWin, lang: Language): GeocodedResult {
   const line1 = [p.houseNumber, p.street].filter(Boolean).join(' ') || p.enseigne || p.name;
   const line2 = [p.postalCode, p.city].filter(Boolean).join(' ');
   // LE PAYS VIENT DE LA SOURCE QUI L'A DONNE, et des coordonnees seulement a defaut.
@@ -162,6 +163,9 @@ function mapPlace(p: Place, lang: Language): GeocodedResult {
     // Meme regle que les trois du dessus : `?? null` dit << il n'y en a pas >>, pas << pas
     // encore charge >>.
     videoUrl: p.videoUrl ?? null,
+    distanceM: p.distanceM ?? undefined,
+    plusLoin: p.plusLoin,
+    nomPrecis: p.nomPrecis,
   };
 }
 
@@ -186,20 +190,20 @@ async function fetchWinPlaces(
   q: string,
   here: Coords | null,
   lang: Language,
-): Promise<{ items: GeocodedResult[]; ok: boolean }> {
+  mode: ModeRecherche,
+  categorie?: string,
+): Promise<{ items: GeocodedResult[]; ok: boolean; cas: ReponseWin['cas'] }> {
   const demander = async () => {
-    const { items } = await api<{ items: Place[] }>('/places/search', {
-      query: { q, lat: here?.lat, lon: here?.lon, limit: 15 },
-    });
-    return items.map((item) => mapPlace(item, lang));
+    const { cas, items } = await demanderWin(q, categorie, here, mode);
+    return { items: items.map((item) => mapPlace(item, lang)), ok: true, cas };
   };
   try {
-    return { items: await demander(), ok: true };
+    return await demander();
   } catch {
     try {
-      return { items: await demander(), ok: true };
+      return await demander();
     } catch {
-      return { items: [], ok: false };
+      return { items: [], ok: false, cas: categorie ? 'rubrique' : 'texte' };
     }
   }
 }
@@ -331,6 +335,7 @@ async function runCategorySearch(
   q: string,
   here: Coords,
   lang: Language,
+  mode: ModeRecherche,
 ): Promise<SearchOutcome> {
   const osmTag = CATEGORY_OSM[key]!;
   const term = (CATEGORY_SEARCH_TERM[key] ?? q) + (extraText ? ` ${extraText}` : '');
@@ -341,7 +346,7 @@ async function runCategorySearch(
    * n'est pas vide, et c'est ce qui compte pour decider de mettre en cache. */
   let dehorsOk = false;
   const [win, autour, parTexte] = await Promise.all([
-    fetchWinPlaces(CATEGORY_SEARCH_TERM[key] ?? q, here, lang),
+    fetchWinPlaces(CATEGORY_SEARCH_TERM[key] ?? q, here, lang, mode, sansRayon(key) ? undefined : key),
     fetchPhotonNearby(tags, here, lang, RUBRIQUE_RAYON_KM)
       .then((r) => {
         dehorsOk = true;
@@ -370,7 +375,9 @@ async function runCategorySearch(
   // une fois d'OpenStreetMap sans rien, et c'est l'une ou l'autre qui se presentait en
   // premier selon l'ordre de reponse des serveurs. Une seule survit desormais, et c'est la
   // notre.
-  const ranked = rankByDistance(dedupe(raw), here).slice(0, 40);
+  const ranked = rankByDistance(dedupe(raw), here)
+    .filter((r) => r.source !== 'win' || sansRayon(key))
+    .slice(0, 40);
 
   /**
    * LE RAYON DE PROXIMITE — point 11 du 9 novembre : << 5 km en ville pour les
@@ -384,30 +391,31 @@ async function runCategorySearch(
    * Et le palier s'elargit seul quand le premier est vide : voir rayonProximiteActif. Chercher
    * une pharmacie depuis Djanet ne doit pas rendre une liste vide.
    */
-  const rayonLieu = rayonProximiteActif(ranked.map((r) => r.distanceM));
-  const proches = rayonLieu === null ? ranked : ranked.filter((r) => r.distanceM <= rayonLieu);
+  /* AEROPORTS, GARES ET PORTS — document << Recherche et rayons >> : << ces deux listes gardent leur
+   * fonctionnement actuel, classees du plus proche au plus eloigne, sans rayon limite >>. */
+  if (sansRayon(key)) {
+    const tous = await parLaRoute(ranked, here, mode);
+    const devant = rayonVipActif(tous.filter((r) => r.isPartner === true).map((r) => r.distanceM));
+    const enTete = (r: GeocodedResult) => devant !== null && r.isPartner === true && r.distanceM! <= devant;
+    return { results: [...tous.filter(enTete), ...tous.filter((r) => !enTete(r))], complet: win.ok && dehorsOk, rubrique: true };
+  }
+
+  const carte = ranked.filter((r) => r.source !== 'win');
+  const rayonLieu = rayonProximiteActif(carte.map((r) => r.distanceM));
+  const proches = rayonLieu === null ? carte : carte.filter((r) => r.distanceM <= rayonLieu);
 
   /**
-   * LES PARTENAIRES REMONTENT EN TETE, ET C'EST UN RENVERSEMENT — point 12 du 9 novembre.
+   * LES VIP D'ABORD, PUIS TOUT LE RESTE DU PLUS PROCHE AU PLUS LOIN — document << Recherche et
+   * rayons >>, 30 decembre.
    *
-   * CE BLOC DISAIT L'INVERSE, et sa raison etait bonne : << remonter un partenaire situe a
-   * 40 km au-dessus d'un mecanicien a 500 m rendait la rubrique inutilisable >>. Une recherche
-   * par rubrique repond a << lequel est le plus pres de moi >>, et un passe-droit sur la
-   * distance detruisait la reponse.
-   *
-   * CE QUI A CHANGE N'EST PAS L'AVIS, C'EST LE CADRE. Le point 12 borne la mise en avant a un
-   * RAYON — cinq kilometres, quinze, trente au plus. Le partenaire a quarante kilometres n'est
-   * plus eligible du tout : l'objection tombe d'elle-meme, et il ne reste que des partenaires
-   * reellement proches. C'est le propre document du client qui fournit la garantie qui manquait.
-   *
-   * Entre eux, la distance tranche — comme il le demande explicitement.
+   * Nos fiches arrivent du serveur deja triees et bornees : VIP a trente kilometres, normales a dix,
+   * elargies a cent seulement si le groupe est vide (`plusLoin`). Les lieux de la carte gardent leur
+   * regle d'avant, juste au-dessus. NORMALES ET CARTE SONT CLASSEES ENSEMBLE : une pharmacie
+   * << plus loin >>, a quatre-vingts kilometres, ne doit pas passer devant celle de la rue.
    */
-  const rayonVip = rayonVipActif(proches.filter((r) => r.isPartner === true).map((r) => r.distanceM));
-  if (rayonVip === null) return { results: proches, complet: win.ok && dehorsOk };
-
-  const vip = proches.filter((r) => r.isPartner === true && r.distanceM <= rayonVip);
-  const autres = proches.filter((r) => !(r.isPartner === true && r.distanceM <= rayonVip));
-  return { results: [...vip, ...autres], complet: win.ok && dehorsOk };
+  const nos = win.items.map((r) => ({ ...r, parRoute: true as const }));
+  const results = vipPuisDistance<GeocodedResult>(nos, await parLaRoute(proches, here, mode));
+  return { results, complet: win.ok && dehorsOk, rubrique: true };
 }
 
 function toGeocoded(c: { name: string; lat: number; lon: number }, source: GeocodedResult['source']): GeocodedResult {
@@ -460,6 +468,8 @@ export type SearchOutcome = {
    * resultat ampute pendant trois minutes.
    */
   complet: boolean;
+  /** Une rubrique : vide, elle le dit autrement (« Aucune adresse proche pour le moment »). */
+  rubrique?: boolean;
 };
 
 async function runTextSearch(
@@ -467,6 +477,7 @@ async function runTextSearch(
   here: Coords | null,
   lang: Language,
   vip: Coords[],
+  mode: ModeRecherche,
 ): Promise<SearchOutcome> {
   /* LA SAISIE EST REMISE D'APLOMB AVANT D'ETRE CHERCHEE.
    *
@@ -494,7 +505,7 @@ async function runTextSearch(
   const q = corrigerLieu(CITY_ALIASES[normalizeCity(qLatin)] ?? qLatin);
 
   const [win, dehors, partout] = await Promise.all([
-    fetchWinPlaces(q, here, lang),
+    fetchWinPlaces(q, here, lang, mode),
     chercherDehors(q, here, lang),
     chercherPartout(q, here, lang),
   ]);
@@ -564,7 +575,11 @@ async function runTextSearch(
   });
 
   // Une liste n'est complete que si LES DEUX sources ont repondu.
-  return { results: classe, complet: win.ok && dehors.ok };
+  /* LE LIEU WIN QU'ON A NOMME EST EN TETE, OU QU'IL SOIT, avec sa distance par la route — cas B :
+   * << on ne lui cache jamais le resultat a cause de la distance >>. Le reste suit, inchange. */
+  const nommes = win.items.filter((r) => r.nomPrecis).map((r) => ({ ...r, parRoute: true as const }));
+  const reste = classe.filter((r) => !nommes.some((n) => n.placeId === r.placeId));
+  return { results: nommes.length > 0 ? [...nommes, ...reste] : classe, complet: win.ok && dehors.ok };
 }
 
 /**
@@ -618,12 +633,22 @@ async function search(
   here: Coords | null,
   lang: Language,
   vip: Coords[],
+  mode: ModeRecherche,
+  centre: Coords | null,
 ): Promise<SearchOutcome> {
-  const category = resolveCategoryQuery(qRaw);
-  if (category && here) {
-    return runCategorySearch(category.key, category.extraText, qRaw, here, lang);
+  const category = rubriqueDemandee(qRaw);
+  /* << Depuis la position de la personne (ou le centre de la carte si le GPS est absent). >> */
+  const lieu = here ?? centre;
+  if (category && lieu) {
+    /* UN NOM QUI COMMENCE COMME UNE RUBRIQUE — << Chambre de commerce de Tizi Ouzou >>. Le serveur dit
+     * s'il s'agit d'un lieu enregistre ; sinon c'est la rubrique, comme avant. */
+    if (category.extraText) {
+      const texte = await runTextSearch(qRaw, lieu, lang, vip, mode);
+      if (texte.results[0]?.nomPrecis) return texte;
+    }
+    return runCategorySearch(category.key.toLowerCase(), category.extraText, qRaw, lieu, lang, mode);
   }
-  return runTextSearch(qRaw, here, lang, vip);
+  return runTextSearch(qRaw, here, lang, vip, mode);
 }
 
 /**
@@ -631,7 +656,13 @@ async function search(
  * categorie/texte-libre que doSearch() en v83. `here` peut changer sans
  * relancer la recherche courante : seule une nouvelle frappe la relance.
  */
-export function usePlaceSearch(here: Coords | null, lang: Language) {
+export function usePlaceSearch(
+  here: Coords | null,
+  lang: Language,
+  mode: ModeRecherche = 'auto',
+  /** Le centre de la carte, pour une rubrique ouverte sans GPS. Lu au moment de chercher. */
+  centreRef?: { readonly current: Coords | null },
+) {
   // `displayValue` est ce que montre la barre de recherche ; `searchTerm` est ce qui pilote
   // reellement la recherche. Un appui sur une puce de categorie les decouple exprès : la barre
   // affiche le libelle traduit ("Pharmacies"), mais la recherche part sur la cle interne
@@ -661,11 +692,14 @@ export function usePlaceSearch(here: Coords | null, lang: Language) {
   // nouvelle frappe relance la recherche ».
   const hereRef = useRef(here);
   hereRef.current = here;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   const runSearch = useCallback(
     async (q: string) => {
       const here = hereRef.current;
-      const cacheKey = cleCache(q, here, lang);
+      const centre = here ? null : (centreRef?.current ?? null);
+      const cacheKey = cleCache(q, here ?? centre, lang, modeRef.current);
       const cached = cache.get(cacheKey);
       const frais = cached && Date.now() - cached.at < CACHE_TTL_MS;
 
@@ -699,7 +733,7 @@ export function usePlaceSearch(here: Coords | null, lang: Language) {
          * compris pendant que l'utilisateur tape. Leur contenu ne change pas entre deux
          * frappes. */
         const vip = usePlaces.getState().favorites.map((f) => ({ lat: f.lat, lon: f.lon }));
-        const value = await search(q, here, lang, vip);
+        const value = await search(q, here, lang, vip, modeRef.current, centre);
         if (id !== requestId.current) return; // une frappe plus recente a devance cette reponse
         // Une liste dont NOS fiches manquent n'entre pas en cache : voir fetchWinPlaces.
         if (value.complet) cacheSet(cacheKey, value);
@@ -708,7 +742,7 @@ export function usePlaceSearch(here: Coords | null, lang: Language) {
         if (id === requestId.current) setLoading(false);
       }
     },
-    [lang],
+    [lang, centreRef],
   );
 
   useEffect(() => {
@@ -731,5 +765,7 @@ export function usePlaceSearch(here: Coords | null, lang: Language) {
     searchCategory,
     loading,
     results: outcome.results,
+    /** La rubrique a repondu, et il n'y a vraiment rien autour. */
+    rienDeProche: outcome.rubrique === true && outcome.complet && outcome.results.length === 0,
   };
 }

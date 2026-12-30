@@ -475,10 +475,12 @@ verifier('les horaires sont renvoyes a l application', /p\.horaires,/.test(route
 verifier('la moyenne et le compte aussi', /"avisNote"/.test(route) && /"avisCount"/.test(route));
 verifier('la moyenne est calculee par le serveur', /ROUND\(AVG\(r\.note\)/.test(route));
 /* Le defaut du 18 novembre encore : une jointure ajoutee a UNE requete et oubliee dans les
- * trois autres donnerait une note sur la fiche et aucune dans la recherche. */
+ * autres donnerait une note sur la fiche et aucune dans la recherche. Elles etaient quatre ; la
+ * recherche par rayons en a ajoute une cinquieme : on compare donc, au lieu de compter. */
 verifier(
-  "la jointure des avis est sur les QUATRE requetes de lieux",
-  (route.match(/\$\{avisJoin\}/g) ?? []).length === 4,
+  "la jointure des avis est sur TOUTES les requetes de lieux",
+  (route.match(/\$\{avisJoin\}/g) ?? []).length >= 5 &&
+    (route.match(/\$\{avisJoin\}/g) ?? []).length === (route.match(/\$\{placeColumns\}/g) ?? []).length,
   'une seule oubliee, et la note manque dans la recherche ou sur la carte',
 );
 verifier('la route de depot existe', /'\/places\/:id\/avis'/.test(route));

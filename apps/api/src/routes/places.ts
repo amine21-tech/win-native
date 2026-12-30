@@ -10,6 +10,7 @@ import {
   vipActionInput,
   vipCheckInput,
   avisInput,
+  type SearchPlacesQuery,
 } from '@win/shared';
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '../db/client.js';
@@ -44,7 +45,7 @@ import { consommerCode } from './contributorCodes.js';
  *
  * `v_adresses_vip_actives` est la vue de la migration 0021, qui porte la regle une seule fois.
  */
-const estVip = sql`(
+export const estVip = sql`(
   EXISTS (SELECT 1 FROM v_adresses_vip_actives v WHERE v.place_id = p.id)
   OR (p.is_partner AND NOT EXISTS (SELECT 1 FROM abonnements_vip a WHERE a.place_id = p.id))
 )`;
@@ -265,7 +266,7 @@ async function etatFiche(placeId: string): Promise<unknown | null> {
 
 /** Les fiches de l'ancien serveur, moins celles qu'on a supprimees dans l'application. Une panne
  * ici ne doit pas couter une recherche : on rend alors la liste entiere. */
-async function oterLesRetirees(legacy: SearchedPlace[]): Promise<SearchedPlace[]> {
+export async function oterLesRetirees(legacy: SearchedPlace[]): Promise<SearchedPlace[]> {
   if (legacy.length === 0) return legacy;
   try {
     const ids = sql.join(legacy.map((p) => sql`${p.id}`), sql`, `);
@@ -290,91 +291,109 @@ const VIP_RATE_LIMIT = {
   rateLimit: { max: 5, timeWindow: '10 minutes', keyGenerator: (req: { ip: string }) => req.ip },
 };
 
+/**
+ * Recherche d'adresses.
+ *
+ * L'ancien backend relisait addresses.json en entier a chaque appel et
+ * filtrait en memoire. Ici, deux index font le travail : trigrammes sur le
+ * nom pour la tolerance aux fautes de frappe, GiST sur la position pour
+ * remonter d'abord ce qui est proche de l'utilisateur.
+ */
+export async function chercherLieux(demande: SearchPlacesQuery): Promise<SearchedPlace[]> {
+  const { q, lat, lon, category, limit } = demande;
+  const words = searchWords(q);
+  const wantedCategories = categoriesInQuery(q);
+  // Un mot tape, n'importe ou dans le nom : « salle gaia » trouve « Gaia », « sport » trouve
+  // « Salle de sport El Nour ». La similarite trigramme compare le nom ENTIER a la saisie
+  // entiere, et reste sous son seuil des qu'on ajoute un mot qui n'est pas dans le nom.
+  const wordsMatch = words.length
+    ? sql`OR ${sql.join(
+        words.map((w) => sql`win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%'`),
+        sql` OR `,
+      )}`
+    : sql``;
+  // « salle de sport », « gym », « قاعة رياضة » : l'utilisateur decrit la CATEGORIE choisie a
+  // l'ajout du lieu, pas son nom. Liste construite en TS puis jointe une valeur par parametre
+  // (un tableau JS passe tel quel serait eclate par drizzle).
+  const categoryMatch = wantedCategories.length
+    ? sql`OR p.category IN (${sql.join(wantedCategories.map((c) => sql`${c}`), sql`, `)})`
+    : sql``;
+  /* Les adresses ajoutees DEPUIS LE SITE vivent encore dans l'ancien backend, qui n'a
+   * jamais ete debranche : sans cette passerelle, une fiche creee sur le site — et la photo
+   * qui va avec — reste introuvable dans l'application. L'appel part MAINTENANT, en meme
+   * temps que la requete SQL ci-dessous, et n'echoue jamais. */
+  const legacyPending = fetchLegacyAddresses(q, lat !== undefined && lon !== undefined ? { lat, lon } : null);
+
+  const hasPosition = lat !== undefined && lon !== undefined;
+  const reference = hasPosition
+    ? sql`ST_SetSRID(ST_MakePoint(${lon}, ${lat}), 4326)::geography`
+    : sql`NULL::geography`;
+
+  const rows = await db.execute(sql`
+    SELECT ${placeColumns},
+           similarity(win_normalize(p.name), win_normalize(${q}))       AS score,
+           CASE WHEN ${hasPosition}
+                THEN ST_Distance(p.geom, ${reference})
+           END                                                          AS "distanceM"
+    FROM places p
+    ${photosJoin}
+    ${videoJoin}
+    ${avisJoin}
+    WHERE p.deleted_at IS NULL
+      AND p.status = 'published'
+      AND (${category ?? null}::text IS NULL OR p.category = ${category ?? null})
+      AND (
+            win_normalize(p.name)  % win_normalize(${q})
+         OR win_normalize(p.name)  LIKE win_normalize(${q}) || '%'
+         ${wordsMatch}
+         ${categoryMatch}
+         OR win_normalize(COALESCE(p.street, '')) LIKE win_normalize(${q}) || '%'
+         OR win_normalize(COALESCE(p.city, ''))   LIKE win_normalize(${q}) || '%'
+         OR win_normalize(COALESCE(p.enseigne, '')) % win_normalize(${q})
+      )
+    ORDER BY ${estVip} DESC,
+             -- Le lieu dont le NOM contient ce qui a ete tape passe avant ceux qui ne
+             -- remontent que par leur categorie.
+             -- UN ZERO TRANSTYPE, ET NON UN ZERO NU : UNE RECHERCHE D'UNE OU DEUX LETTRES
+             -- RENDAIT 500. Les mots de moins de trois lettres sont ecartes (searchWords),
+             -- donc taper << a >> ou << al >> laissait ici une constante seule. Postgres lit
+             -- un entier nu dans un ORDER BY comme un NUMERO DE COLONNE : il repondait
+             -- << ORDER BY position 0 is not in select list >> (42P10) et refusait TOUTE la
+             -- requete. Les deux premieres frappes de chaque recherche etaient donc perdues.
+             -- Le transtypage en fait une expression, que plus rien ne peut confondre avec
+             -- un rang. Defaut anterieur au module VIP, trouve en sondant la production le
+             -- 21 decembre 2026.
+             (${words.length ? sql.join(words.map((w) => sql`(win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%')::int`), sql` + `) : sql`0::int`}) DESC,
+             score DESC,
+             "distanceM" ASC NULLS LAST
+    LIMIT ${limit}
+  `);
+
+  const items = mergeLegacyAddresses(
+    rows as unknown as SearchedPlace[],
+    await oterLesRetirees(await legacyPending),
+  );
+  return items.slice(0, limit);
+}
+
+/** Des fiches completes, dans l'ordre demande. */
+export async function lieuxParIds(ids: string[]): Promise<SearchedPlace[]> {
+  if (ids.length === 0) return [];
+  const rows = (await db.execute(sql`
+    SELECT ${placeColumns}
+    FROM places p
+    ${photosJoin}
+    ${videoJoin}
+    ${avisJoin}
+    WHERE p.id IN (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)}) AND p.deleted_at IS NULL
+  `)) as unknown as SearchedPlace[];
+  const rang = new Map(ids.map((id, i) => [id, i]));
+  return [...rows].sort((a, b) => rang.get(a.id)! - rang.get(b.id)!);
+}
+
 const routes: FastifyPluginAsync = async (app) => {
-  /**
-   * Recherche d'adresses.
-   *
-   * L'ancien backend relisait addresses.json en entier a chaque appel et
-   * filtrait en memoire. Ici, deux index font le travail : trigrammes sur le
-   * nom pour la tolerance aux fautes de frappe, GiST sur la position pour
-   * remonter d'abord ce qui est proche de l'utilisateur.
-   */
-  app.get('/places/search', async (req) => {
-    const { q, lat, lon, category, limit } = parse(searchPlacesQuery, req.query);
-    const words = searchWords(q);
-    const wantedCategories = categoriesInQuery(q);
-    // Un mot tape, n'importe ou dans le nom : « salle gaia » trouve « Gaia », « sport » trouve
-    // « Salle de sport El Nour ». La similarite trigramme compare le nom ENTIER a la saisie
-    // entiere, et reste sous son seuil des qu'on ajoute un mot qui n'est pas dans le nom.
-    const wordsMatch = words.length
-      ? sql`OR ${sql.join(
-          words.map((w) => sql`win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%'`),
-          sql` OR `,
-        )}`
-      : sql``;
-    // « salle de sport », « gym », « قاعة رياضة » : l'utilisateur decrit la CATEGORIE choisie a
-    // l'ajout du lieu, pas son nom. Liste construite en TS puis jointe une valeur par parametre
-    // (un tableau JS passe tel quel serait eclate par drizzle).
-    const categoryMatch = wantedCategories.length
-      ? sql`OR p.category IN (${sql.join(wantedCategories.map((c) => sql`${c}`), sql`, `)})`
-      : sql``;
-    /* Les adresses ajoutees DEPUIS LE SITE vivent encore dans l'ancien backend, qui n'a
-     * jamais ete debranche : sans cette passerelle, une fiche creee sur le site — et la photo
-     * qui va avec — reste introuvable dans l'application. L'appel part MAINTENANT, en meme
-     * temps que la requete SQL ci-dessous, et n'echoue jamais. */
-    const legacyPending = fetchLegacyAddresses(q, lat !== undefined && lon !== undefined ? { lat, lon } : null);
-
-    const hasPosition = lat !== undefined && lon !== undefined;
-    const reference = hasPosition
-      ? sql`ST_SetSRID(ST_MakePoint(${lon}, ${lat}), 4326)::geography`
-      : sql`NULL::geography`;
-
-    const rows = await db.execute(sql`
-      SELECT ${placeColumns},
-             similarity(win_normalize(p.name), win_normalize(${q}))       AS score,
-             CASE WHEN ${hasPosition}
-                  THEN ST_Distance(p.geom, ${reference})
-             END                                                          AS "distanceM"
-      FROM places p
-      ${photosJoin}
-      ${videoJoin}
-      ${avisJoin}
-      WHERE p.deleted_at IS NULL
-        AND p.status = 'published'
-        AND (${category ?? null}::text IS NULL OR p.category = ${category ?? null})
-        AND (
-              win_normalize(p.name)  % win_normalize(${q})
-           OR win_normalize(p.name)  LIKE win_normalize(${q}) || '%'
-           ${wordsMatch}
-           ${categoryMatch}
-           OR win_normalize(COALESCE(p.street, '')) LIKE win_normalize(${q}) || '%'
-           OR win_normalize(COALESCE(p.city, ''))   LIKE win_normalize(${q}) || '%'
-           OR win_normalize(COALESCE(p.enseigne, '')) % win_normalize(${q})
-        )
-      ORDER BY ${estVip} DESC,
-               -- Le lieu dont le NOM contient ce qui a ete tape passe avant ceux qui ne
-               -- remontent que par leur categorie.
-               -- UN ZERO TRANSTYPE, ET NON UN ZERO NU : UNE RECHERCHE D'UNE OU DEUX LETTRES
-               -- RENDAIT 500. Les mots de moins de trois lettres sont ecartes (searchWords),
-               -- donc taper << a >> ou << al >> laissait ici une constante seule. Postgres lit
-               -- un entier nu dans un ORDER BY comme un NUMERO DE COLONNE : il repondait
-               -- << ORDER BY position 0 is not in select list >> (42P10) et refusait TOUTE la
-               -- requete. Les deux premieres frappes de chaque recherche etaient donc perdues.
-               -- Le transtypage en fait une expression, que plus rien ne peut confondre avec
-               -- un rang. Defaut anterieur au module VIP, trouve en sondant la production le
-               -- 21 decembre 2026.
-               (${words.length ? sql.join(words.map((w) => sql`(win_normalize(p.name) LIKE '%' || win_normalize(${w}) || '%')::int`), sql` + `) : sql`0::int`}) DESC,
-               score DESC,
-               "distanceM" ASC NULLS LAST
-      LIMIT ${limit}
-    `);
-
-    const items = mergeLegacyAddresses(
-      rows as unknown as SearchedPlace[],
-      await oterLesRetirees(await legacyPending),
-    );
-    return { items: items.slice(0, limit) };
-  });
+  /** Recherche par texte : voir `chercherLieux`. */
+  app.get('/places/search', async (req) => ({ items: await chercherLieux(parse(searchPlacesQuery, req.query)) }));
 
   /**
    * Pre-verification anti-doublon, appelee avant l'enregistrement d'une

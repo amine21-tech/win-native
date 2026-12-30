@@ -82,6 +82,7 @@ export const CATEGORY_GROUPS: CategoryGroup[] = [
     emoji: '🏛️',
     labelKey: 'g_admin',
     items: [
+      { dataQ: 'government', labelKey: 'administration' },
       { dataQ: 'townhall APC commune algerie', labelKey: 'apc' },
       { dataQ: 'wilaya prefecture algerie', labelKey: 'apw' },
       { dataQ: 'tax office impots CDI algerie', labelKey: 'taxoffice' },

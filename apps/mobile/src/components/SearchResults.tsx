@@ -21,6 +21,9 @@ type Props = {
   onSelectBookmark: (b: Bookmark) => void;
   onRemoveHistory: (b: Bookmark) => void;
   onClearHistory: () => void;
+  /** Une rubrique sans aucune adresse a cent kilometres : on le dit, et on propose d'en ajouter une. */
+  rienDeProche?: boolean;
+  onProposer?: () => void;
   /** Referme le panneau. Absent quand il est pose dans un cadre qui le ferme deja. */
   onClose?: () => void;
   colors: Palette;
@@ -71,6 +74,8 @@ export function SearchResults({
   onSelectBookmark,
   onRemoveHistory,
   onClearHistory,
+  rienDeProche = false,
+  onProposer,
   /** Referme le panneau et rend le clavier — la croix du client (correction C7). */
   onClose,
   colors,
@@ -124,6 +129,15 @@ export function SearchResults({
           />
         ) : loading ? (
           <Text style={[styles.status, { color: colors.textMuted }]}>{t('search.loading')}</Text>
+        ) : rienDeProche ? (
+          <View style={styles.rien}>
+            <Text style={[styles.status, { color: colors.textMuted }]}>{t('search.rienDeProche')}</Text>
+            {onProposer ? (
+              <Pressable onPress={onProposer} accessibilityRole="button" style={[styles.proposer, { backgroundColor: colors.accent }]}>
+                <Text style={styles.proposerTexte}>＋ {t('addPlace.title')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : results.length === 0 ? (
           <Text style={[styles.status, { color: colors.textMuted }]}>{t('search.empty')}</Text>
         ) : (
@@ -168,6 +182,28 @@ export function SearchResults({
   );
 }
 
+type T = (cle: string, o?: Record<string, unknown>) => string;
+
+/** « à 1,2 km » quand la distance est celle de la route ; la recherche de rues garde « 1,2 km ». */
+function distanceDite(place: GeocodedResult, t: T): string {
+  const d = formatDistance(place.distanceM!);
+  return place.parRoute ? t('search.aDistance', { distance: d }) : d;
+}
+
+/** La categorie d'une fiche WIN, dans une liste par rubrique ou pour un lieu nomme. */
+function categorieDite(place: GeocodedResult, t: T): string {
+  const c = place.source === 'win' && place.parRoute ? place.category : undefined;
+  return c && c !== 'autre' ? `${t(`placeCategories.${c}`)} · ` : '';
+}
+
+/** L'etiquette discrete d'une adresse trouvee en elargissant le rayon. */
+function PlusLoin({ colors }: { colors: Palette }) {
+  const { t } = useTranslation();
+  return (
+    <Text style={[styles.partnerTag, { backgroundColor: colors.surfaceAlt, color: colors.textMuted }]}>{t('search.plusLoin')}</Text>
+  );
+}
+
 /** L'or des marqueurs WIN, valeur du point 12 : #D4A017. Fige, comme partout ailleurs ou il
  *  designe le statut VIP — l'anneau des signalements, la fleche de position, le badge NOUVEAU. */
 const OR_VIP = '#D4A017';
@@ -209,7 +245,7 @@ function PartnerRow({ place, onPress, colors }: { place: GeocodedResult; onPress
           </Text>
           <Text style={[typography.caption, { color: colors.textMuted }]} numberOfLines={1}>
             {place.displayName}
-            {place.distanceM != null ? ` · ${formatDistance(place.distanceM)}` : ''}
+            {place.distanceM != null ? ` · ${distanceDite(place, t)}` : ''}
           </Text>
           {/* LE BADGE << WIN VIP >> PASSE A LA BRILLANCE — amelioration 3. Le mot et l'or ne
               changent pas : ils viennent du point 12 du 9 novembre, et << WIN VIP >> est le nom
@@ -217,6 +253,7 @@ function PartnerRow({ place, onPress, colors }: { place: GeocodedResult; onPress
               version compacte pour tenir sur une ligne de resultat. */}
           <View style={styles.badgeLigne}>
             <BadgeVipShimmer libelle={`⭐ ${t('place.vipBadge')}`} compact />
+            {place.plusLoin ? <PlusLoin colors={colors} /> : null}
           </View>
         </View>
       </Pressable>
@@ -225,6 +262,7 @@ function PartnerRow({ place, onPress, colors }: { place: GeocodedResult; onPress
 }
 
 function ResultRow({ place, onPress, colors }: { place: GeocodedResult; onPress: () => void; colors: Palette }) {
+  const { t } = useTranslation();
   return (
     <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]} onPress={onPress}>
       {thumbnailOf(place) ? (
@@ -237,9 +275,11 @@ function ResultRow({ place, onPress, colors }: { place: GeocodedResult; onPress:
           {place.name}
         </Text>
         <Text style={[typography.caption, { color: colors.textMuted }]} numberOfLines={2}>
-          {place.distanceM != null ? `${formatDistance(place.distanceM)} · ` : ''}
+          {place.distanceM != null ? `${distanceDite(place, t)} · ` : ''}
+          {categorieDite(place, t)}
           {place.displayName}
         </Text>
+        {place.plusLoin ? <PlusLoin colors={colors} /> : null}
       </View>
     </Pressable>
   );
@@ -372,7 +412,10 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
   },
-  badgeLigne: { marginTop: 4 },
+  badgeLigne: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rien: { alignItems: 'center', paddingBottom: spacing.lg },
+  proposer: { borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  proposerTexte: { color: '#fff', fontSize: 14, fontWeight: '800' },
   rowPressed: { opacity: 0.6 },
   rowText: { flex: 1, gap: 2 },
   pin: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

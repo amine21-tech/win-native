@@ -24,6 +24,7 @@ import healthRoutes from './routes/health.js';
 import partnerRoutes from './routes/partners.js';
 import paymentRoutes from './routes/payments.js';
 import placeRoutes from './routes/places.js';
+import rechercheRoutes from './routes/recherche.js';
 import photoRoutes from './routes/photos.js';
 import videoRoutes from './routes/videos.js';
 import reportRoutes from './routes/reports.js';
@@ -94,6 +95,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(healthRoutes);
   await app.register(deviceRoutes);
   await app.register(placeRoutes);
+  await app.register(rechercheRoutes);
   await app.register(reportRoutes);
   await app.register(sensInterditRoutes);
   await app.register(contributionRoutes);

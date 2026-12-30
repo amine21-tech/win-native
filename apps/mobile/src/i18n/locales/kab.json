@@ -157,6 +157,9 @@
   "search": {
     "loading": "Anadi…",
     "empty": "Ulac igmaḍ",
+    "rienDeProche": "Ulac tansa iqerben tura",
+    "plusLoin": "Akkin",
+    "aDistance": "deg {{distance}}",
     "favorites": "Ismenyifen",
     "history": "Ineggura",
     "clearHistory": "Kkes amazray meṛṛa",
@@ -278,6 +281,7 @@
       "g_admin": "Tadbelt & wiyaḍ"
     },
     "items": {
+      "administration": "Tadbelt",
       "restaurant": "Iseqqafen",
       "pharmacy": "Tifarmasiyin",
       "hospital": "Isegnafen",

@@ -59,6 +59,12 @@ export type GeocodedResult = RankableResult & {
    * tout. Dans les trois cas la carte s'affiche comme avant.
    */
   videoUrl?: string | null;
+  /** `distanceM` est mesuree par la route : la ligne ecrit « à 1,2 km ». */
+  parRoute?: boolean;
+  /** Trouve en elargissant le rayon : etiquette « Plus loin ». */
+  plusLoin?: boolean;
+  /** Le lieu WIN que la saisie nomme exactement. */
+  nomPrecis?: boolean;
 };
 
 /**

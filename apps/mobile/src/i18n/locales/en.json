@@ -157,6 +157,9 @@
   "search": {
     "loading": "Searching…",
     "empty": "No results",
+    "rienDeProche": "No nearby address for the moment",
+    "plusLoin": "Further away",
+    "aDistance": "{{distance}} away",
     "favorites": "Favourites",
     "history": "Recent",
     "clearHistory": "Delete all history",
@@ -278,6 +281,7 @@
       "g_admin": "Admin & more"
     },
     "items": {
+      "administration": "Administration",
       "restaurant": "Food",
       "pharmacy": "Pharmacies",
       "hospital": "Hospitals",

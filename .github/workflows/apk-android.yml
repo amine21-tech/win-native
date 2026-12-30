@@ -147,6 +147,9 @@ jobs:
       - name: Une sortie suivie ne recalcule jamais, une sortie ratee recalcule vite
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-hors-trajet.ts
 
+      - name: Rayons de recherche, VIP d'abord, nom precis sans rayon
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-recherche-rayons.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:

@@ -7,6 +7,7 @@ export * from './dates';
 export * from './schemas';
 export * from './geo';
 export * from './search';
+export * from './recherche';
 export * from './routing';
 export * from './alertes';
 export * from './probation';

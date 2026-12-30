@@ -157,6 +157,9 @@
   "search": {
     "loading": "راني نقلّب…",
     "empty": "ماكاش نتائج",
+    "rienDeProche": "ماكاش عنوان قريب دروك",
+    "plusLoin": "أبعد شوية",
+    "aDistance": "على {{distance}}",
     "favorites": "المفضلة",
     "history": "لي درتهم مالقريب",
     "clearHistory": "حيّد كامل السجل",
@@ -278,6 +281,7 @@
       "g_admin": "الإدارة و الباقي"
     },
     "items": {
+      "administration": "إدارة",
       "restaurant": "مطاعم",
       "pharmacy": "صيدليات",
       "hospital": "سبيطار",

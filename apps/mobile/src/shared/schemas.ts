@@ -258,6 +258,25 @@ export const searchPlacesQuery = z.object({
 });
 export type SearchPlacesQuery = z.infer<typeof searchPlacesQuery>;
 
+/** LE POINT D'ENTREE UNIQUE DE LA RECHERCHE WIN — texte, voix et rubriques. Voir recherche.ts. */
+export const rechercheQuery = z.object({
+  q: z.string().trim().max(120).default(''),
+  /** La rubrique ouverte ; absente, le serveur la devine dans `q`. */
+  categorie: z.string().trim().toLowerCase().max(80).optional(),
+  lat: latitudeQuery.optional(),
+  lon: longitudeQuery.optional(),
+  mode: z.enum(['auto', 'pedestrian']).default('auto'),
+  limit: z.coerce.number().int().min(1).max(50).default(15),
+});
+
+/** Les distances par la route jusqu'a des lieux de la carte, qui ne sont pas dans notre base. */
+export const distancesInput = z.object({
+  lat: latitude,
+  lon: longitude,
+  mode: z.enum(['auto', 'pedestrian']).default('auto'),
+  points: z.array(z.object({ lat: latitude, lon: longitude })).min(1).max(50),
+});
+
 export const checkDuplicateQuery = z.object({
   name: z.string().trim().min(2).max(160),
   lat: latitudeQuery,

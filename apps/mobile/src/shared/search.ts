@@ -2,7 +2,6 @@
 // FICHIER RECOPIE - NE PAS MODIFIER ICI.
 // La source est packages/shared/src/. Recopie par build-apk.ps1.
 // ---------------------------------------------------------------------------
-
 /**
  * Recherche : donnees et algorithmes purs, repris a l'identique de win-v83
  * (index.html, section RECHERCHE) pour que le classement des resultats ne
@@ -46,6 +45,9 @@ export const CATEGORY_OSM: Record<string, string> = {
   'town hall': 'amenity=townhall',
   court: 'amenity=courthouse',
   government: 'office=government',
+  'post office': 'amenity=post_office',
+  doctor: 'amenity=doctors',
+  'real estate': 'office=estate_agent',
   'car repair': 'shop=car_repair',
   'car repair workshop': 'shop=car_repair',
   'car rental': 'amenity=car_rental',
@@ -106,6 +108,10 @@ export const CATEGORY_SEARCH_TERM: Record<string, string> = {
   'consulate consulat': 'Consulat',
   'embassy ambassade': 'Ambassade',
   mosque: 'Mosquée',
+  government: 'Administration',
+  'post office': 'Poste',
+  doctor: 'Médecin',
+  'real estate': 'Agence immobilière',
   'tourist attraction': 'Site touristique',
   'marketplace souk marche': 'Souk',
   'car market souk el outo marche automobile voitures occasion': 'Marché automobile',

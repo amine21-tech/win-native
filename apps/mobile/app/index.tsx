@@ -995,7 +995,10 @@ export default function MapScreen() {
     ? alertesHorsFenetre(alertesOfficielles)
     : alertesOfficielles;
   const places = usePlaces();
-  const search = usePlaceSearch(position, lang);
+  const [routeMode, setRouteMode] = useState<RouteMode>('auto');
+  /** Le milieu de la carte regardee : une rubrique ouverte sans GPS cherche autour de lui. */
+  const centreCarteRef = useRef<Position | null>(null);
+  const search = usePlaceSearch(position, lang, routeMode, centreCarteRef);
 
   /** Lieux WIN affiches en fond de carte, sans avoir a chercher (loadPOIs en v83). Ils
    * disparaissent pendant la navigation : au volant, la carte doit montrer la route, pas la
@@ -1006,7 +1009,6 @@ export default function MapScreen() {
   /* Itineraire : apercu dans la fiche du lieu, puis navigation guidee    */
   /* ------------------------------------------------------------------ */
 
-  const [routeMode, setRouteMode] = useState<RouteMode>('auto');
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   /**
    * ================================================================================
@@ -2915,7 +2917,12 @@ ${t(`report.badge_${report.kind}`)}`,
 
   const openPlace = useCallback(
     (raw: GeocodedResult) => {
-      const distanceM = position ? haversine(position.lat, position.lon, raw.lat, raw.lon) : undefined;
+      /* Mesuree par la route dans la liste, elle reste la meme sur la fiche. */
+      const distanceM = raw.parRoute
+        ? raw.distanceM
+        : position
+          ? haversine(position.lat, position.lon, raw.lat, raw.lon)
+          : undefined;
       const place: SelectedPlace = { ...raw, distanceM };
       setSelectedPlace(place);
       setSearchFocused(false);
@@ -3137,6 +3144,7 @@ ${t(`report.badge_${report.kind}`)}`,
       /* La zone regardee, pour ses sens interdits. Arrondie au centieme de degre vers l'exterieur :
        * un petit glissement ne change pas la cle, donc pas de nouvelle requete. */
       const b = event.nativeEvent.bounds;
+      if (b) centreCarteRef.current = { lat: (b[1] + b[3]) / 2, lon: (b[0] + b[2]) / 2 };
       if (b && zoom !== undefined) {
         const [o, s, e, n] = [Math.floor(b[0] * 100), Math.floor(b[1] * 100), Math.ceil(b[2] * 100), Math.ceil(b[3] * 100)];
         const z: [number, number, number, number] = [o / 100, s / 100, e / 100, n / 100];
@@ -4389,6 +4397,7 @@ ${t(`report.badge_${report.kind}`)}`,
               loading={search.loading}
               showBookmarks={false}
                   results={search.results}
+              rienDeProche={search.rienDeProche}
               favorites={places.favorites}
               history={places.history}
               onSelectResult={takeDetour}
@@ -4455,6 +4464,15 @@ ${t(`report.badge_${report.kind}`)}`,
             /* La croix du client (C7) : elle referme le panneau ET rend le clavier, ce que
                `closeSearchPanel` faisait deja — il ne manquait qu'un endroit ou appuyer. */
             onClose={closeSearchPanel}
+            rienDeProche={search.rienDeProche}
+            onProposer={
+              position
+                ? () => {
+                    closeSearchPanel();
+                    setAddPlaceCoords(position);
+                  }
+                : undefined
+            }
             colors={colors}
           />
         </SectionSure>
