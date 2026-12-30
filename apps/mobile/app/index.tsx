@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageEnVigueur, bloqueLaRoute, doitPoserLaQuestion, entreeDansLeSensInterdit, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, phaseBlocage, PRECISION_SENS_MAX_M, projeterSurLigne, QUESTION_SENS_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
+import { bearing as geoBearing, blocageEnVigueur, bloqueLaRoute, entreeDansLeSensInterdit, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, PRECISION_SENS_MAX_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -73,10 +73,10 @@ import {
   FeuilleSensSignale,
   FicheSensInterdit,
   IMAGE_SENS_INTERDIT,
-  QuestionSensInterdit,
   type SignalementEnCours,
 } from '../src/components/SensInterdit';
 import { directionSuivie } from '../src/reports/sensSignalement';
+import { sansLesExpires } from '../src/reports/expiration';
 import { useSensInterdits } from '../src/reports/useSensInterdits';
 import { useAdminSession } from '../src/store/admin';
 import { SearchBar } from '../src/components/SearchBar';
@@ -812,28 +812,6 @@ export default function MapScreen() {
   const [reportMenuOpen, setReportMenuOpen] = useState(false);
   const [votingReport, setVotingReport] = useState<Report | null>(null);
   const [voteMessage, setVoteMessage] = useState<string | null>(null);
-  /**
-   * << CETTE ROUTE EST-ELLE PRATICABLE ? >> — point H du correctif v2, phase 2.
-   *
-   * Le signalement dont on vient de passer le segment pendant sa reouverture provisoire, et le
-   * message qui remercie une fois la reponse enregistree.
-   */
-  const [questionReport, setQuestionReport] = useState<Report | null>(null);
-  const [questionMessage, setQuestionMessage] = useState<string | null>(null);
-  /**
-   * LES SIGNALEMENTS SUR LESQUELS CE TELEPHONE A DEJA ETE INTERROGE.
-   *
-   * << Maximum 1 question par utilisateur par evenement — jamais de relance. >> Le serveur le
-   * garantit par un index unique, mais il ne peut le dire qu'une fois la reponse envoyee : sans
-   * cette memoire locale, la carte se rouvrirait a chaque mesure GPS devant le meme segment,
-   * pour se faire refuser ensuite. On y inscrit donc aussi les questions ECARTEES d'une croix :
-   * une question posee et fermee reste une question posee.
-   *
-   * Une reference, et volontairement pas un stockage durable : une reinstallation change
-   * l'identifiant de l'appareil, et le serveur ne reconnaitrait plus ce telephone de toute
-   * facon. Ce qu'elle protege est la seance en cours, c'est-a-dire le trajet.
-   */
-  const praticableVusRef = useRef<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [sosOpen, setSosOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -1373,8 +1351,14 @@ export default function MapScreen() {
   });
 
   useEffect(() => {
-    if (data?.items) setLiveReports(data.items);
+    if (data?.items) setLiveReports(sansLesExpires(data.items, Date.now()));
   }, [data]);
+  /* LE SERVEUR NE REND JAMAIS UN SIGNALEMENT EXPIRE, mais il peut expirer PENDANT qu'on roule : il
+   * restait alors sur la carte, et s'annoncait encore, jusqu'au chargement suivant. */
+  useEffect(() => {
+    const m = setInterval(() => setLiveReports((l) => sansLesExpires(l, Date.now())), 30_000);
+    return () => clearInterval(m);
+  }, []);
 
   /* LES SENS INTERDITS — document de decembre 2026. Charges autour du conducteur et dans la partie
    * de carte qu'il regarde, puis tenus a jour en direct. */
@@ -2356,89 +2340,6 @@ ${t(`report.badge_${report.kind}`)}`,
     },
   });
 
-  /**
-   * LA REPONSE A LA QUESTION DE PRATICABILITE — point H du correctif v2, phase 2.
-   *
-   * Le serveur dit ce que la reponse a produit, et c'est lui qui compte : deux << oui >>
-   * debloquent definitivement, un << non >> rebloque et fait repartir le delai. On ne le
-   * recalcule pas ici — le telephone ne connait pas les reponses des autres.
-   *
-   * UNE ERREUR N'OUVRE PAS DE SECONDE CHANCE : qu'elle vienne du reseau ou d'un refus du
-   * serveur (409 : deux conducteurs ont deja repondu, ou celui-ci a deja repondu), le
-   * signalement entre dans la memoire locale. Reposer la question serait la relance que le
-   * document interdit, et pour une reponse qui ne serait pas acceptee davantage.
-   */
-  const repondrePraticable = useMutation({
-    mutationFn: ({ id, praticable }: { id: string; praticable: boolean }) =>
-      api<{ degage: boolean; bloque: boolean }>(`/reports/${id}/praticable`, {
-        method: 'POST',
-        body: { praticable },
-      }),
-    onSuccess: (result, variables) => {
-      praticableVusRef.current.add(variables.id);
-      setQuestionMessage(
-        t(
-          result.degage
-            ? 'report.passableThanksOpen'
-            : result.bloque
-              ? 'report.passableThanksBlocked'
-              : 'report.passableThanks',
-        ),
-      );
-      setTimeout(() => setQuestionReport(null), 1800);
-    },
-    onError: (error, variables) => {
-      praticableVusRef.current.add(variables.id);
-      const deja = error instanceof ApiError && error.status === 409;
-      setQuestionMessage(deja ? t('report.alreadyVoted') : t('errors.network'));
-      setTimeout(() => setQuestionReport(null), 1800);
-    },
-  });
-
-  const fermerQuestion = useCallback(() => {
-    /* UNE QUESTION FERMEE SANS REPONSE RESTE UNE QUESTION POSEE. Le conducteur a vu la carte et
-     * a choisi de ne pas repondre — c'est une reponse en soi, et la rouvrir au prochain passage
-     * serait la relance que le document interdit. Le segment, lui, n'est pas perdu : il reste
-     * en reouverture provisoire, un autre conducteur sera interroge, et faute de reponse sous
-     * quarante-huit heures il sera rendu a la circulation. */
-    if (questionReport) praticableVusRef.current.add(questionReport.id);
-    setQuestionReport(null);
-    setQuestionMessage(null);
-  }, [questionReport]);
-
-  /**
-   * LA QUESTION S'OUVRE AU MOMENT DU PASSAGE — point H du correctif v2, phase 2.
-   *
-   *   << Les 2 prochains utilisateurs qui empruntent ce segment recoivent la question en temps
-   *   reel : "Cette route est-elle praticable ?" Oui / Non (dans l'app, au moment du
-   *   passage). >>
-   *
-   * AUCUNE CONDITION DE NAVIGATION, et c'est la lecon du point 13 du 28 octobre : sur le trajet
-   * qu'on fait tous les jours, personne ne lance d'itineraire. Un cul-de-sac du quartier serait
-   * donc re-emprunte cent fois sans qu'une seule question soit posee.
-   *
-   * LES QUATRE CONDITIONS SONT DANS `doitPoserLaQuestion`, eprouvee par le verificateur. Ici il
-   * ne reste que la distance, calculee sur la position courante, et la regle de politesse : une
-   * seule carte a la fois. Si la carte << Toujours la ? >> est ouverte, la question attend —
-   * deux feuilles empilees au volant ne se lisent ni l'une ni l'autre.
-   */
-  useEffect(() => {
-    if (!position || votingReport || questionReport) return;
-    for (const r of liveReports) {
-      if (!bloqueLaRoute(r.kind)) continue;
-      const phase = phaseBlocage({ bloqueLe: r.bloqueLe, oui: r.praticableOui ?? 0 });
-      const poser = doitPoserLaQuestion({
-        phase,
-        dejaRepondu: praticableVusRef.current.has(r.id),
-        distanceM: haversine(position.lat, position.lon, r.lat, r.lon),
-      });
-      if (!poser) continue;
-      setQuestionMessage(null);
-      setQuestionReport(r);
-      break;
-    }
-  }, [position, liveReports, votingReport, questionReport]);
-
   const openReportMenu = useCallback(() => setReportMenuOpen(true), []);
 
   const submitReport = useCallback(
@@ -2584,10 +2485,7 @@ ${t(`report.badge_${report.kind}`)}`,
 
   const [signalementSens, setSignalementSens] = useState<SignalementEnCours | null>(null);
   const [ficheSens, setFicheSens] = useState<SensInterdit | null>(null);
-  const [questionSens, setQuestionSens] = useState<SensInterdit | null>(null);
   const [bandeauSens, setBandeauSens] = useState(false);
-  /** << Une fois par passage >> : on ne redemande qu'apres s'en etre eloigne. */
-  const sensVusRef = useRef<Set<string>>(new Set());
   const adminToken = useAdminSession((s) => s.token);
 
   /** << Annuler >> touche avant la reponse du serveur : on annulera des qu'on aura l'identifiant. */
@@ -2682,31 +2580,13 @@ ${t(`report.badge_${report.kind}`)}`,
     envoyerSens.mutate({ mode, lat: fix.lat, lon: fix.lon, precision: fix.accuracyM, cap });
   };
 
-  /* << TOUJOURS LA ? >>, a moins de cent cinquante metres. Une seule question a la fois : elle
-   * attend que les autres cartes soient fermees, et le pieton guide n'est pas interroge. */
+  /* AUCUNE QUESTION NE S'OUVRE PLUS TOUTE SEULE — document << Notifications >>, 30 decembre.
+   * << En ville, il y a beaucoup de sens interdits : une alerte a chaque fois est contraignante. >>
+   * On demande << Toujours la ? >> a celui qui touche le panneau, et a personne d'autre. */
+  /* Leve pendant qu'on le regarde : la fiche n'a plus d'objet. */
   useEffect(() => {
-    if (!position) return;
-    for (const s of sensInterdits) {
-      const d = projeterSurLigne([position.lon, position.lat], s.trace)?.distanceM ?? Infinity;
-      if (d > QUESTION_SENS_M * 2) sensVusRef.current.delete(s.id);
-      if (d > QUESTION_SENS_M || sensVusRef.current.has(s.id)) continue;
-      /* Celui qui vient de le signaler n'a pas a confirmer ce qu'il vient de dire. */
-      if (signalementSens) {
-        sensVusRef.current.add(s.id);
-        continue;
-      }
-      if (questionSens || ficheSens || votingReport || questionReport || (navigating && routeMode === 'pedestrian')) continue;
-      sensVusRef.current.add(s.id);
-      setQuestionSens(s);
-      break;
-    }
-  }, [position, sensInterdits, signalementSens, questionSens, ficheSens, votingReport, questionReport, navigating, routeMode]);
-  /* Leve pendant qu'on le regarde : la question et la fiche n'ont plus d'objet. */
-  useEffect(() => {
-    if (questionSens && !sensInterdits.some((s) => s.id === questionSens.id)) setQuestionSens(null);
     if (ficheSens && !sensInterdits.some((s) => s.id === ficheSens.id)) setFicheSens(null);
-  }, [sensInterdits, questionSens, ficheSens]);
-  const fermerQuestionSens = useCallback(() => setQuestionSens(null), []);
+  }, [sensInterdits, ficheSens]);
   const fermerBandeauSens = useCallback(() => setBandeauSens(false), []);
 
   /* LE TRAJET EN COURS Y PASSE-T-IL ENCORE ? << Voiture seulement. >> Le serveur l'evite pour tout
@@ -4699,28 +4579,6 @@ ${t(`report.badge_${report.kind}`)}`,
         />
       ) : null}
 
-      {/* LA QUESTION DE PRATICABILITE — point H du correctif v2, phase 2.
-          La meme feuille que << Toujours la ? >>, dans sa variante a deux boutons Oui / Non, et
-          jamais en meme temps qu'elle : `questionReport` n'est arme que si aucune carte de vote
-          n'est ouverte. */}
-      {questionReport && !votingReport ? (
-        <ReportVoteCard
-          report={questionReport}
-          mode="praticable"
-          pending={repondrePraticable.isPending}
-          message={questionMessage}
-          distanceM={
-            position
-              ? haversine(position.lat, position.lon, questionReport.lat, questionReport.lon)
-              : null
-          }
-          onConfirm={() => repondrePraticable.mutate({ id: questionReport.id, praticable: true })}
-          onAbsent={() => repondrePraticable.mutate({ id: questionReport.id, praticable: false })}
-          onClose={fermerQuestion}
-          colors={colors}
-        />
-      ) : null}
-
       <FeuilleRouteDeTerre
         trajet={terreOuverte && !navigating && selectedPlace ? (previewRoutes[selectedRouteIndex] ?? null) : null}
         goudronne={previewRoutes[rangGoudronne] ?? null}
@@ -4733,17 +4591,6 @@ ${t(`report.badge_${report.kind}`)}`,
       />
 
       {/* LES ECRANS DU SENS INTERDIT — voir components/SensInterdit.tsx. */}
-      {questionSens && !signalementSens ? (
-        <QuestionSensInterdit
-          sens={questionSens}
-          bas={(navigating ? navBounds.bottomBarHeight : insets.bottom) + spacing.lg}
-          onReponse={(toujoursLa) => {
-            repondreSens.mutate({ id: questionSens.id, toujoursLa });
-            setQuestionSens(null);
-          }}
-          onFermer={fermerQuestionSens}
-        />
-      ) : null}
       {barree && !incidents.annonce ? (
         <BandeauIncident
           annonce={annonceBarree}

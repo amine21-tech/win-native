@@ -29,7 +29,6 @@ import {
   MEME_SENS_M,
   PRECISION_SENS_MAX_M,
   projeterSurLigne,
-  QUESTION_SENS_M,
   SENS_PAR_HEURE,
   type PointSens,
 } from '../src/shared/sensInterdit';
@@ -44,9 +43,9 @@ const lire = (c: string) => readFileSync(resolve(RACINE, c), 'utf8').replace(/\r
 
 console.log('\nLES NOMBRES DU DOCUMENT');
 verifier(
-  'un seul pour activer, deux pour lever, trente metres, quarante-cinq degres, cent cinquante metres, dix par heure',
-  [CONFIRMATIONS_SENS, LEVEES_SENS, MEME_SENS_M, PRECISION_SENS_MAX_M, MEME_SENS_DEG, QUESTION_SENS_M, SENS_PAR_HEURE].join() ===
-    '1,2,30,30,45,150,10',
+  'un seul pour activer, deux pour lever, trente metres, quarante-cinq degres, dix par heure',
+  [CONFIRMATIONS_SENS, LEVEES_SENS, MEME_SENS_M, PRECISION_SENS_MAX_M, MEME_SENS_DEG, SENS_PAR_HEURE].join() ===
+    '1,2,30,30,45,10',
 );
 verifier('359 et 1 degre sont voisins', ecartCap(359, 1) === 2 && ecartCap(1, 359) === 2 && ecartCap(0, 180) === 180 && ecartCap(-90, 270) === 0);
 verifier('inverser, c est cent quatre-vingts degres', capInterdit(270, true) === 90 && capInterdit(90, true) === 270 && capInterdit(90, false) === 90);
@@ -127,7 +126,10 @@ verifier('LE BANDEAU NE DIT « PRIS EN COMPTE » QUE SI C EST VRAI', /if \(!entr
 verifier('annuler avant la reponse annule quand meme', /if \(annulerDesRecuRef\.current\) annulerSens\.mutate\(recu\.id\);/.test(ecran));
 verifier('fleches a partir du zoom quinze, panneau avant', /id="sens-fleches"[\s\S]{0,120}minzoom=\{15\}/.test(ecran) && /id="sens-panneau"[\s\S]{0,120}minzoom=\{12\}/.test(ecran));
 verifier('le panneau est a l entree interdite', /coordinates: s\.trace\[0\]!/.test(ecran));
-verifier('la question disparait seule', /setTimeout\(onFermer, QUESTION_MS\)/.test(ecrans) && !/<Modal[^>]*>[\s\S]*sens\.ici/.test(ecrans.slice(ecrans.indexOf('export function QuestionSensInterdit'), ecrans.indexOf('function OuiNon'))));
+/* Document << Notifications >>, 30 decembre : << Ne plus jamais afficher la carte automatiquement >>. */
+verifier('AUCUNE QUESTION NE S OUVRE TOUTE SEULE', !/QuestionSens|questionSens|QUESTION_SENS/.test(ecran + ecrans));
+verifier('la fiche ne s ouvre que d un appui sur le panneau', (ecran.match(/setFicheSens\((?!null)/g) ?? []).length === 1 && /onSensPress = useCallback\([\s\S]{0,400}?setFicheSens\((?!null)/.test(ecran));
+verifier('elle demande « toujours la ? », et repond au serveur', /t\('sens\.toujoursLa'\)/.test(ecrans) && /repondreSens\.mutate\(\{ id: ficheSens\.id, toujoursLa \}\)/.test(ecran));
 verifier('les images existent en trois tailles', ['sens-interdit', 'fleche-interdite'].every((n) => ['', '@2x', '@3x'].every((s) => existsSync(resolve(RACINE, `apps/mobile/assets/map/${n}${s}.png`)))));
 const cles = [...new Set([...`${ecran}${menu}${ecrans}`.matchAll(/'sens\.(\w+)'/g)].map((m) => m[1]!))];
 for (const l of ['fr', 'en', 'ar', 'dz', 'kab']) {

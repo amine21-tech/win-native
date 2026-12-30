@@ -32,16 +32,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  doitPoserLaQuestion,
   exclutLesItineraires,
   OUI_POUR_DEBLOQUER,
   phaseBlocage,
   PREUVE_PASSAGE_M,
   preuveVecue,
-  RAYON_QUESTION_M,
   TEMOINS_BLOCAGE,
   type PhaseBlocage,
 } from '../src/shared';
+import { sansLesExpires } from '../src/reports/expiration';
 import { ajouterPosition, metresParcourus, POSITIONS_MAX } from '../src/reports/preuvePassage';
 
 let fautes = 0;
@@ -85,11 +84,6 @@ verifier(
   '<< Permanent jusqu a levee (2 utilisateurs repondent "Non, plus la") >> — 29 decembre',
 );
 verifier('10 metres de preuve de passage', PREUVE_PASSAGE_M === 10);
-verifier(
-  `${RAYON_QUESTION_M} metres : la distance a laquelle on << essaie de passer par la >>`,
-  RAYON_QUESTION_M === 60,
-  'c est le seul garde-fou qui reste, depuis qu une seule reponse suffit',
-);
 /* LES DELAIS NE SONT PAS SEULEMENT INUTILISES, ILS N'EXISTENT PLUS. Les chercher ici est le
  * seul moyen d'empecher qu'une levee a l'ancienneté revienne discretement un jour. */
 verifier(
@@ -276,50 +270,25 @@ verifier(
 );
 
 console.log('\n============================================================');
-console.log('LA QUESTION : A QUI, QUAND, ET COMBIEN DE FOIS');
+console.log('UN SIGNALEMENT EXPIRE NE DIT PLUS RIEN');
 console.log('============================================================');
-const base = { phase: 'bloque' as PhaseBlocage, dejaRepondu: false, distanceM: 10 };
-verifier(
-  'SEGMENT BLOQUE, CONDUCTEUR A DIX METRES : ON DEMANDE',
-  doitPoserLaQuestion(base) === true,
-  'hier ce meme appel repondait non, et il fallait attendre trente jours',
-);
-verifier(
-  `a ${RAYON_QUESTION_M} metres : on demande encore`,
-  doitPoserLaQuestion({ ...base, distanceM: RAYON_QUESTION_M }) === true,
-);
-verifier(
-  'a cent metres : non — ce conducteur est sur une autre route',
-  doitPoserLaQuestion({ ...base, distanceM: 100 }) === false,
-);
-verifier(
-  'sans position : non',
-  doitPoserLaQuestion({ ...base, distanceM: null }) === false,
-);
-verifier(
-  'le jour meme de la confirmation : on demande deja',
-  doitPoserLaQuestion(base) === true,
-  '<< a chaque fois quand quelqu un essaie de passer par la >>',
-);
-verifier(
-  'apres le deblocage : aucune question',
-  doitPoserLaQuestion({ ...base, phase: 'degage' }) === false,
-);
-/* LE TROISIEME CONDUCTEUR EST INTERROGE, ET C'EST LE POINT. Le plafond de deux reponses par
- * evenement aurait voulu dire qu'apres deux conducteurs repondant << toujours fermee >> — deux
- * reponses justes — plus personne ne pourrait jamais signaler la reouverture. La route serait
- * fermee pour l'eternite par deux reponses exactes. */
-verifier(
-  'un troisieme conducteur est interroge lui aussi',
-  doitPoserLaQuestion(base) === true &&
-    !/QUESTIONS_PAR_EVENEMENT/.test(sansCommentaires(lire('src', 'shared', 'probation.ts'))),
-  'deux silences, ou deux << toujours fermee >>, ne doivent pas condamner la rue',
-);
-verifier(
-  'un conducteur deja interroge ne l est jamais deux fois',
-  doitPoserLaQuestion({ ...base, dejaRepondu: true }) === false,
-  '<< maximum 1 question par utilisateur par evenement — jamais de relance >>',
-);
+{
+  /* Les dates telles que PostgreSQL les ecrit : Hermes ne sait pas les lire, d'ou dates.ts. */
+  const ici = Date.UTC(2026, 11, 30, 12, 0, 0);
+  const liste = [
+    { id: 'permanent', expiresAt: null },
+    { id: 'encore', expiresAt: '2026-12-30 12:00:01+00' },
+    { id: 'fini', expiresAt: '2026-12-30 11:59:59+00' },
+    { id: 'illisible', expiresAt: 'demain' },
+    { id: 'ancienServeur' },
+  ];
+  verifier(
+    'seul celui dont l heure est passee s en va',
+    sansLesExpires(liste, ici).map((r) => r.id).join() === 'permanent,encore,illisible,ancienServeur',
+  );
+  const vivants = liste.filter((r) => r.id !== 'fini');
+  verifier('rien n a expire : la meme liste, la carte ne se redessine pas', sansLesExpires(vivants, ici) === vivants);
+}
 
 console.log('\n============================================================');
 console.log('LA MECANIQUE EST BRANCHEE — ET C EST LA LECON DU 18 NOVEMBRE');
@@ -451,57 +420,40 @@ verifier(
   !/maintenant: maintenantBlocage/.test(ecran) && !/kind: r\.kind,\n            bloqueLe/.test(ecran),
   'une application restee en arriere-plan aurait sinon sa propre idee du jour trentieme',
 );
+/* PLUS AUCUNE FENETRE << CETTE ROUTE EST-ELLE PRATICABLE ? >> — document << Notifications >>,
+ * 30 decembre : << ni en navigation, ni sur la carte, ni pour aucun type de signalisation >>. */
 verifier(
-  'la question s ouvre au passage, sans condition de navigation',
-  /doitPoserLaQuestion\(\{/.test(ecran) && !/navigating && doitPoserLaQuestion/.test(ecran),
-  'sur le trajet qu on fait tous les jours, personne ne lance d itineraire (point 13)',
+  'LA QUESTION << PRATICABLE >> N EXISTE PLUS DANS L APPLICATION',
+  !/praticable'|\/praticable|passable|questionReport|doitPoserLaQuestion/i.test(sansCommentaires(ecran + carte)) &&
+    !/doitPoserLaQuestion|RAYON_QUESTION_M/.test(lire('src', 'shared', 'probation.ts')),
 );
 verifier(
-  'jamais deux feuilles a la fois',
-  /questionReport && !votingReport/.test(ecran),
-  'deux cartes empilees au volant ne se lisent ni l une ni l autre',
+  'LA CARTE D UN SIGNALEMENT NE S OUVRE QUE D UN APPUI',
+  (sansCommentaires(ecran).match(/setVotingReport\((?!null)/g) ?? []).length === 1,
 );
 verifier(
-  'une question fermee d une croix ne revient pas',
-  /praticableVusRef\.current\.add\(questionReport\.id\)/.test(ecran),
-  'la rouvrir au prochain passage serait la relance que le document interdit',
-);
-verifier(
-  'la carte sait poser la question',
-  /mode === 'praticable'/.test(carte) && /report\.passableAsk/.test(carte),
+  'un signalement expire quitte la carte meme en roulant',
+  /setLiveReports\(sansLesExpires\(data\.items, Date\.now\(\)\)\)/.test(ecran) &&
+    /setInterval\(\(\) => setLiveReports\(\(l\) => sansLesExpires\(l, Date\.now\(\)\)\), 30_000\)/.test(ecran),
 );
 verifier(
   'et le vote existant n a pas change de forme',
-  /report\.stillThere/.test(carte) && /report\.gone/.test(carte),
-  '<< NE PAS MODIFIER le systeme de signalement existant — AJOUTER >>',
+  /t\('report\.stillThere'\)/.test(carte) && /t\('report\.gone'\)/.test(carte) && /onPress=\{onAbsent\}/.test(carte) && /onPress=\{onConfirm\}/.test(carte),
 );
-verifier(
-  'le rouge reste a gauche et le vert a droite dans les deux variantes',
-  carte.indexOf('report.passableNo') < carte.indexOf('report.passableYes') &&
-    carte.indexOf('styles.disparu') < carte.indexOf('styles.toujours'),
-  'un conducteur qui connait la carte du 27 octobre appuie au bon endroit sans relire',
-);
+verifier('le rouge reste a gauche et le vert a droite', carte.indexOf('styles.disparu') < carte.indexOf('styles.toujours'));
 
 console.log('\nLES CINQ LANGUES');
 for (const langue of ['fr', 'en', 'ar', 'dz', 'kab']) {
   const j = JSON.parse(lire('src', 'i18n', 'locales', `${langue}.json`)) as {
     report?: Record<string, string>;
   };
-  const clefs = [
-    'passableAsk',
-    'passableYes',
-    'passableNo',
-    'passableThanks',
-    'passableThanksOpen',
-    'passableThanksBlocked',
-  ];
-  const manquantes = clefs.filter((c) => !j.report?.[c]);
-  verifier(langue, manquantes.length === 0, manquantes.length ? `manque ${manquantes.join(', ')}` : '6 clefs');
+  const restes = Object.keys(j.report ?? {}).filter((c) => /^passable/.test(c));
+  verifier(langue, restes.length === 0 && !!j.report?.stillThere && !!j.report?.gone, restes.join(', '));
 }
 
 console.log(
   fautes === 0
-    ? '\nUne route barree le reste, et un seul conducteur qui passe peut la rouvrir.\n'
+    ? '\nUne route barree le reste jusqu a deux « Non, plus la », et plus aucune question ne s ouvre seule.\n'
     : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`,
 );
 process.exit(fautes === 0 ? 0 : 1);

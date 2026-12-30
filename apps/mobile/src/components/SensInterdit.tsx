@@ -148,52 +148,6 @@ export function FeuilleSensSignale({
   );
 }
 
-/** Une question sans reponse se retire d'elle-meme : << reponse en un appui, disparait seule >>. */
-const QUESTION_MS = 9_000;
-
-/**
- * ECRAN 4 — « Sens interdit ici : est-il toujours la ? ».
- *
- * CE N'EST PAS UNE FENETRE : elle ne couvre pas la carte et ne bloque aucun appui. Un conducteur
- * n'a rien a fermer pour continuer.
- */
-export function QuestionSensInterdit({
-  sens,
-  bas,
-  onReponse,
-  onFermer,
-}: {
-  sens: SensInterdit;
-  /** Hauteur du cadre du bas, que la carte ne doit pas recouvrir. */
-  bas: number;
-  onReponse: (toujoursLa: boolean) => void;
-  onFermer: () => void;
-}) {
-  const { t } = useTranslation();
-  useEffect(() => {
-    const m = setTimeout(onFermer, QUESTION_MS);
-    return () => clearTimeout(m);
-  }, [sens.id, onFermer]);
-  return (
-    <View style={[styles.question, { bottom: bas }]}>
-      <View style={styles.tete}>
-        <PanneauSensInterdit cote={46} />
-        <View style={styles.flex}>
-          <Text style={styles.titreMoyen}>{t('sens.ici')}</Text>
-          <Text style={styles.doux} numberOfLines={1}>
-            {sens.rue ? `${sens.rue} · ` : ''}
-            {t('sens.toujoursLaQuestion')}
-          </Text>
-        </View>
-        <Pressable onPress={onFermer} hitSlop={12} accessibilityRole="button">
-          <Text style={styles.croix}>✕</Text>
-        </Pressable>
-      </View>
-      <OuiNon oui={t('sens.oui')} non={t('sens.non')} onReponse={onReponse} />
-    </View>
-  );
-}
-
 /** LE ROUGE DIT << TOUJOURS INTERDIT >>, le vert << la voie est libre >> : ce sont les couleurs de
  * la maquette, et elles parlent de la RUE, pas de la reponse. */
 function OuiNon({ oui, non, onReponse }: { oui: string; non: string; onReponse: (b: boolean) => void }) {
@@ -213,7 +167,12 @@ function OuiNon({ oui, non, onReponse }: { oui: string; non: string; onReponse: 
   );
 }
 
-/** LA FICHE — un appui sur le panneau de la carte (maquette 4 bis). */
+/**
+ * LA FICHE — un appui sur le panneau de la carte (maquette 4 bis).
+ *
+ * LE SEUL ENDROIT OU L'ON DEMANDE << TOUJOURS LA ? >> DEPUIS LE 30 DECEMBRE, dans << le meme petit
+ * format que les autres symboles >> : la tete avec sa croix, une ligne, deux boutons.
+ */
 export function FicheSensInterdit({
   sens,
   onReponse,
@@ -232,7 +191,6 @@ export function FicheSensInterdit({
     <Modal visible={sens !== null} transparent animationType="slide" onRequestClose={onFermer}>
       <Pressable style={styles.voile} onPress={onFermer} />
       <View style={[styles.feuille, { paddingBottom: insets.bottom + 18 }]}>
-        <View style={styles.poignee} />
         <View style={styles.tete}>
           <PanneauSensInterdit cote={46} />
           <View style={styles.flex}>
@@ -242,6 +200,9 @@ export function FicheSensInterdit({
               {t('sens.sensFleche')}
             </Text>
           </View>
+          <Pressable onPress={onFermer} hitSlop={12} accessibilityRole="button">
+            <Text style={styles.croix}>✕</Text>
+          </Pressable>
         </View>
         <Text style={styles.compte}>{(sens?.confirmations ?? 1) > 1 ? t('sens.confirmePar', { n: sens!.confirmations }) : t('sens.confirmeParUn')}</Text>
         <Text style={[styles.gras, styles.compte]}>{t('sens.toujoursLa')}</Text>
@@ -307,21 +268,6 @@ const styles = StyleSheet.create({
   boutonTexte: { fontSize: 15, fontWeight: '800' as const },
   croix: { color: DOUX, fontSize: 18 },
   lever: { alignSelf: 'center', paddingVertical: 8 },
-  question: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 14,
-    gap: 8,
-    zIndex: 20,
-    elevation: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-  },
   bandeau: {
     position: 'absolute',
     left: 14,

@@ -29,8 +29,6 @@ export const PRECISION_SENS_MAX_M = 30;
 /** << Sur le meme troncon ou a moins de 30 m, et directions a moins de 45 degres >>. */
 export const MEME_SENS_M = 30;
 export const MEME_SENS_DEG = 45;
-/** Distance a laquelle on demande « toujours la ? ». */
-export const QUESTION_SENS_M = 150;
 /** << Par exemple 10 par heure >>, par appareil. */
 export const SENS_PAR_HEURE = 10;
 

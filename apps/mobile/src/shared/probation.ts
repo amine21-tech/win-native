@@ -91,19 +91,6 @@ export const OUI_POUR_DEBLOQUER = 2;
 export const PREUVE_PASSAGE_M = 10;
 
 /**
- * Rayon, en metres, dans lequel on considere qu'un conducteur ESSAIE DE PASSER PAR LA.
- *
- * Soixante metres : assez pour attraper un conducteur qui passe a vitesse normale entre deux
- * mesures GPS (a 50 km/h, une seconde fait quatorze metres), assez peu pour ne pas interroger
- * celui qui roule sur la route parallele. En dessous de quarante, un passage a 90 km/h pourrait
- * ne jamais produire une seule mesure a l'interieur du cercle.
- *
- * C'EST LE SEUL GARDE-FOU QUI RESTE A LA REOUVERTURE, depuis qu'une seule reponse suffit : on
- * ne demande pas a quelqu'un de loin si la route est ouverte, parce qu'il ne peut pas le voir.
- */
-export const RAYON_QUESTION_M = 60;
-
-/**
  * Les deux etats d'un blocage confirme.
  *
  *   `bloque` — exclu des itineraires. C'est l'etat normal, et il dure.
@@ -160,34 +147,10 @@ export function exclutLesItineraires(phase: PhaseBlocage): boolean {
   return phase === 'bloque';
 }
 
-/**
- * FAUT-IL POSER LA QUESTION A CE CONDUCTEUR, MAINTENANT ?
- *
- * Trois conditions :
- *
- *   - le segment est bloque (il n'y a plus de delai a attendre : << à chaque fois quand
- *     quelqu'un essaie de passer par là >>) ;
- *   - cet appareil n'a jamais repondu sur ce signalement (<< maximum 1 question par utilisateur
- *     par evenement — jamais de relance >>, 22 novembre). L'appareil le sait localement, et le
- *     serveur le sait aussi par son index unique : les deux, parce que le premier evite
- *     d'afficher et le second evite de compter ;
- *   - le conducteur ESSAIE DE PASSER PAR LA, c'est-a-dire qu'il en est a moins de soixante
- *     metres. Quelqu'un qui est a neuf kilometres ne peut pas voir si la rue est ouverte.
- *
- * LE PLAFOND DE DEUX QUESTIONS PAR EVENEMENT A DISPARU, et c'est voulu : << les 2 prochains
- * utilisateurs >> du 22 novembre contredit << à chaque fois quand quelqu'un essaie de passer >>.
- * Si les deux premiers conducteurs interroges ne repondent pas, le troisieme doit pouvoir
- * repondre — sans quoi la route serait fermee pour toujours par deux silences.
- */
-export function doitPoserLaQuestion(args: {
-  phase: PhaseBlocage;
-  dejaRepondu: boolean;
-  distanceM: number | null | undefined;
-}): boolean {
-  if (args.phase !== 'bloque') return false;
-  if (args.dejaRepondu) return false;
-  return typeof args.distanceM === 'number' && args.distanceM <= RAYON_QUESTION_M;
-}
+/* LA QUESTION << CETTE ROUTE EST-ELLE PRATICABLE ? >> N'EST PLUS POSEE — document << Notifications >>,
+ * 30 decembre : << Cette fenetre ne doit plus jamais apparaitre, ni pour aucun type de
+ * signalisation. >> Une route se rouvre par deux << Non, plus la >>, quand on touche son symbole.
+ * Le serveur accepte encore les reponses des telephones qui n'ont pas la mise a jour. */
 
 /**
  * LE SIGNALEMENT A-T-IL ETE VECU ? << Preuve qu'il l'a vecu >>, dit le document.
