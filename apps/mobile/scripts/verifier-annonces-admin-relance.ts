@@ -401,34 +401,23 @@ verifier(
 /* ------------------------------------------------------------------ */
 console.log("\nLA PASSE TOURNE TOUTE SEULE, SANS RETENIR LE CONTENEUR");
 
-/* LE MINUTEUR EST PARTAGE DEPUIS LE 21 DECEMBRE. Il appelle `passer()`, qui lance la relance
- * des annonces ET la fin d'annee des abonnements VIP. Les controles qui suivent cherchent donc
- * `passer`, et verifient d'abord que cette fonction appelle bien la relance : sans cela, ils
- * resteraient verts devant un minuteur qui ne relance plus rien. */
+/* CES CONTROLES EXIGEAIENT LE CODE FAUTIF. Ils relisaient app.ts, y trouvaient chaque morceau du
+ * minuteur, et passaient au vert — pendant que le serveur tombait toutes les soixante secondes.
+ * Le minuteur vit depuis le 30 decembre dans lib/passePeriodique.ts, et verifier-passe-serveur.ts
+ * le fait TOURNER ; ne reste ici que ce qui se lit. */
+const PASSE_PERIODIQUE = sansCommentaires(lire('src', 'lib', 'passePeriodique.ts'));
 verifier(
-  'la fonction du minuteur lance bien la relance des annonces',
-  /* `\s+` et non `\n\s*` : ce fichier lit app.ts tel quel, et le depot est en CRLF. */
-  /const passer = \(\) => \{\s+void passerLesRelances\(app\.log\);/.test(APP),
-);
-verifier('un minuteur periodique est pose', /setInterval\(passer, PERIODE_PASSE_MS\)/.test(APP));
-verifier(
-  'il ne retient pas le processus',
-  /periodique\.unref\(\)/.test(APP) && /demarrer\.unref\(\)/.test(APP),
-  'sans unref, app.close() ne rend jamais la main et chaque redeploiement coute dix secondes',
+  "la relance est branchee, en production seulement, une minute apres le demarrage",
+  /if \(isProduction\) \{\s+passePeriodique\(app, \[\(\) => passerLesRelances\(app\.log\)[\s\S]*?60_000, PERIODE_PASSE_MS\);/.test(APP),
 );
 verifier(
-  'il est arrete a la fermeture',
-  /clearInterval\(periodique\)/.test(APP) && /clearTimeout\(demarrer\)/.test(APP),
+  'elle ne retient pas le processus, et s arrete a la fermeture',
+  /demarrer\.unref\(\)/.test(PASSE_PERIODIQUE) && /periodique\.unref\(\)/.test(PASSE_PERIODIQUE) &&
+    /clearTimeout\(demarrer\)/.test(PASSE_PERIODIQUE) && /clearInterval\(periodique\)/.test(PASSE_PERIODIQUE),
 );
 verifier(
-  "il n'existe qu'en production",
-  /if \(isProduction\) \{[\s\S]*passer\(\);/.test(APP),
-  'tsx watch recree l application a chaque sauvegarde, et chaque exemplaire relancerait',
-);
-verifier(
-  'la premiere passe est differee',
-  /setTimeout\([\s\S]*passer\(\);[\s\S]*60_000\)/.test(APP),
-  'les migrations peuvent encore tourner a la seconde du demarrage',
+  'LE CROCHET DE FERMETURE EST POSE HORS DU MINUTEUR : Fastify le refuse des qu il ecoute',
+  /\}, premiereMs\);[\s\S]*app\.addHook\('onClose'/.test(PASSE_PERIODIQUE) && PASSE_PERIODIQUE.split('addHook').length === 2,
 );
 
 /* ------------------------------------------------------------------ */

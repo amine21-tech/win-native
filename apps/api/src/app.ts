@@ -7,6 +7,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { env, isProduction } from './env.js';
 import { passerFinAnneeVip } from './lib/finAnneeVip.js';
+import { passePeriodique } from './lib/passePeriodique.js';
 import { PERIODE_PASSE_MS, passerLesRelances } from './lib/relanceAnnonces.js';
 import auth from './plugins/auth.js';
 import errors from './plugins/errors.js';
@@ -139,20 +140,8 @@ export async function buildApp(): Promise<FastifyInstance> {
    * LES DEUX SONT LANCEES SANS S'ATTENDRE, et c'est deliberé : une boite SMTP qui bloque sur
    * les annonces ne doit pas retarder le declassement des fiches VIP, lequel n'a besoin
    * d'aucun courriel pour etre juste. */
-  const passer = () => {
-    void passerLesRelances(app.log);
-    void passerFinAnneeVip(app.log);
-  };
-
   if (isProduction) {
-    const demarrer = setTimeout(() => {
-      passer();
-      const periodique = setInterval(passer, PERIODE_PASSE_MS);
-      periodique.unref();
-      app.addHook('onClose', async () => clearInterval(periodique));
-    }, 60_000);
-    demarrer.unref();
-    app.addHook('onClose', async () => clearTimeout(demarrer));
+    passePeriodique(app, [() => passerLesRelances(app.log), () => passerFinAnneeVip(app.log)], 60_000, PERIODE_PASSE_MS);
   }
 
   return app;

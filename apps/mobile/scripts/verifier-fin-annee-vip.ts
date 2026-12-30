@@ -210,15 +210,14 @@ verifier(
   '<< on ne va pas utiliser ce service, on va juste garder les emails >> — 21 decembre',
 );
 verifier(
-  'la passe est branchee au minuteur du serveur',
-  /void passerFinAnneeVip\(app\.log\);/.test(app) && /import \{ passerFinAnneeVip \}/.test(app),
+  'la passe est branchee au minuteur du serveur, a cote de la relance des annonces',
+  /passePeriodique\(app, \[\(\) => passerLesRelances\(app\.log\), \(\) => passerFinAnneeVip\(app\.log\)\]/.test(app) &&
+    /import \{ passerFinAnneeVip \}/.test(app),
 );
 verifier(
-  'elle ne retarde pas la relance des annonces, ni l inverse',
-  /const passer = \(\) => \{\n\s*void passerLesRelances\(app\.log\);\n\s*void passerFinAnneeVip\(app\.log\);\n\s*\};/.test(
-    app,
-  ),
-  'deux `void` : une boite SMTP qui bloque sur l une ne bloque pas l autre',
+  'aucune des deux n attend l autre',
+  !/await tache\(\)/.test(lire('apps/api/src/lib/passePeriodique.ts')) && /tache\(\)\.catch/.test(lire('apps/api/src/lib/passePeriodique.ts')),
+  'une boite SMTP qui bloque sur l une ne bloque pas l autre',
 );
 
 /* ------------------------------------------------------------------ 4 */
