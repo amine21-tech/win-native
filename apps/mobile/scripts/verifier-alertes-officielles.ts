@@ -139,7 +139,8 @@ verifier(
   'meme active, meme recue du serveur : c\'est le telephone qui connait l\'heure',
 );
 verifier('l\'ordre de reference a bien trois entrees', ORDRE_AFFICHAGE.length === 3);
-verifier('la banniere dure douze secondes', DUREE_BANNIERE_MS === 12_000, `${DUREE_BANNIERE_MS} ms`);
+/* Dix secondes depuis le document << 11 corrections >>, correction 10. Elle en durait douze. */
+verifier('la banniere dure dix secondes', DUREE_BANNIERE_MS === 10_000, `${DUREE_BANNIERE_MS} ms`);
 
 /* ------------------------------------------------------------------ */
 console.log('\nLES WILAYAS NOMMENT LES ZONES, ELLES NE CACHENT RIEN');

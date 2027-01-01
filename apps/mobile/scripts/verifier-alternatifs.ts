@@ -540,8 +540,8 @@ verifier(
 );
 verifier(
   'et le cadrage embrasse tous les trajets quand ils arrivent',
-  /cadrerTraces\(\[altNavReste, \.\.\.altNav\.map\(\(r\) => r\.geometry\)\], cadreChoix\.marges\)/.test(ecran) &&
-    /cadrageFait\.current === altNav\) return;/.test(ecran),
+  /cadrerTraces\(\[resteAParcourir\(nav\.route, avanceSurTraceM\), \.\.\.altsVisibles\.flatMap\(\(a\) => a\.morceaux\)\], cadreChoix\.marges\)/.test(ecran) &&
+    /cadrageFait\.current === altsVisibles\) return;/.test(ecran),
   '<< la carte se cale pour montrer tous les trajets en entier >>',
 );
 verifier(
@@ -550,8 +550,10 @@ verifier(
 );
 verifier(
   'un minuteur ramene la camera sans qu on y touche',
-  /RETOUR_CAMERA_MS/.test(ecran) && /altNavChoisi !== null\) return;\s*const minuteur = setTimeout/.test(ecran),
-  '<< ou apres quelques secondes sans toucher >> — suspendu tant qu un alternatif attend',
+  /const RETOUR_CAMERA_MS = 10_000;/.test(ecran) &&
+    /if \(!choixOuvert \|\| altNavEnCours \|\| terreNav !== null\) return;/.test(ecran) &&
+    /setAltNavChoisi\(null\);\s*if \(vueAlts\) setFollowMode\(true\);\s*\}, RETOUR_CAMERA_MS\)/.test(ecran),
+  'dix secondes depuis le document << 11 corrections >> ; suspendu pendant une reponse ou une mise en garde',
 );
 
 verifier(
@@ -564,20 +566,21 @@ verifier(
 );
 verifier(
   'UNE REPONSE TARDIVE NE PEINT RIEN SUR LA VUE DE CONDUITE',
-  /navigating && !followMode \? altNav : \[\]/.test(ecran) &&
-    /if \(followMode && altNav\.length > 0\) setAltNav\(\[\]\)/.test(ecran),
+  /navigating && !followMode && nav\.route && altNav\.length > 0 \? preparerAlternatifs\(nav\.route, altNav\) : \[\]/.test(ecran),
 );
 
 const touche = bloc(ecran, 'const onTracePress', 'const bulles =');
+const toucheNav = bloc(ecran, 'const toucherAlternatif', 'const cadrerTraces') + bloc(ecran, 'const onAltPress', 'const altTerre');
 verifier(
   'EN ROULANT, UN APPUI PROPOSE — IL NE CHANGE PAS DE ROUTE',
-  /if \(navigating\) setAltNavChoisi\(rang === 0 \? null : rang - 1\);/.test(touche) &&
-    !/appliquerTrajet/.test(touche),
-  "<< le changement n'a lieu qu'apres >> le bouton « Prendre ce trajet »",
+  /else setAltNavChoisi\(rang\);/.test(toucheNav) && /setTerreNav\(rang\);/.test(toucheNav) &&
+    /toucherAlternatif\(rang\);/.test(toucheNav) &&
+    !/appliquerTrajet|demanderRecalcul|prendreAlternatif/.test(sansCommentaires(toucheNav)),
+  "<< Oui / Non >> : le changement n'a lieu qu'apres « Oui »",
 );
 verifier(
   "avant le depart, le meme geste choisit tout de suite",
-  /else choisirTrajet\(rang\);/.test(touche),
+  /if \(!navigating && typeof p\?\.routeIndex === 'number'\)/.test(touche) && /\n      choisirTrajet\(rang\);/.test(touche),
   '<< avant le depart : le choix est immediat >>',
 );
 verifier(
@@ -585,11 +588,11 @@ verifier(
   /hitbox=\{\{ top: 30, right: 30, bottom: 30, left: 30 \}\}/.test(ecran),
   'un trace fait quelques points de large, et personne ne vise au point pres en roulant',
 );
-const donneesBulles = bloc(ecran, 'const bulles =', 'const trajetChoisi =');
+const donneesBulles = bloc(ecran, 'const bulles =', 'const onAltPress');
 verifier(
   'la bulle repond comme le trace',
   /onPress: \(\) => choisirTrajet\(i\)/.test(donneesBulles) &&
-    /onPress: \(\) => setAltNavChoisi\(i\)/.test(donneesBulles) &&
+    /onPress=\{\(\) => toucherAlternatif\(a\.rang\)\}/.test(ecran) && /onChoisir=\{toucherAlternatif\}/.test(ecran) &&
     /<Marker id=\{id\} lngLat=\{point\} anchor=\{ANCRE\[cote\]\} onPress=\{onPress\}>/.test(bulle),
   "<< appui sur le trace [...] sur sa bulle ou sur sa carte en bas >>",
 );
@@ -604,8 +607,7 @@ verifier(
 );
 verifier(
   'les bulles non retenues s estompent avec leur trace',
-  /estompee: enChoix && altNavChoisi !== i,/.test(donneesBulles) && /estompee: enChoix,/.test(donneesBulles) &&
-    /estompee: i !== selectedRouteIndex && selectedRouteIndex !== 0,/.test(donneesBulles),
+  /estompee: i !== selectedRouteIndex && selectedRouteIndex !== 0,/.test(donneesBulles),
 );
 verifier(
   'PLUS DE PASTILLE NI DE « LE PLUS RAPIDE » SUR LA CARTE',
@@ -614,8 +616,7 @@ verifier(
 verifier(
   'l ecart se lit a cote de la duree, et seulement sur un alternatif',
   /`\$\{duree\} · \$\{ecartCourt\(r\.durationS - referenceS\)\}`/.test(donneesBulles) &&
-    /chiffres\(r, i === 0 \? null : previewRoutes\[0\]!\.durationS\)/.test(donneesBulles) &&
-    /chiffres\(reste, null\)/.test(donneesBulles) && /chiffres\(r, reste\.durationS\)/.test(donneesBulles),
+    /chiffres\(r, i === 0 \? null : previewRoutes\[0\]!\.durationS\)/.test(donneesBulles),
 );
 verifier(
   'la bulle a les couleurs, la taille et les corps du document',
@@ -648,7 +649,8 @@ verifier(
 );
 verifier(
   'LES ALTERNATIFS SONT PLEINS TANT QU ON N A RIEN CHOISI',
-  /estompe: !isPrimary && selectedRouteIndex !== 0/.test(ecran) && /estompe: enChoix && altNavChoisi !== i/.test(ecran),
+  /estompe: !isPrimary && selectedRouteIndex !== 0/.test(ecran) &&
+    /couleur: a\.rang === altNavChoisi \? BLEU_CHOISI : vueAlts \? BLEU_ENSEMBLE : BLEU_DISCRET/.test(ecran),
   '<< bien visibles >> : ils ne palissent qu apres un choix',
 );
 verifier(
@@ -661,8 +663,7 @@ verifier(
 );
 verifier(
   'LE VERT EST ENTIER, LES BLEUS SONT DECOUPES, et rien de vide ne part a la carte',
-  (ecran.match(/type: 'MultiLineString'/g) ?? []).length === 3 &&
-    /decoupe\.propres\(i \+ 1, \[rangVert\]\)/.test(ecran) && /decoupe\.propres\(0, \[rangVert\]\)/.test(ecran) &&
+  (ecran.match(/type: 'MultiLineString'/g) ?? []).length === 2 && /coordinates: a\.morceaux/.test(ecran) &&
     /decoupe\.propres\(i, \[rangVert\]\)/.test(ecran) && (ecran.match(/\.filter\(aDessiner\)/g) ?? []).length === 2,
   'avant le depart comme en navigation',
 );
@@ -671,7 +672,7 @@ verifier(
   /* Quatre couches : contour blanc, bordure, trace, et les bouchons poses dessus. */
   (ecran.match(/'line-width': vueChoix \? \(selonZoom\('principal'(?:, CONTOUR_TRACE)?\) as unknown as LineWidth\) : ROUTE_WIDTH\(/g) ?? []).length === 4 &&
     !/'line-width': selonZoom\('principal'/.test(ecran) &&
-    /vueChoix = navigating \? altsVisibles\.length > 0 : previewRoutes\.length > 0/.test(ecran),
+    /vueChoix = navigating \? vueAlts && altsVisibles\.length > 0 : previewRoutes\.length > 0/.test(ecran),
 );
 verifier(
   'ils restent dessous',
@@ -679,42 +680,44 @@ verifier(
   '<< toujours sous le trajet suivi >>',
 );
 
+/* DEPUIS LE DOCUMENT << 11 CORRECTIONS >>, correction 9 : << Oui / Non >> remplace << Prendre ce trajet >>. */
 verifier(
   'LA SESSION SAIT CHANGER DE TRAJET SANS S ARRETER',
-  /appliquerTrajet: applyRoute,/.test(session),
+  /demanderRecalcul\('CHOIX_CONDUCTEUR'/.test(sansCommentaires(ecran)) && /applyRoute\(quoi\.pret,/.test(session),
   '<< le trajet change sans quitter la navigation >>',
 );
-const prendre = bloc(ecran, 'const prendreCeTrajet', 'const cadrerTraces');
+const prendre = bloc(ecran, 'const prendreAlternatif', 'const toucherAlternatif');
 verifier(
-  'et la confirmation est le seul endroit qui l appelle',
-  /nav\.appliquerTrajet\(choisi\)/.test(prendre) &&
-    ecran.split('appliquerTrajet(').length === 2,
-  'un seul chemin vers le changement de route : celui que le conducteur a confirme',
+  'et il n y a que trois facons de dire oui',
+  (sansCommentaires(ecran).match(/prendreAlternatif\(/g) ?? []).length === 2 &&
+    /onOui=\{\(\) => void prendreAlternatif\(altChoisi\)\}/.test(ecran) &&
+    /if \(altTerre\) void prendreAlternatif\(altTerre\);/.test(ecran) &&
+    (sansCommentaires(ecran).match(/demanderRecalcul\('CHOIX_CONDUCTEUR'/g) ?? []).length === 1,
+  '« Oui », ou « y aller quand meme » sur la mise en garde route de terre',
 );
 verifier(
-  'le bouton de confirmation n apparait qu une fois un trace touche',
-  /trajetChoisi=\{trajetChoisi\}/.test(ecran) &&
-    /\{trajetChoisi && onPrendreTrajet \? \(/.test(surcouche),
+  'UNE BIFURCATION DEJA PASSEE NE FAIT PAS FAIRE DEMI-TOUR',
+  /if \(ici\.avanceM > a\.separationM\) \{\s*setToast\(t\('nav\.altTropTard'\)\);/.test(prendre),
 );
-const panneau = bloc(surcouche, '{trajetChoisi && onPrendreTrajet ? (', '« Recentrer » flottant');
+const choix = lire('apps/mobile/src/components/AlternatifsNav.tsx');
 verifier(
-  'LE PANNEAU DIT TOUT CE QUE LE DOCUMENT ENUMERE',
-  ['trajetChoisi.durationS)}', 'trajetChoisi.distanceM', '{trajetChoisi.ecart}', "{trajetChoisi.via ? `${trajetChoisi.via} · ` : ''}", "t('nav.etaLong')"].every((x) =>
-    panneau.includes(x),
-  ),
-  "duree, distance, ecart, « Via … », heure d'arrivee",
+  'LE BANDEAU DIT CE QUE LE DOCUMENT ENUMERE',
+  ["t('nav.alternatifN', { n: rang })", 'formatDuration(durationS)', "'nav.plusLong' : 'nav.plusCourt'", "t('nav.altNon')", "t('nav.altOui')"].every((x) => choix.includes(x)),
+  '<< ALTERNATIF 1 · 24 min · +4 min plus long >>, Non, Oui',
 );
 verifier(
   'ET ON PEUT RENONCER',
-  /onPress=\{onAnnulerTrajet\}/.test(panneau) && /onAnnulerTrajet=\{\(\) => setAltNavChoisi\(null\)\}/.test(ecran),
-  '« Annuler » rend la vue d ensemble, sans toucher au trajet suivi',
+  /onNon=\{\(\) => setAltNavChoisi\(null\)\}/.test(ecran) && /onFermer=\{resumeFollow\}/.test(ecran),
+  '« Non » ne touche pas au trajet suivi',
 );
 verifier(
   'il prend la place du cadre du bas',
-  /\{bottomOpen && !trajetChoisi \? \(/.test(surcouche) &&
-    /\{!bottomOpen && !trajetChoisi \? \(/.test(surcouche) &&
-    /\{!following && !trajetChoisi \? \(/.test(surcouche),
+  /\{bottomOpen && !panneau \? \(/.test(surcouche) && /\{!bottomOpen && !panneau \? \(/.test(surcouche),
   'deux durees l une sous l autre feraient lire la mauvaise',
+);
+verifier(
+  'les couleurs sont celles relevees sur les maquettes',
+  ['#81A5D7', '#317BDC', '#1C5FB8', '#E78019', '#B4BEC8'].every((c) => choix.includes(c)),
 );
 verifier(
   'LA FICHE REDUITE EST UN CHOIX, ET LA COMPLETE RESTE LE DEFAUT',
@@ -746,7 +749,7 @@ verifier(
     /FOND_CHOISI = '#F2F8F4'/.test(cartes) && /altChipChoisie: \{\s*borderWidth: 3,\s*borderColor: VERT_TRACE/.test(cartes) &&
     /altChip: \{\s*flex: 1,\s*borderWidth: 2,\s*borderRadius: 18/.test(cartes) &&
     /altBandeau: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 6 \}/.test(cartes) &&
-    /backgroundColor: i === 0 \? VERT_TRACE : r\.incident \? ROUGE_INCIDENT : BLEU_TRACE/.test(cartes) && /BLEU_TRACE = '#6F95C4'/.test(cartes),
+    /backgroundColor: i === 0 \? VERT_TRACE : BLEU_TRACE/.test(cartes) && /BLEU_TRACE = '#6F95C4'/.test(cartes),
 );
 const uneCarte = bloc(cartes, 'styles.altChip,', '</Pressable>');
 verifier(
@@ -758,7 +761,7 @@ verifier(
   'corps des textes, pastille et coche du document',
   /altChipTitle: \{ fontSize: 9\.5/.test(cartes) && /altChipDuree: \{ fontSize: 22/.test(cartes) &&
     /altChipSub: \{ fontSize: 13/.test(cartes) && /altChipVia: \{ fontSize: 10\.5/.test(cartes) &&
-    /backgroundColor: aVerifier\(r\) \? ORANGE_CLAIR : i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\(avecIncident \|\| goudronConseille \? 'trip\.conseille' : 'trip\.meilleur'\)\}`/.test(cartes) &&
+    /backgroundColor: aVerifier\(r\) \? ORANGE_CLAIR : i === 0 \? OR_MEILLEUR : OR_CLAIR/.test(cartes) && /`★ \$\{t\(goudronConseille \? 'trip\.conseille' : 'trip\.meilleur'\)\}`/.test(cartes) &&
     /\{choisie \? \(\s*<View style=\{styles\.altCoche\}>/.test(cartes),
 );
 verifier(
@@ -782,14 +785,14 @@ type Dico = { nav?: Record<string, string>; trip?: Record<string, string> };
 for (const langue of ['fr', 'en', 'ar', 'dz', 'kab'] as const) {
   const dico = JSON.parse(lire(`apps/mobile/src/i18n/locales/${langue}.json`)) as Dico;
   verifier(
-    `${langue} : « Prendre ce trajet » et l attente sont traduits`,
-    !!dico.nav?.prendreTrajet?.trim() && !!dico.nav?.altCalcul?.trim(),
-    `« ${dico.nav?.prendreTrajet ?? ''} »`,
+    `${langue} : « Oui », « Non » et l attente sont traduits`,
+    ['altOui', 'altNon', 'altCalcul', 'plusLong', 'plusCourt', 'autresTrajets', 'altTropTard', 'altChange'].every((k) => !!dico.nav?.[k]?.trim()),
+    `« ${dico.nav?.altOui ?? ''} / ${dico.nav?.altNon ?? ''} »`,
   );
   verifier(
     `${langue} : les cartes, les bulles et le panneau aussi`,
     ['carteRapide', 'meilleur', 'voirCarte', 'ficheComplete'].every((k) => !!dico.trip?.[k]?.trim()) &&
-      !!dico.trip?.carteAlt?.includes('{{n}}') && !!dico.nav?.trajetChoisi?.includes('{{n}}') && !!dico.nav?.annulerTrajet?.trim(),
+      !!dico.trip?.carteAlt?.includes('{{n}}') && !!dico.nav?.alternN?.includes('{{n}}') && !!dico.nav?.alternatifN?.includes('{{n}}'),
   );
 }
 

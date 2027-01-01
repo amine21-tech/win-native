@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { battre } from '../utils/minuterie';
 
 /**
  * Service de premier plan : le guidage continue ecran eteint et application quittee.
@@ -27,6 +28,8 @@ type CoordsHandler = (coords: Location.LocationObjectCoords) => void;
 /* Le destinataire des mesures. Une simple variable de module, et non un contexte React : la
  * tache peut s'executer alors qu'aucun composant n'est monte. */
 let handler: CoordsHandler | null = null;
+/** Le service a-t-il ete lance par CE processus ? */
+let lance = false;
 
 export function setServiceFixHandler(fn: CoordsHandler | null): void {
   handler = fn;
@@ -39,6 +42,8 @@ TaskManager.defineTask(NAV_LOCATION_TASK, async ({ data, error }) => {
   // Android groupe parfois plusieurs mesures : seule la derniere decrit ou l'on est.
   const last = locations?.[locations.length - 1];
   if (last && handler) handler(last.coords);
+  /* Application quittee, c'est lui qui fait sonner les minuteries : voir utils/minuterie.ts. */
+  battre();
 });
 
 /**
@@ -48,7 +53,12 @@ TaskManager.defineTask(NAV_LOCATION_TASK, async ({ data, error }) => {
  */
 export async function startNavigationService(labels: { title: string; body: string }): Promise<boolean> {
   try {
-    if (await Location.hasStartedLocationUpdatesAsync(NAV_LOCATION_TASK)) return true;
+    if (await Location.hasStartedLocationUpdatesAsync(NAV_LOCATION_TASK)) {
+      if (lance) return true;
+      /* UN RESTE D'UN PROCESSUS DISPARU : la tache est encore inscrite, mais son service de premier plan
+       * est mort avec lui. Sans ce redemarrage, le guidage repris s'arreterait en quittant l'ecran. */
+      await Location.stopLocationUpdatesAsync(NAV_LOCATION_TASK);
+    }
     await Location.startLocationUpdatesAsync(NAV_LOCATION_TASK, {
       accuracy: Location.Accuracy.BestForNavigation,
       timeInterval: 1000,
@@ -65,6 +75,7 @@ export async function startNavigationService(labels: { title: string; body: stri
         killServiceOnDestroy: false,
       },
     });
+    lance = true;
     return true;
   } catch {
     return false;
@@ -73,6 +84,7 @@ export async function startNavigationService(labels: { title: string; body: stri
 
 /** Arrete le service et retire la notification. Ne leve jamais. */
 export async function stopNavigationService(): Promise<void> {
+  lance = false;
   try {
     if (await Location.hasStartedLocationUpdatesAsync(NAV_LOCATION_TASK)) {
       await Location.stopLocationUpdatesAsync(NAV_LOCATION_TASK);

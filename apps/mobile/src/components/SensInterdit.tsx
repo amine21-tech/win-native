@@ -217,24 +217,6 @@ export function FicheSensInterdit({
   );
 }
 
-/** ECRAN 3 — « Itineraire mis a jour : sens interdit pris en compte ». */
-export function BandeauSensPris({ haut, onFin }: { haut: number; onFin: () => void }) {
-  const { t } = useTranslation();
-  useEffect(() => {
-    const m = setTimeout(onFin, 6_000);
-    return () => clearTimeout(m);
-  }, [onFin]);
-  return (
-    <Pressable onPress={onFin} style={[styles.bandeau, { top: haut }]} accessibilityRole="alert">
-      <Image source={IMAGE_SENS_INTERDIT} style={styles.bandeauImage} />
-      <View style={styles.flex}>
-        <Text style={styles.bandeauSur}>{t('sens.misAJour')}</Text>
-        <Text style={styles.bandeauTitre}>{t('sens.prisTitre')}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   voile: { flex: 1, backgroundColor: 'rgba(21,32,28,0.45)' },
@@ -268,20 +250,4 @@ const styles = StyleSheet.create({
   boutonTexte: { fontSize: 15, fontWeight: '800' as const },
   croix: { color: DOUX, fontSize: 18 },
   lever: { alignSelf: 'center', paddingVertical: 8 },
-  bandeau: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: VERT,
-    borderRadius: 16,
-    padding: 12,
-    zIndex: 20,
-    elevation: 20,
-  },
-  bandeauImage: { width: 30, height: 30 },
-  bandeauSur: { color: '#F0B429', fontSize: 11, fontWeight: '800' as const, letterSpacing: 0.5, textTransform: 'uppercase' },
-  bandeauTitre: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' as const },
 });

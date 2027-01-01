@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '../navigation/routing';
@@ -95,23 +95,8 @@ type Props = {
   /** Les autres trajets sont en cours de calcul (point 1, document « Trois points ») : le
    * bouton de la vue d'ensemble porte alors l'attente, la ou le doigt vient d'appuyer. */
   altEnCours?: boolean;
-  /** L'alternatif touche, qui attend sa confirmation : le document interdit de changer de route
-   * sur un seul appui quand le vehicule roule. `null` = rien de choisi. */
-  trajetChoisi?: {
-    rang: number;
-    durationS: number;
-    distanceM: number;
-    /** « +18 min », ou « Meme duree ». */
-    ecart: string;
-    /** « Via … », absent quand la route n'a pas de nom. */
-    via: string | null;
-    /** << Une partie du trajet peut ne pas etre goudronnee >>. */
-    avis?: string | null;
-  } | null;
-  /** Confirme le changement de trajet, sans quitter le guidage. */
-  onPrendreTrajet?: () => void;
-  /** Renonce : la vue d'ensemble reste ouverte, le trajet suivi ne change pas. */
-  onAnnulerTrajet?: () => void;
+  /** Le bandeau des trajets alternatifs : il prend la place du cadre du bas tant qu'il est la. */
+  panneau?: ReactNode;
   onRecenter: () => void;
   /** Retour a la fiche du lieu SANS couper le guidage (bouton « Retour » du cadre du bas en
    * v86). Le conducteur veut revoir l'adresse, le telephone du commerce, sa promotion — pas
@@ -207,9 +192,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
   onShowSteps,
   onOverview,
   altEnCours = false,
-  trajetChoisi = null,
-  onPrendreTrajet,
-  onAnnulerTrajet,
+  panneau = null,
   onRecenter,
   onBack,
   limitKmh,
@@ -238,6 +221,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
    * un bouton en bas a droite le rouvre). Il degage la carte quand on veut regarder autour. */
   const [bottomOpen, setBottomOpen] = useState(true);
   const [bottomBarHeight, setBottomBarHeight] = useState(0);
+  const [panneauH, setPanneauH] = useState(0);
 
   /* L'AGGLOMERATION DEDUITE DE LA VITESSE REELLE — proposition du client du 27 novembre.
    *
@@ -564,75 +548,33 @@ export const NavigationOverlay = memo(function NavigationOverlay({
           gauche, le temps restant en gros au centre, les etapes a droite. La duree est ce
           qu'on regarde le plus souvent — elle est donc au centre et en grand, et la distance
           l'accompagne sur la meme ligne que l'heure d'arrivee, plus discretement. */}
-      {/* LE PANNEAU « TRAJET CHOISI » — document « Deux points », ecran 2.
-       *
-       *   << un appui sur un alternatif le met en evidence et affiche en bas le panneau "TRAJET
-       *   CHOISI" (duree, distance, ecart, "Via …", heure d'arrivee) avec deux boutons :
-       *   "Annuler" et "Prendre ce trajet" : le changement n'a lieu qu'apres cet appui. >>
-       *
-       * IL PREND LA PLACE DU CADRE DU BAS au lieu de se poser dessus, comme sur la maquette : le
-       * cadre affiche la duree du trajet SUIVI, et deux durees l'une sous l'autre feraient lire
-       * la mauvaise. Il revient des qu'on a repondu. */}
-      {trajetChoisi && onPrendreTrajet ? (
+      {/* LES TRAJETS ALTERNATIFS — document « 11 corrections », correction 9 : un petit bandeau blanc en
+       * bas. IL PREND LA PLACE DU CADRE DU BAS au lieu de se poser dessus : deux durees l'une sous
+       * l'autre feraient lire la mauvaise. Le cadre revient des qu'on a repondu. */}
+      {panneau ? (
         <View
+          onLayout={(e) => setPanneauH(Math.round(e.nativeEvent.layout.height))}
           style={[
-            landscape ? styles.bottomBarLandscape : styles.bottomBar,
             styles.panneauChoix,
-            { backgroundColor: colors.surface },
             landscape
               ? { left: leftInset + CARD_MARGIN, width: cardWidth, bottom: bottomInset + CARD_MARGIN }
-              : { paddingBottom: bottomInset + spacing.md },
+              : { left: 10, right: 10, bottom: bottomInset + 10 },
           ]}
         >
-          <Text style={styles.choixTitre} numberOfLines={1} adjustsFontSizeToFit>
-            {t('nav.trajetChoisi', { n: trajetChoisi.rang })}
-          </Text>
-          <View style={styles.choixLigne}>
-            <Text style={[styles.choixValeur, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
-              {formatDuration(trajetChoisi.durationS)} · {formatDistance(trajetChoisi.distanceM)}
-            </Text>
-            <Text style={styles.choixEcart} numberOfLines={1}>
-              {trajetChoisi.ecart}
-            </Text>
-          </View>
-          <Text style={[styles.choixDetail, { color: colors.textMuted }]} numberOfLines={2}>
-            {trajetChoisi.via ? `${trajetChoisi.via} · ` : ''}
-            {t('nav.etaLong')} {formatClock24(new Date(now.getTime() + trajetChoisi.durationS * 1000))}
-          </Text>
-          {trajetChoisi.avis ? <Text style={styles.choixAvis}>⚠ {trajetChoisi.avis}</Text> : null}
-          <View style={styles.choixBoutons}>
-            <Pressable
-              onPress={onAnnulerTrajet}
-              accessibilityRole="button"
-              style={[styles.choixBouton, styles.choixAnnuler, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.choixBoutonTexte, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
-                {t('nav.annulerTrajet')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={onPrendreTrajet}
-              accessibilityRole="button"
-              style={[styles.choixBouton, styles.choixPrendre]}
-            >
-              <Text style={[styles.choixBoutonTexte, { color: '#FFFFFF' }]} numberOfLines={1} adjustsFontSizeToFit>
-                {t('nav.prendreTrajet')}
-              </Text>
-            </Pressable>
-          </View>
+          {panneau}
         </View>
       ) : null}
 
       {/* « Recentrer » flottant (point 12) : des que la carte a ete deplacee ou zoomee a la
           main, il reste a l'ecran — meme cadre du bas ferme — pour revenir a tout moment au
           suivi du vehicule. Il se place au-dessus du cadre, jamais dessus. */}
-      {!following && !trajetChoisi ? (
+      {!following ? (
         // Rangee pleine largeur et `pointerEvents="box-none"` : c'est la seule facon de CENTRER
         // un element en position absolue. Un `alignSelf: 'center'` seul le laissait colle a
         // gauche, par-dessus les pastilles de vitesse.
         <View
           pointerEvents="box-none"
-          style={[styles.resumeRow, { bottom: (bottomOpen ? bottomBarHeight : bottomInset) + spacing.md }]}
+          style={[styles.resumeRow, { bottom: (panneau ? panneauH + bottomInset + 10 : bottomOpen ? bottomBarHeight : bottomInset) + spacing.md }]}
         >
           <Pressable
             onPress={onRecenter}
@@ -646,7 +588,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
       ) : null}
 
       {/* Cadre ferme : un petit bouton en bas a droite le rouvre, comme `#navBottomReopenBtn`. */}
-      {!bottomOpen && !trajetChoisi ? (
+      {!bottomOpen && !panneau ? (
         <Pressable
           onPress={() => setBottomOpen(true)}
           accessibilityRole="button"
@@ -660,7 +602,7 @@ export const NavigationOverlay = memo(function NavigationOverlay({
         </Pressable>
       ) : null}
 
-      {bottomOpen && !trajetChoisi ? (
+      {bottomOpen && !panneau ? (
       <View
         onLayout={(e) => setBottomBarHeight(Math.round(e.nativeEvent.layout.height))}
         style={[
@@ -926,24 +868,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   /* Au-dessus de la colonne des dix boutons, dont le bas descend plus que ce panneau ne monte. */
-  panneauChoix: { elevation: 16, zIndex: 16 },
-  choixTitre: { color: '#4F7FB8', fontSize: 11.5, fontWeight: '800' as const, letterSpacing: 0.4 },
-  choixLigne: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  choixValeur: { flex: 1, fontSize: 25, lineHeight: 31, fontWeight: '800' as const },
-  choixEcart: { color: '#B4771E', fontSize: 14, fontWeight: '800' as const },
-  choixDetail: { fontSize: 12.5, marginTop: 1 },
-  choixAvis: { color: '#C96A10', fontSize: 12, lineHeight: 16, fontWeight: '700' as const, marginTop: 4 },
-  choixBoutons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  choixBouton: {
-    height: 48,
-    borderRadius: 24,
-    paddingHorizontal: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  choixAnnuler: { flex: 4, borderWidth: 2 },
-  choixPrendre: { flex: 7, backgroundColor: '#0F5C2E' },
-  choixBoutonTexte: { fontSize: 15, fontWeight: '800' as const },
+  panneauChoix: { position: 'absolute', elevation: 16, zIndex: 16 },
   resumeRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   resumePill: {
     paddingHorizontal: spacing.lg,

@@ -17,6 +17,12 @@ export const StorageKeys = {
   adminToken: 'adminToken',
   language: 'language',
   consentAcceptedAt: 'consentAcceptedAt',
+  /** Le texte accepte : il a change avec le journal de trajet, et se relit donc une fois. */
+  consentVersion: 'consentVersion',
+  /** Affiches deja montrees : << au plus une notification par signalement et par conducteur >>. */
+  affichesVues: 'affichesVues',
+  /** Le guidage en cours, pour le reprendre si Android a ferme l'application. */
+  guidageEnCours: 'guidageEnCours',
   favorites: 'favorites',
   history: 'history',
   voiceEnabled: 'voiceEnabled',

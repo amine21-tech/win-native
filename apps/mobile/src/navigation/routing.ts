@@ -98,7 +98,15 @@ export type Route = {
    * est DEJA dans `durationS` : c'est la duree qu'on affiche, trente-quatre minutes et non
    * vingt-six. Absent partout ailleurs.
    */
-  incident?: { raison: 'jam' | 'crash'; ids: string[]; zones: { lat: number; lon: number }[]; retardS: number };
+  incident?: {
+    raison: 'jam' | 'crash' | 'flood';
+    ids: string[];
+    zones: { lat: number; lon: number }[];
+    retardS: number;
+    /** << A 18 km du depart · il y a 6 min >>. Absents d'un serveur plus ancien. */
+    distanceM?: number;
+    depuisMin?: number;
+  };
   /** Partie peut-etre non goudronnee. Absente quand on ne l'a pas demandee, ou pas su. */
   surface?: Surface;
   /** Aucun autre chemin : << route barree signalee sur le trajet >>. */
@@ -196,6 +204,8 @@ export async function fetchRoute(opts: {
   avecIncidents?: boolean;
   /** Mesurer la partie non goudronnee, et ranger ces trajets en dernier. */
   avecSurface?: boolean;
+  /** Par ou passer, sans s'arreter : l'alternatif que le conducteur vient de choisir. */
+  passages?: { lat: number; lon: number }[];
 }): Promise<{ primary: Route; alternates: Route[] }> {
   const data = await api<RawRouteResponse>('/routing/route', {
     /* UNE ECHEANCE PLUS COURTE QUE LE FILET GENERAL, parce qu'un conducteur attend.
@@ -231,6 +241,9 @@ export async function fetchRoute(opts: {
       blocage: opts.blocage ?? false,
       zones: opts.zones ?? [],
       avecIncidents: opts.avecIncidents ?? false,
+      /* L'application sait dessiner les affiches : le serveur lui marque tous les trajets concernes. */
+      affiches: opts.avecIncidents ?? false,
+      passages: opts.passages ?? [],
       avecSurface: opts.avecSurface ?? false,
     },
   });
@@ -260,7 +273,10 @@ export async function lireSurface(forme: string): Promise<Surface | null> {
 }
 
 export type Detour =
-  | { type: 'prudence'; ids: string[] }
+  /** Pas de detour (`sansDetour`), ou serveur trop charge pour le chercher : on informe, sans plus. */
+  | { type: 'info'; raison: 'jam' | 'crash' | 'flood'; ids: string[]; distanceM: number | null; sansDetour: boolean }
+  /** La recherche est faite et aucun detour ne vaut la peine : elle ne se refait pas. */
+  | { type: 'vu'; ids: string[] }
   | {
       type: 'detour';
       raison: 'jam' | 'crash' | 'flood';
@@ -291,6 +307,10 @@ export async function demanderDetour(opts: {
   const { prefs, narrationLanguage, ...reste } = opts;
   const r = await api<{
     prudence?: boolean;
+    sansDetour?: boolean;
+    occupe?: boolean;
+    vus?: string[];
+    distanceM?: number;
     raison?: 'jam' | 'crash' | 'flood';
     ids?: string[];
     zones?: { lat: number; lon: number }[];
@@ -309,7 +329,16 @@ export async function demanderDetour(opts: {
       autoroute: prefs.profil !== 'sansAutoroute',
     },
   });
-  if (r.prudence) return { type: 'prudence', ids: r.ids ?? [] };
+  if (r.vus) return { type: 'vu', ids: r.vus };
+  if (r.sansDetour || r.prudence || r.occupe) {
+    return {
+      type: 'info',
+      raison: r.raison ?? 'flood',
+      ids: r.ids ?? [],
+      distanceM: r.distanceM ?? null,
+      sansDetour: r.occupe !== true,
+    };
+  }
   if (!r.trip || !r.raison) return null;
   return {
     type: 'detour',

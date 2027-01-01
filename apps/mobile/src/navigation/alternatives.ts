@@ -142,6 +142,8 @@ export function ecarterDoublons(suivi: Route, candidats: Route[]): Route[] {
    * meme des deux cartes. Il partage souvent presque toute sa route avec lui — le detour peut ne
    * faire que trois cents metres. */
   const gardes: Route[] = candidats.filter((c) => c.incident).slice(0, MAX_ALTERNATIFS);
+  /* Sous l'eau : << place en dernier >>. */
+  const finir = () => [...gardes.filter((g) => g.incident?.raison !== 'flood'), ...gardes.filter((g) => g.incident?.raison === 'flood')];
   const tries = candidats
     .filter((c) => !c.incident && c.geometry.length >= 2)
     /* UN TRAJET << A VERIFIER >> A LE DROIT D'ETRE PLUS RAPIDE : c'est meme souvent pour cela qu'il
@@ -155,5 +157,5 @@ export function ecarterDoublons(suivi: Route, candidats: Route[]): Route[] {
      * bleu portant deux bulles. */
     if ([suivi, ...gardes].every((g) => partCommune(c.geometry, g.geometry) < PART_COMMUNE_MAX)) gardes.push(c);
   }
-  return gardes;
+  return finir();
 }

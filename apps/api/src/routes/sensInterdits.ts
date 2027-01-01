@@ -46,7 +46,7 @@ async function rueIci(ou: { lat: number; lon: number }, cap: number): Promise<Tr
     throw new HttpError(503, 'routage_indisponible', 'La carte des rues ne repond pas. Reessayez dans un instant.');
   }
   const { troncon, dejaConnu } = trouverTroncon(reponse, ou, cap);
-  if (dejaConnu) throw conflict('sens_deja_connu', 'WIN connait deja ce sens unique.');
+  if (dejaConnu) throw conflict('sens_deja_connu', 'Winway connait deja ce sens unique.');
   if (!troncon) throw badRequest('hors_route', 'Aucune rue connue a cet endroit dans cette direction.');
   return troncon;
 }

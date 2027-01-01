@@ -55,7 +55,7 @@ verifier(
 );
 verifier(
   'et les lieux ordinaires restent coupes',
-  /for \(const place of enabled \?/.test(poi),
+  /for \(const a of enabled \?/.test(poi) && /usePoiLayer\(position, zoneLieux, !navigating\)/.test(lire('app', 'index.tsx')),
   'une carte de navigation couverte de boulangeries cache la route',
 );
 

@@ -104,27 +104,27 @@ function redigerRappel(ligne: LigneRappel, jours: number): { sujet: string; text
   return {
     sujet: dernier
       ? `Demain, votre fiche ${ligne.nom} repasse en adresse normale`
-      : `Votre fiche WIN VIP ${ligne.nom} se termine dans ${jours} jours`,
+      : `Votre fiche Winway VIP ${ligne.nom} se termine dans ${jours} jours`,
     texte: [
       'Bonjour,',
       '',
       dernier
-        ? `Votre abonnement WIN VIP pour << ${ligne.nom} >> se termine DEMAIN, le ${fin}.`
-        : `Votre abonnement WIN VIP pour << ${ligne.nom} >> se termine le ${fin}, dans ${jours} jours.`,
+        ? `Votre abonnement Winway VIP pour << ${ligne.nom} >> se termine DEMAIN, le ${fin}.`
+        : `Votre abonnement Winway VIP pour << ${ligne.nom} >> se termine le ${fin}, dans ${jours} jours.`,
       '',
       'A cette date, votre fiche RESTE sur la carte comme adresse normale : vos photos, votre',
       'video et vos coordonnees sont conservees. Ce que vous perdez, c\'est la mise en avant —',
       'le bandeau dore, la priorite dans les recherches du quartier et le carrousel.',
       '',
-      `POUR RENOUVELER : ${ligne.montantDa} DA pour une annee. Depuis l'application WIN, page`,
+      `POUR RENOUVELER : ${ligne.montantDa} DA pour une annee. Depuis l'application Winway, page`,
       '<< Emploi ★ VIP >>, declarez votre versement comme la premiere fois ; votre fiche',
-      'redevient WIN VIP des que nous avons verifie le paiement.',
+      'redevient Winway VIP des que nous avons verifie le paiement.',
       '',
       'Si vous renouvelez avant la date de fin, les jours qui vous restent ne sont pas perdus :',
       "la nouvelle annee part de votre date de fin actuelle, et non du jour du paiement.",
       '',
       'Merci de votre confiance,',
-      "L'equipe WIN",
+      "L'equipe Winway",
     ].join('\n'),
   };
 }

@@ -97,13 +97,17 @@ const OUVERT = route([1_000, 0], [0, 3], [300, 0], [390, 37], [500, 0]);
 const DROITE = route([1_000, 0], [15, 90], [800, 0]);
 const ROND_POINT = route([1_000, 0], [15, 60], [70, -200], [15, 60], [600, 0]);
 const LACETS = route([400, 0], [50, 170], [200, 0], [50, -170], [200, 0], [50, 170], [200, 0], [50, -170], [400, 0]);
+const TREFLE = route([1_000, 0], [0, 6], [150, 0], [330, 264], [700, 0]);
+const DOUBLE = route([1_000, 0], [0, 6], [120, 0], [300, 264], [420, 0], [300, -264], [700, 0]);
 const TOUT_DROIT = route([4_000, 0]);
 const TIRAGES = 40;
 
 console.log('\nON SUIT LE TRAJET : AUCUN RECALCUL');
 const suivies: [string, XY[], number | null, number[]][] = [
   ['une sortie d autoroute', SORTIE, 20, [14, 28, 33]],
-  ['une bretelle en boucle, qui repasse pres d elle-meme', BOUCLE, 18, [14, 20]],
+  ['une bretelle en boucle, qui repasse pres d elle-meme', BOUCLE, 18, [14, 20, 28]],
+  ['un echangeur en trefle, qui passe sur son propre pont', TREFLE, 18, [14, 20, 28]],
+  ['deux boucles de suite', DOUBLE, 18, [14, 20, 28]],
   ['une fourche', FOURCHE, 23, [14, 28, 33]],
   ['un embranchement tres ouvert', OUVERT, 19, [14, 28, 33]],
   ['un virage a droite en ville', DROITE, 10, [6, 11]],
@@ -123,6 +127,7 @@ console.log('\nON RATE VRAIMENT : UN RECALCUL, VITE');
 const ratees: [string, XY[], number, number, number][] = [
   ['la sortie, a 100 km/h', SORTIE, 20, 28, 1_150 + 5 * 28],
   ['la bretelle en boucle, a 100 km/h', BOUCLE, 18, 28, 1_150 + 5 * 28],
+  ['le trefle, a 100 km/h', TREFLE, 18, 28, 1_150 + 5 * 28],
   ['la fourche, a 100 km/h', FOURCHE, 23, 28, 1_150 + 5 * 28],
   ['le virage, a 40 km/h', DROITE, 10, 11, 1_000 + 6 * 11],
   ['le rond-point quitte tout droit', ROND_POINT, 26, 9, 1_000 + 18 * 9],
@@ -179,9 +184,12 @@ verifier('le meme chemin a l envers n est pas le meme', !memeDebut(depuis([...TO
 console.log('\nCE QUE LE GUIDAGE EN FAIT');
 const session = readFileSync(join(__dirname, '..', 'src', 'navigation', 'useNavigationSession.ts'), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
 verifier('le trajet identique est applique sans pastille et sans voix', /applyRoute\(primary, pareil\)/.test(session) && /!premier && !pareil && allure === 'discret'/.test(session) && /!premier && !pareil && voiceRef\.current/.test(session));
-verifier('un doute se recalcule sans pastille', /verdict\.etat !== 'rate'\) \{\s*void loadRoute\(position, false, 'discret', currentRoute\)/.test(session));
+verifier('un doute se recalcule sans pastille', /verdict\.etat !== 'rate'\) \{\s*demanderRecalculRef\.current\('SORTIE_RATEE', position, \{ allure: 'discret', ancien: currentRoute \}\)/.test(session));
 verifier('une vraie manoeuvre ratee se dit, une seule fois', /rateeDiteRef\.current !== manquee\) direManoeuvreRateeRef/.test(session));
-verifier('plus aucune autre regle ne recalcule sur un seul point', !/manoeuvreRatee\(|DEVIATION_BANDS|U_TURN_BACKWARD_M/.test(session) && (session.match(/void loadRoute\(position, false/g) ?? []).length === 2 && session.includes('suivre(\n      suiviRef.current'));
+verifier('plus aucune autre regle ne recalcule sur un seul point', !/manoeuvreRatee\(|DEVIATION_BANDS|U_TURN_BACKWARD_M/.test(session) && session.includes('suivre(\n      suiviRef.current'));
+/* Document << 11 corrections >>, 2.2 : la position n'a qu'une raison de recalculer, et un seul guichet. */
+verifier('en roulant, loadRoute n est appele que par le guichet ; le reste est le depart', (session.match(/void loadRoute\(/g) ?? []).length === 2 && /void loadRoute\(ou, false, quoi\.allure/.test(session) && /void loadRoute\(position, true\)/.test(session));
+verifier('et la position ne demande que SORTIE_RATEE', [...session.matchAll(/demanderRecalculRef\.current\('(\w+)'/g)].every((m) => m[1] === 'SORTIE_RATEE'));
 
 console.log(fautes === 0 ? '\nOn ne recalcule que lorsqu on a vraiment quitte le trajet.\n' : `\nA CORRIGER : ${fautes} verification(s) en echec.\n`);
 process.exit(fautes === 0 ? 0 : 1);

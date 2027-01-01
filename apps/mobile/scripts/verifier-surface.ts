@@ -45,14 +45,16 @@ const route = lire('apps/api/src/routes/routing.ts');
 verifier('voiture seulement', /avecSurface: mode === 'auto'/.test(lire('apps/mobile/src/navigation/useRoutePreview.ts')) && /if \(!input\.avecSurface \|\| input\.mode !== 'auto'\) return reponse;/.test(route) && /actif: navigating && routeMode === 'auto',\n    route: nav\.route,/.test(ecran));
 verifier('une ancienne application recoit la reponse d hier', /avecSurface: z\.boolean\(\)\.default\(false\)/.test(route));
 verifier('l ecran 2 ne s ouvre que s il existe un trajet goudronne', /surface\?\.aVerifier === true && rangGoudronne >= 0/.test(ecran));
-verifier('carte, bulle et trace passent tous par lui', /onSelectRoute=\{choisirTrajet\}/.test(ecran) && /onPress: \(\) => choisirTrajet\(i\)/.test(ecran) && /else choisirTrajet\(rang\);/.test(ecran));
+verifier('carte, bulle et trace passent tous par lui', /onSelectRoute=\{choisirTrajet\}/.test(ecran) && /onPress: \(\) => choisirTrajet\(i\)/.test(ecran) && /if \(rang === undefined\) return;\n      choisirTrajet\(rang\);/.test(ecran));
 verifier('« trajet goudronne » revient au meilleur, « y aller quand meme » part', /onGoudronne=\{\(\) => choisirTrajet\(rangGoudronne\)\}/.test(ecran) && /setTerreOuverte\(false\);\s*startNavigation\(\);/.test(ecran));
 verifier('l ecart n est ecrit « +n min » que si le goudron est plus long', /ecartS >= 60 \? t\('surface\.goudronExiste'/.test(feuille));
 verifier('UN TRAJET A VERIFIER N EST PAS « MEILLEUR »', /\{aVerifier\(r\)\s*\? `⚠ \$\{t\('surface\.aVerifier'\)\}`/.test(cartes) && /\{routes\.some\(aVerifier\) \? \(/.test(cartes));
 verifier('LA VOIX PREVIENT UNE SEULE FOIS PAR TRONCON', /if \(dits\.current\.has\(cle\)\) continue;/.test(crochet) && /debut - p\.avanceM > ANNONCE_DOUTEUX_M/.test(crochet));
 verifier('et jamais elle ne recalcule', !/fetchRoute|recalculer|applyRoute|appliquer/.test(crochet), '<< on previent seulement >>');
 verifier('sans reponse du serveur, on ne dit rien', /if \(!annule && s\) setLue/.test(crochet));
-verifier('un chemin de terre n est pas un detour pour eviter un bouchon', (route.match(/\?\.aVerifier\) return/g) ?? []).length === 2);
+verifier('un chemin de terre n est pas un detour pour eviter un bouchon', (route.match(/\?\.aVerifier\) return/g) ?? []).length === 1 && /!inondation && mieux\['douteux'\]\) return \{ vus: ids \};/.test(route));
+/* Mesuree a chaque demande, elle envoyait mille requetes au moteur pour mille conducteurs : essai de charge du 1er janvier. */
+verifier('et sa surface se retient avec le detour', /detours\.lire\([\s\S]{0,1400}douteux: s\?\.aVerifier === true \};\s*\},\s*\);/.test(route));
 const fr = (JSON.parse(lire('apps/mobile/src/i18n/locales/fr.json')) as { surface: Record<string, string> }).surface;
 for (const l of ['fr', 'en', 'ar', 'dz', 'kab']) {
   const d = (JSON.parse(lire(`apps/mobile/src/i18n/locales/${l}.json`)) as { surface?: Record<string, string> }).surface ?? {};

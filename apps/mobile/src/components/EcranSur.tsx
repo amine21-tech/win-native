@@ -62,7 +62,7 @@ export class EcranSur extends Component<Props, State> {
     return (
       <View style={styles.fond}>
         <ScrollView contentContainerStyle={styles.corps}>
-          <Text style={styles.titre}>⚠  WIN s&apos;est arrêté un instant</Text>
+          <Text style={styles.titre}>⚠  Winway s&apos;est arrêté un instant</Text>
           <Text style={styles.phrase}>
             Une partie de l&apos;écran n&apos;a pas pu s&apos;afficher. Appuyez sur
             «&nbsp;Reprendre&nbsp;» pour continuer.

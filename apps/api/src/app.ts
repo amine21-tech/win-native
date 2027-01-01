@@ -29,6 +29,7 @@ import photoRoutes from './routes/photos.js';
 import videoRoutes from './routes/videos.js';
 import reportRoutes from './routes/reports.js';
 import routingRoutes from './routes/routing.js';
+import journalTrajetRoutes from './routes/journalTrajet.js';
 import sensInterditRoutes from './routes/sensInterdits.js';
 import unlockRoutes from './routes/unlocks.js';
 import tarifRoutes from './routes/tarifs.js';
@@ -104,6 +105,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(photoRoutes);
   await app.register(videoRoutes);
   await app.register(routingRoutes);
+  await app.register(journalTrajetRoutes);
   await app.register(geocodeRoutes);
   await app.register(adminRoutes);
   await app.register(adminStatsRoutes);

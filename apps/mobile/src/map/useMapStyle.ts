@@ -114,6 +114,8 @@ const ESSENTIAL_POI_CLASSES = [
 ];
 
 const ESSENTIAL_POI_LAYER_ID = 'win-poi-essential';
+/** Les couches de lieux du fond de carte : la notre, puis celles du style clair. */
+export const COUCHES_LIEUX = [ESSENTIAL_POI_LAYER_ID, 'poi_r20', 'poi_r7', 'poi_r1', 'poi_transit'] as const;
 const ESSENTIAL_POI_MIN_ZOOM = 13;
 /** Zoom auquel les couches d'origine (style clair) reprennent la main. */
 const ESSENTIAL_POI_MAX_ZOOM = 15.5;
@@ -266,6 +268,24 @@ function patchStyle(style: StyleSpecification, night: boolean): StyleSpecificati
   }
 
   addWinLayers(style, night);
+
+  /* LES DEUX THEMES PORTENT LES MEMES COUCHES DE LIEUX, cachees la ou le fond n'en a pas : l'ecran
+   * retouche leur filtre pour ne pas doubler une adresse WIN, et une couche absente serait creee. */
+  const sourceId = vectorSourceId(style);
+  if (sourceId) {
+    const layers = style.layers as AnyLayer[];
+    for (const id of COUCHES_LIEUX) {
+      if (layers.some((l) => l.id === id)) continue;
+      layers.push({
+        id,
+        type: 'symbol',
+        source: sourceId,
+        'source-layer': 'poi',
+        filter: ['==', ['get', 'class'], 'aucune'],
+        layout: { visibility: 'none' },
+      } as unknown as AnyLayer);
+    }
+  }
   return style;
 }
 

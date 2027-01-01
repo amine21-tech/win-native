@@ -122,10 +122,15 @@ type Session = {
   setProfil: (profil: ProfilItineraire) => void;
 };
 
+/** 2 : le texte dit que les recalculs d'un trajet sont envoyes, sans nom (janvier 2027). */
+const CONSENT_VERSION = '2';
+
 export const useSession = create<Session>((set, get) => ({
   deviceId: storage.getString(StorageKeys.deviceId) ?? null,
   language: (storage.getString(StorageKeys.language) as Language | undefined) ?? 'fr',
-  consentAccepted: storage.getString(StorageKeys.consentAcceptedAt) !== undefined,
+  consentAccepted:
+    storage.getString(StorageKeys.consentAcceptedAt) !== undefined &&
+    storage.getString(StorageKeys.consentVersion) === CONSENT_VERSION,
   // Toujours 'auto' au lancement : la carte s'assombrit d'elle-meme a la tombee de la nuit,
   // comme le faisait v83 au chargement de la page. Le theme du telephone n'est jamais
   // consulte — le site ne le consulte pas non plus, et les deux doivent coincider.
@@ -161,6 +166,7 @@ export const useSession = create<Session>((set, get) => ({
 
   acceptConsent: () => {
     storage.set(StorageKeys.consentAcceptedAt, new Date().toISOString());
+    storage.set(StorageKeys.consentVersion, CONSENT_VERSION);
     set({ consentAccepted: true });
   },
 

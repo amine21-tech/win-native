@@ -1,21 +1,12 @@
 """
-Genere les PICTOGRAMMES DE LIEU de la carte (assets/map/lieu-*.png), en 1x, 2x et 3x.
+Genere les SYMBOLES D'ADRESSE de la carte (assets/map/lieu-*.png), en 1x, 2x et 3x.
 
-POURQUOI CE SCRIPT EXISTE. Les lieux WIN — pharmacie, station-service, mosquee — etaient poses
-sur la carte par `'text-field': ['get', 'emoji']`. Or la police servie avec nos tuiles ne
-contient AUCUN emoji, et la couche ne declarait meme pas de police : elle ne dessinait donc
-rien du tout. Les lieux VIP montraient leur halo dore, vide au milieu ; les autres
-n'apparaissaient pas. C'est la meme panne que celle du 31 octobre sur les signalements, et la
-meme reponse : un emoji sur une carte MapLibre doit etre une IMAGE.
+LE STYLE EST CELUI DE LA MAQUETTE de la correction 6, document « 11 corrections » : un rond blanc,
+un contour a la couleur du type de lieu, l'emoji au milieu. Une adresse VIP porte le meme symbole
+avec un lisere dore, un halo et une etoile en haut a droite (`lieu-<categorie>-vip`).
 
-POURQUOI PILLOW SAIT LE FAIRE. Segoe UI Emoji est une police COULEUR (table CBDT), et Pillow la
-rend telle quelle avec `embedded_color=True`. Sans ce drapeau on obtient une silhouette noire —
-vingt et une pastilles sombres impossibles a distinguer les unes des autres.
-
-PAS DE PASTILLE AUTOUR, contrairement aux marqueurs de signalement. Un signalement est une
-alerte : il doit se detacher du fond, d'ou son anneau de categorie. Un lieu est un repere de
-decor, et vingt et un disques colores sur une carte de ville la rendraient illisible. L'emoji
-seul, pose sur la carte, est ce que montrait deja la v83.
+POURQUOI DES IMAGES : aucune police servie avec nos tuiles ne contient d'emoji, et une couche
+MapLibre qui en demande ne dessine rien, sans erreur.
 
 Relancer apres toute modification :  python -I scripts/make-place-glyphs.py
 """
@@ -25,76 +16,83 @@ import re
 
 from PIL import Image, ImageDraw, ImageFont
 
-RACINE = os.path.join(os.path.dirname(__file__), '..')
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 SORTIE = os.path.join(RACINE, 'assets', 'map')
 POLICE_EMOJI = r'C:\Windows\Fonts\seguiemj.ttf'
+SS = 4
 
-# Taille du pictogramme en points. Quinze : c'est la valeur que la couche `poi-icon` demandait
-# deja en `text-size`, et elle a ete reglee a l'oeil sur une carte reelle. On ne la change pas
-# en passant du texte a l'image — seul le MOYEN change, pas le rendu voulu.
-COTE_DP = 15
+ROND_DP = 27
+CONTOUR_DP = 2.6
+EMOJI_DP = 15
+# Le VIP : le meme rond, un halo de trois points autour et la place de l'etoile.
+BOITE_VIP_DP = 37
 
-# UN LEGER HALO BLANC, et c'est la seule chose qu'on ajoute. Un emoji pose nu sur une route
-# grise ou un parc vert perd ses contours ; deux points de blanc derriere lui le detachent sans
-# ajouter de forme. C'est le meme role que le `text-halo-width` qu'un texte aurait eu.
-HALO_DP = 2
-HALO = (255, 255, 255, 215)
+BRUN, BLEU, VERT, ORANGE, ROUGE, GRIS, OR = '#8B5A2B', '#1C5FB8', '#0F5C2E', '#E78019', '#D32F2F', '#5A646C', '#D4A017'
+# Cafe, administration, mosquee, restaurant, boulangerie, banque, poste et pharmacie : la maquette.
+# Les autres sont a notre choix (« des symboles evidents et connus de tous »).
+CONTOUR = {
+    'cafe': BRUN, 'administration': BLEU, 'mosquee': VERT, 'restaurant': ORANGE, 'boulangerie': ORANGE,
+    'banque': BLEU, 'poste': ROUGE, 'pharmacie': VERT,
+    'hopital': ROUGE, 'clinique': ROUGE, 'medecin': ROUGE, 'ecole': BLEU, 'universite': BLEU,
+    'commerce': ORANGE, 'hotel': BRUN, 'station_service': ROUGE, 'parking': BLEU, 'garage': GRIS,
+    'immobilier': BRUN, 'transport': BLEU, 'sport': VERT, 'autre': GRIS,
+}
+# Les fourchettes de la maquette, et la boulangerie qui n'est pas une categorie a elle seule.
+PROPRES_A_LA_CARTE = {'restaurant': '\U0001F374', 'boulangerie': '\U0001F956'}
 
-# LA TABLE EST LUE DANS LE CODE, pas recopiee. Si une categorie change d'emoji dans
-# placeIcons.ts, c'est l'image qui doit suivre — et relancer ce script suffit.
 source = io.open(os.path.join(RACINE, 'src', 'map', 'placeIcons.ts'), encoding='utf-8').read()
 bloc = source[source.index('const CATEGORY_EMOJI'):]
 bloc = bloc[:bloc.index('\n};')]
-CATEGORIES = re.findall(r"(\w+):\s*'([^']+)'", bloc)
+CATEGORIES = dict(re.findall(r"(\w+):\s*'([^']+)'", bloc))
 assert len(CATEGORIES) >= 20, 'table des categories introuvable : %d entrees' % len(CATEGORIES)
+CATEGORIES.update(PROPRES_A_LA_CARTE)
+# Le selecteur de variante est un second glyphe pour Pillow : il decalait l'emoji et le rognait.
+CATEGORIES = {c: e.replace('\uFE0F', '') for c, e in CATEGORIES.items()}
+assert set(CATEGORIES) == set(CONTOUR), 'sans contour : %s' % (set(CATEGORIES) ^ set(CONTOUR))
 
 
-def picto(categorie, emoji, echelle):
-    taille = COTE_DP * echelle
-    marge = HALO_DP * echelle
-    police = ImageFont.truetype(POLICE_EMOJI, taille)
+def symbole(categorie, emoji, echelle, vip):
+    boite = BOITE_VIP_DP if vip else ROND_DP
+    e = echelle * SS
+    grand = Image.new('RGBA', (boite * e, boite * e), (0, 0, 0, 0))
+    c = boite * e / 2
 
-    # LA BOITE SUIT L'EMOJI, elle n'est pas supposee carree.
-    #
-    # Un premier essai posait une boite de COTE_DP + marges, et quatre pictogrammes sortaient
-    # ROGNES : l'assiette et les couverts, le P du parking, le bus. Un emoji n'est pas un carre
-    # de la taille du corps de la police — son avance peut largement la depasser, et chaque
-    # glyphe a la sienne. On mesure donc le glyphe reellement dessine, et on taille la boite
-    # dessus. C'est le genre de defaut qu'on ne voit pas en relisant : la table est juste, le
-    # rendu est juste, seule la BOITE est trop petite, et le resultat est un demi-dessin.
-    mesure = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
-    gauche, haut, droite, bas = mesure.textbbox((0, 0), emoji, font=police, embedded_color=True)
-    boite_l = (droite - gauche) + 2 * marge
-    boite_h = (bas - haut) + 2 * marge
+    def disque(rayon_dp, couleur):
+        r = rayon_dp * e
+        calque = Image.new('RGBA', grand.size, (0, 0, 0, 0))
+        ImageDraw.Draw(calque).ellipse([c - r, c - r, c + r, c + r], fill=couleur)
+        grand.alpha_composite(calque)
 
-    img = Image.new('RGBA', (boite_l, boite_h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    # Le centre du GLYPHE, et non celui de la boite : textbbox est mesure depuis l'origine du
-    # trace, qui n'est pas son coin superieur gauche.
-    cx = marge - gauche + (droite - gauche) / 2
-    cy = marge - haut + (bas - haut) / 2
+    if vip:
+        disque(ROND_DP / 2 + 3, (212, 160, 23, 90))
+    disque(ROND_DP / 2, OR if vip else CONTOUR[categorie])
+    disque(ROND_DP / 2 - CONTOUR_DP, '#FFFFFF')
+    img = grand.resize((boite * echelle, boite * echelle), Image.LANCZOS)
 
-    # LE HALO EST L'EMOJI LUI-MEME, redessine en blanc opaque et decale dans les huit
-    # directions. Un flou gaussien serait plus propre, mais il faudrait le recalculer a chaque
-    # taille et il delaverait les bords ; huit copies donnent un contour net et suffisent.
-    for dx in (-marge, 0, marge):
-        for dy in (-marge, 0, marge):
-            if dx == 0 and dy == 0:
-                continue
-            d.text((cx + dx, cy + dy), emoji, font=police, anchor='mm', fill=HALO)
+    # L'emoji est rendu a sa taille finale : agrandi puis reduit, il se brouillerait. Il est centre
+    # sur ce qu'il DESSINE, chaque glyphe ayant ses propres marges.
+    def poser(car, corps_dp, x, y):
+        police = ImageFont.truetype(POLICE_EMOJI, round(corps_dp * echelle))
+        cote = round(corps_dp * echelle * 2)
+        g = Image.new('RGBA', (cote, cote), (0, 0, 0, 0))
+        ImageDraw.Draw(g).text((cote / 2, cote / 2), car, font=police, anchor='mm', embedded_color=True)
+        g = g.crop(g.getbbox())
+        if car == '\U0001F4EE':
+            # La boite aux lettres de Windows est bleue ; celle de la maquette est rouge.
+            g.putdata([(b, round(v * 0.25), round(r * 0.4), a) if b > r + 40 else (r, v, b, a) for r, v, b, a in g.getdata()])
+        img.alpha_composite(g, (max(0, round(x - g.width / 2)), max(0, round(y - g.height / 2))))
 
-    # LE BLANC EST APLATI AVANT L'EMOJI : dessine par-dessus, il mangerait ses couleurs.
-    fond = Image.new('RGBA', (boite_l, boite_h), (0, 0, 0, 0))
-    fond.alpha_composite(img)
-    d = ImageDraw.Draw(fond)
-    d.text((cx, cy), emoji, font=police, anchor='mm', embedded_color=True)
-
-    fond.save(os.path.join(SORTIE, 'lieu-%s%s.png' % (categorie, {1: '', 2: '@2x', 3: '@3x'}[echelle])))
+    m = boite * echelle / 2
+    poser(emoji, EMOJI_DP, m, m)
+    if vip:
+        poser('\u2B50', 11, m + 11 * echelle, m - 12 * echelle)
+    nom = 'lieu-%s%s%s.png' % (categorie, '-vip' if vip else '', {1: '', 2: '@2x', 3: '@3x'}[echelle])
+    img.save(os.path.join(SORTIE, nom), optimize=True)
 
 
-for categorie, emoji in CATEGORIES:
+for categorie, emoji in CATEGORIES.items():
     for echelle in (1, 2, 3):
-        picto(categorie, emoji, echelle)
+        symbole(categorie, emoji, echelle, False)
+        symbole(categorie, emoji, echelle, True)
 
-print('%d pictogrammes de lieu ecrits en 1x/2x/3x dans assets/map' % len(CATEGORIES))
-print('   ' + ', '.join(c for c, _ in CATEGORIES))
+print('%d symboles d adresse ecrits, avec leur version VIP, en 1x/2x/3x' % len(CATEGORIES))

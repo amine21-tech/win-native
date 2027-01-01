@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { setServiceFixHandler, startNavigationService, stopNavigationService } from './navigationService';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { haversine } from '../shared';
 
 /**
@@ -256,9 +257,9 @@ export function useLiveLocation(
         setPosition({ lat: smoothed.lat, lon: smoothed.lon });
       }
 
-      // Hors navigation aucune boucle d'animation ne tourne : on previent quand meme les
-      // abonnes, a la cadence des mesures.
-      if (!navigatingRef.current) emit(smoothed);
+      // Hors navigation, ou application quittee, aucune boucle d'animation ne tourne : on previent
+      // quand meme les abonnes, a la cadence des mesures.
+      if (!navigatingRef.current || AppState.currentState === 'background') emit(smoothed);
     },
     [emit],
   );

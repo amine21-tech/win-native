@@ -419,7 +419,7 @@ verifier(
 );
 verifier(
   'le premier calcul et ses reprises sont intacts',
-  /const timeoutMs = input\.quick \? 2_500 : 12_000;/.test(ROUTAGE) &&
+  /const timeoutMs = options\.delaiMs \?\? \(input\.quick \? 2_500 : 12_000\);/.test(ROUTAGE) &&
     /if \(!response\.ok && input\.quick && response\.status >= 500\) response = await ask\(payload\);/.test(
       ROUTAGE,
     ),

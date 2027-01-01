@@ -58,7 +58,7 @@ verifier(
  * taire : `fetch` a deja rendu la main et c'est `response.text()` qui attend sans fin. Desarmer
  * le minuteur des la reponse recue rouvrirait la meme panne deux lignes plus bas. */
 const posTexte = client.indexOf('await response.text()');
-const posClear = client.indexOf('clearTimeout(echeance)', posTexte);
+const posClear = client.indexOf('echeance?.()', posTexte);
 verifier(
   'et elle couvre la lecture du corps, pas seulement les entetes',
   posTexte > 0 && posClear > posTexte,
@@ -85,7 +85,7 @@ verifier(
 const plafond = /const PLAFOND_RECALCUL_MS = (\d+)_(\d+)/.exec(session);
 verifier(
   'un plafond de securite existe malgre tout',
-  plafond !== null && /setTimeout\(\(\) => setRecalculating\(false\), PLAFOND_RECALCUL_MS\)/.test(session),
+  plafond !== null && /apres\(PLAFOND_RECALCUL_MS, \(\) => setRecalculating\(false\)\)/.test(session),
   plafond ? `${plafond[1]}${plafond[2]} ms` : 'aucun PLAFOND_RECALCUL_MS',
 );
 /* LE PLAFOND DOIT ETRE PLUS LONG QUE L'ECHEANCE LA PLUS LONGUE, sinon il coupe des calculs qui

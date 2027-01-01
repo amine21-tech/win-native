@@ -122,7 +122,8 @@ verifier('l aide ne s affiche que trois fois, ou jusqu au premier signalement', 
 verifier('un GPS imprecis est refuse avant meme l envoi', /fix\.accuracyM > PRECISION_SENS_MAX_M/.test(ecran));
 verifier('seules les voitures sont detournees', /navigating && routeMode === 'auto' && nav\.route\s*\?\s*sensInterdits/.test(ecran));
 verifier('un recalcul par sens interdit, jamais de boucle', /!sensTraitesRef\.current\.has\(e\.id\)/.test(ecran) && /sensTraitesRef\.current\.add\(devant\.id\);/.test(ecran) && /e\.m > avanceSurTraceM/.test(ecran));
-verifier('LE BANDEAU NE DIT « PRIS EN COMPTE » QUE SI C EST VRAI', /if \(!entreesSens\.some\(\(e\) => e\.id === attente\.id\)\) setBandeauSens\(true\);/.test(ecran));
+/* Document << 11 corrections >>, 7.3 : << Sens interdit : aucun bandeau ni annonce >>. */
+verifier('AUCUN BANDEAU NI ANNONCE QUAND LE TRAJET CHANGE', !/setBandeauSens|BandeauSensPris/.test(ecran + ecrans) && /nav\.recalculerPourBlocage\(position\)\) sensTraitesRef/.test(ecran));
 verifier('annuler avant la reponse annule quand meme', /if \(annulerDesRecuRef\.current\) annulerSens\.mutate\(recu\.id\);/.test(ecran));
 verifier('fleches a partir du zoom quinze, panneau avant', /id="sens-fleches"[\s\S]{0,120}minzoom=\{15\}/.test(ecran) && /id="sens-panneau"[\s\S]{0,120}minzoom=\{12\}/.test(ecran));
 verifier('le panneau est a l entree interdite', /coordinates: s\.trace\[0\]!/.test(ecran));

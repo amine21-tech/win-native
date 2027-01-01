@@ -1,6 +1,8 @@
+import { apres, toutesLes } from '../utils/minuterie';
 import { useCallback, useEffect, useRef } from 'react';
 import { blocageEnVigueur, projeterSurLigne, type Report } from '../shared';
 import { resteAParcourir } from './comete';
+import { ANTI_BOUCLE_MS } from './recalcul';
 import { lireBlocages, type Route } from './routing';
 
 /** << Une boucle toutes les 60 secondes reverifie les navigations actives. >> */
@@ -29,14 +31,16 @@ export function useBlocagesTrajet(p: {
   segment: number;
   reports: readonly Report[];
   /** Appele une seule fois par blocage. */
-  onCoupe: (coupe: { blocages: string[]; sens: string[] }, route: Route) => void;
+  /** Rend `false` quand l'anti-boucle a refuse le recalcul : la question sera reposee. */
+  onCoupe: (coupe: { blocages: string[]; sens: string[] }, route: Route) => boolean;
 }) {
   const etat = useRef(p);
   etat.current = p;
   const traites = useRef<Set<string>>(new Set());
   const enCours = useRef(false);
+  const reprise = useRef<(() => void) | null>(null);
 
-  const verifier = useCallback(async () => {
+  const verifier = useCallback(async (): Promise<void> => {
     const { actif, route, segment } = etat.current;
     if (!actif || !route || enCours.current) return;
     enCours.current = true;
@@ -47,8 +51,13 @@ export function useBlocagesTrajet(p: {
       const blocages = r.blocages.filter((id) => !traites.current.has(id));
       const sens = r.sens.filter((id) => !traites.current.has(id));
       if (blocages.length === 0 && sens.length === 0) return;
-      for (const id of [...blocages, ...sens]) traites.current.add(id);
-      etat.current.onCoupe({ blocages, sens }, route);
+      if (etat.current.onCoupe({ blocages, sens }, route)) {
+        for (const id of [...blocages, ...sens]) traites.current.add(id);
+      } else {
+        /* Un blocage confirme ne s'oublie pas : on redemande des que les quinze secondes sont passees. */
+        reprise.current?.();
+        reprise.current = apres(ANTI_BOUCLE_MS, () => void verifier());
+      }
     } catch {
       /* Pas de reseau, ou serveur pas encore a jour : la question sera reposee dans une minute. */
     } finally {
@@ -61,8 +70,11 @@ export function useBlocagesTrajet(p: {
       traites.current.clear();
       return;
     }
-    const m = setInterval(() => void verifier(), VERIFICATION_MS);
-    return () => clearInterval(m);
+    const arreter = toutesLes(VERIFICATION_MS, () => void verifier());
+    return () => {
+      arreter();
+      reprise.current?.();
+    };
   }, [p.actif, verifier]);
 
   useEffect(() => {

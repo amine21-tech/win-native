@@ -334,7 +334,8 @@ for (const id of ['route-halo', 'route-casing', 'route-primary']) {
   verifier(`${id} ne porte plus de degrade`, c.length > 0 && !c.includes('line-gradient'));
   verifier(
     `${id} peint une couleur unie prise dans la palette`,
-    /'line-color': routeColors\./.test(c),
+    /* Gris quand on regarde un alternatif (document << 11 corrections >>, 9) : une couleur unie aussi. */
+    /'line-color': (?:altChoisi \? (?:GRIS_ACTUEL|'#[0-9A-F]{6}') : )?routeColors\./.test(c),
   );
 }
 verifier(

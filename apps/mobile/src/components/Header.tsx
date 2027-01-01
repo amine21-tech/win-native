@@ -167,7 +167,9 @@ export function Header({ colors, top }: Props) {
         <Image source={require('../../assets/icon.png')} style={styles.logo} />
         <View style={styles.brandText}>
           <View style={styles.nameRow}>
-            <Text style={[styles.name, { color: colors.text }]}>{t('app.name')}</Text>
+            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {t('app.name')}
+            </Text>
             <Text style={[styles.dzBadge, { color: colors.gold }]}>DZ</Text>
           </View>
           <Text style={[styles.tagline, { color: colors.textMuted }]} numberOfLines={1}>

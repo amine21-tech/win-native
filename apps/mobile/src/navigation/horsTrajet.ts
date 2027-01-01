@@ -42,8 +42,15 @@ export const ZONE_MANOEUVRE_M = 150;
 /** << La partie devant la derniere position rattachee (environ 300 m). >> */
 const FENETRE_AVANT_M = 300;
 /** Un peu derriere : le bruit peut avoir rattache la position precedente trop loin. */
-const FENETRE_ARRIERE_M = 30;
+const FENETRE_ARRIERE_M = 20;
 const CAP_OK_DEG = 45;
+/** << Coupe ou frole lui-meme (a moins de 15 m) alors que la distance entre les deux passages depasse
+ * 50 m. Memoriser ces zones (croisement plus ou moins 120 m). >> — document « 11 corrections », 1.3. */
+const CROISEMENT_M = 15;
+const ENTRE_PASSAGES_M = 50;
+const ZONE_CROISEMENT_M = 120;
+/** Part du chemin roule que la projection doit avoir fait pour dire que << la progression avance >>. */
+const PART_AVANCE = 0.5;
 
 /**
  * LE VRAI RATE, dans la zone. Le seuil double du document laisse jusqu'a quatre-vingt-quatre metres
@@ -76,8 +83,13 @@ export type Suivi = {
   ecarts: readonly number[];
   /** Points de suite a contresens du trajet. */
   aRebours: number;
+  /** Ou tombait la mesure precedente, rattachee ou non : << tant que la progression avance >>. */
+  projeteM: number | null;
+  tProjete: number;
 };
-export const SUIVI_NEUF: Suivi = { avanceM: null, t: 0, ecarts: [], aRebours: 0 };
+export const SUIVI_NEUF: Suivi = { avanceM: null, t: 0, ecarts: [], aRebours: 0, projeteM: null, tProjete: 0 };
+/** Distance au trace et avance de la derniere mesure : ce que le journal de trajet note. */
+export type Releve = { distanceM: number; avanceM: number };
 
 export type Verdict =
   | { etat: 'sur' }
@@ -122,6 +134,66 @@ function projeter(m: { lat: number; lon: number }, trace: Trace, deM: number, aM
   return mieux;
 }
 
+/* ------------------------------------------------------------------------- */
+/* Ou le trajet se croise lui-meme                                            */
+/* ------------------------------------------------------------------------- */
+
+const croisements = new WeakMap<object, readonly (readonly [number, number])[]>();
+
+/**
+ * Les endroits ou deux morceaux du trajet sont au meme endroit sur la carte : un pont au-dessus d'une
+ * bretelle, une boucle. Calcules une fois par trajet, a la premiere mesure, puis gardes.
+ *
+ * LA CARTE EST DECOUPEE EN CASES DE QUINZE METRES : comparer chaque point a tous les autres ferait des
+ * centaines de millions d'operations sur un Alger-Oran ; ici chacun ne regarde que ses voisins.
+ */
+export function zonesDeCroisement(trace: Trace): readonly (readonly [number, number])[] {
+  const connues = croisements.get(trace.geometry);
+  if (connues) return connues;
+  const ky = 110_540;
+  const kx = 111_320 * Math.cos(((trace.geometry[0]?.[1] ?? 0) * Math.PI) / 180);
+  const cases = new Map<string, { x: number; y: number; m: number }[]>();
+  const zones: [number, number][] = [];
+  const noter = (m: number) => {
+    const [de, a] = [m - ZONE_CROISEMENT_M, m + ZONE_CROISEMENT_M];
+    zones.push([de, a]);
+  };
+  for (let i = 1; i < trace.geometry.length; i++) {
+    const [a, b] = [trace.geometry[i - 1]!, trace.geometry[i]!];
+    const [debut, fin] = [trace.cumulativeM[i - 1]!, trace.cumulativeM[i]!];
+    const n = Math.max(1, Math.ceil((fin - debut) / 10));
+    for (let k = 0; k < n; k++) {
+      const x = (a[0] + ((b[0] - a[0]) * k) / n) * kx;
+      const y = (a[1] + ((b[1] - a[1]) * k) / n) * ky;
+      const m = debut + ((fin - debut) * k) / n;
+      const [cx, cy] = [Math.floor(x / CROISEMENT_M), Math.floor(y / CROISEMENT_M)];
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const q of cases.get(`${cx + dx}/${cy + dy}`) ?? []) {
+            if (m - q.m > ENTRE_PASSAGES_M && Math.hypot(x - q.x, y - q.y) < CROISEMENT_M) {
+              noter(q.m);
+              noter(m);
+            }
+          }
+        }
+      }
+      const cle = `${cx}/${cy}`;
+      const la = cases.get(cle);
+      if (la) la.push({ x, y, m });
+      else cases.set(cle, [{ x, y, m }]);
+    }
+  }
+  zones.sort((u, v) => u[0] - v[0]);
+  const reunies: [number, number][] = [];
+  for (const z of zones) {
+    const d = reunies[reunies.length - 1];
+    if (d && z[0] <= d[1]) d[1] = Math.max(d[1], z[1]);
+    else reunies.push(z);
+  }
+  croisements.set(trace.geometry, reunies);
+  return reunies;
+}
+
 /**
  * Est-on autour d'une sortie, et quelle est la derniere manoeuvre depassee ? La seconde se lit sur la
  * projection du moment : la position rattachee, elle, n'avance plus des que l'on doute, et resterait
@@ -140,7 +212,7 @@ function zone(trace: Trace, avanceM: number, projeteM: number): { dedans: boolea
 }
 
 /** Une mesure de plus. Rend le nouvel etat, et ce qu'on peut en conclure. */
-export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; verdict: Verdict } {
+export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; verdict: Verdict; releve?: Releve } {
   /* GPS trop incertain : on ne decide rien, ni dans un sens ni dans l'autre. */
   if (m.precisionM > PRECISION_MAX_M) return { suivi: avant, verdict: { etat: avant.ecarts.length ? 'doute' : 'sur' } };
 
@@ -161,6 +233,7 @@ export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; v
       : fenetre(Math.max(FENETRE_AVANT_M, 1.5 * parcouru + 100));
   if (!p) return { suivi: avant, verdict: { etat: 'sur' } };
 
+  const releve: Releve = { distanceM: p.distanceM, avanceM: p.avanceM };
   const { dedans, passee } = zone(trace, avant.avanceM ?? p.avanceM, p.avanceM);
   const seuil = seuilM(m.precisionM, m.vitesseMs, dedans);
   const ecartDuCap = m.capDeg === null ? null : ecartCap(m.capDeg, p.cap);
@@ -168,7 +241,7 @@ export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; v
 
   /* DEMI-TOUR : sur le trace, mais a contresens, trois points de suite. */
   const aRebours = ecartDuCap !== null && ecartDuCap > 135 && m.vitesseMs > 1.5 && p.distanceM <= seuil ? avant.aRebours + 1 : 0;
-  if (aRebours >= POINTS_HORS) return { suivi: SUIVI_NEUF, verdict: { etat: 'demi-tour' } };
+  if (aRebours >= POINTS_HORS) return { suivi: SUIVI_NEUF, verdict: { etat: 'demi-tour' }, releve };
 
   const simple = Math.min(MAX_SEUIL_M, Math.max(MIN_SEUIL_M, 2 * m.precisionM));
   const surLeTrajet = p.distanceM <= seuil || (capOk && p.distanceM <= 2 * seuil);
@@ -177,6 +250,26 @@ export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; v
   const dernier = avant.ecarts[avant.ecarts.length - 1];
   const immobile = m.vitesseMs < 1 && dernier !== undefined && Math.abs(p.distanceM - dernier) < 1;
   const ecarts = p.distanceM > simple ? (immobile ? avant.ecarts : [...avant.ecarts, p.distanceM]) : [];
+  const ici = { projeteM: p.avanceM, tProjete: m.t };
+
+  /* LE TRAJET SE CROISE ICI : << suivre seulement la progression, ne jamais declencher tant qu'elle
+   * avance >>. Avancer, c'est avoir fait sur le trace une bonne part du chemin roule : qui continue
+   * tout droit voit sa projection ralentir puis s'arreter, et redevient jugeable. */
+  const roule = m.vitesseMs * Math.max(0, Math.min(10, (m.t - avant.tProjete) / 1000));
+  if (
+    avant.projeteM !== null &&
+    p.distanceM <= 2 * seuil &&
+    p.avanceM - avant.projeteM > 0 &&
+    p.avanceM - avant.projeteM >= PART_AVANCE * roule &&
+    zonesDeCroisement(trace).some(([de, a]) => p.avanceM >= de && p.avanceM <= a)
+  ) {
+    const avanceM = ecarts.length === 0 ? p.avanceM : (avant.avanceM ?? p.avanceM);
+    return {
+      suivi: { avanceM, t: ecarts.length === 0 ? m.t : avant.t, ecarts, aRebours: 0, ...ici },
+      verdict: { etat: 'sur' },
+      releve,
+    };
+  }
 
   if (passee !== null) {
     /* La route tourne et la voiture non : trois points suffisent alors, au lieu de quatre. */
@@ -196,7 +289,7 @@ export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; v
       (seCreuse || sEternise) &&
       haversine(m.lat, m.lon, point[1], point[0]) >= DEPASSEMENT_M
     ) {
-      return { suivi: SUIVI_NEUF, verdict: { etat: 'rate', manoeuvre: passee } };
+      return { suivi: SUIVI_NEUF, verdict: { etat: 'rate', manoeuvre: passee }, releve };
     }
   }
 
@@ -204,15 +297,15 @@ export function suivre(avant: Suivi, m: Mesure, trace: Trace): { suivi: Suivi; v
     /* LA POSITION RATTACHEE N'AVANCE PAS TANT QU'ON DOUTE : sinon elle glisserait le long de la
      * branche que la voiture n'a pas prise. */
     const avanceM = ecarts.length === 0 ? p.avanceM : (avant.avanceM ?? p.avanceM);
-    return { suivi: { avanceM, t: ecarts.length === 0 ? m.t : avant.t, ecarts, aRebours }, verdict: { etat: 'sur' } };
+    return { suivi: { avanceM, t: ecarts.length === 0 ? m.t : avant.t, ecarts, aRebours, ...ici }, verdict: { etat: 'sur' }, releve };
   }
   const horsSeuil = ecarts.filter((e) => e > seuil).length;
-  const suivi: Suivi = { avanceM: avant.avanceM ?? p.avanceM, t: avant.t || m.t, ecarts, aRebours };
+  const suivi: Suivi = { avanceM: avant.avanceM ?? p.avanceM, t: avant.t || m.t, ecarts, aRebours, ...ici };
   if (horsSeuil >= (dedans ? POINTS_HORS_ZONE : POINTS_HORS)) {
     /* Hors du trajet juste apres une manoeuvre : c'est elle qui a ete manquee. */
-    return { suivi: SUIVI_NEUF, verdict: passee === null ? { etat: 'hors' } : { etat: 'rate', manoeuvre: passee } };
+    return { suivi: SUIVI_NEUF, verdict: passee === null ? { etat: 'hors' } : { etat: 'rate', manoeuvre: passee }, releve };
   }
-  return { suivi, verdict: { etat: 'doute' } };
+  return { suivi, verdict: { etat: 'doute' }, releve };
 }
 
 /* ------------------------------------------------------------------------- */

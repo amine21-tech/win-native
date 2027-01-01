@@ -49,7 +49,8 @@ export async function incidentsSurTrajet(
   const wkt = ligneWkt(trajet);
   if (!wkt) return [];
   const lignes = (await ex(sql`
-    SELECT r.id, r.kind, ST_Y(r.geom::geometry) AS lat, ST_X(r.geom::geometry) AS lon
+    SELECT r.id, r.kind, ST_Y(r.geom::geometry) AS lat, ST_X(r.geom::geometry) AS lon,
+           (EXTRACT(EPOCH FROM now() - r.created_at) / 60)::double precision AS depuis
       FROM reports r
      WHERE r.status = 'active'
        AND r.kind IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})
@@ -57,7 +58,7 @@ export async function incidentsSurTrajet(
        AND ST_DWithin(r.geom, ST_GeogFromText(${wkt}), ${rayonM})
        AND ${temoinsIncident} >= ${CONFIRMATIONS_INCIDENT}
      LIMIT 30
-  `)) as { id: string; kind: KindIncident; lat: number; lon: number }[];
+  `)) as { id: string; kind: KindIncident; lat: number; lon: number; depuis: number }[];
   return lignes
     .map((l) => surLeTrajet(l, trajet))
     .sort((a, b) => a.avanceM - b.avanceM);
@@ -66,11 +67,11 @@ export async function incidentsSurTrajet(
 /** Le point du trajet a la hauteur du signalement : exclure le signalement lui-meme, depose a dix
  * metres de l'axe, viserait la contre-allee — la mesure du 17 decembre sur les routes barrees. */
 function surLeTrajet(
-  l: { id: string; kind: KindIncident; lat: number; lon: number },
+  l: { id: string; kind: KindIncident; lat: number; lon: number; depuis: number },
   trajet: readonly PointSens[],
 ): Incident {
   const p = projeterSurLigne([l.lon, l.lat], trajet)!;
-  return { id: l.id, kind: l.kind, lat: p.point[1], lon: p.point[0], avanceM: p.avanceM };
+  return { id: l.id, kind: l.kind, lat: p.point[1], lon: p.point[0], avanceM: p.avanceM, depuisMin: Math.max(0, Math.round(l.depuis)) };
 }
 
 /** Les inondations, sous la forme que `contournerLesBlocages` attend : << comme une route barree >>. */

@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   ANNULABLE_MS,
+  BANDEAU_MS,
   CONFIRMATIONS_INCIDENT,
   debutDuTrajet,
   ENTRE_CHANGEMENTS_MS,
@@ -21,6 +22,7 @@ import {
   INCIDENT_SUR_TRACE_M,
   jugerDetour,
   KINDS_INCIDENT,
+  perimetreM,
   raisonPrincipale,
   RETARD_INCIDENT_S,
   retardS,
@@ -28,6 +30,7 @@ import {
   ZONE_INCIDENT_M,
   type Incident,
 } from '../src/shared/incidents';
+import { NEARBY_RADIUS_M } from '../src/shared/constants';
 import { longueurM, type PointSens } from '../src/shared/sensInterdit';
 
 let fautes = 0;
@@ -64,7 +67,9 @@ const base = lire('apps/api/src/lib/incidents.ts');
 const crochet = lire('apps/mobile/src/navigation/useIncidentsTrajet.ts');
 const bandeau = lire('apps/mobile/src/components/BandeauIncident.tsx');
 const ecran = lire('apps/mobile/app/index.tsx');
-verifier('le rayon est celui des signalisations, reutilise', /debutDuTrajet\(input\.trace, NEARBY_RADIUS_M\)/.test(route) && /debutDuTrajet\(resteAParcourir\(route, avanceM\), NEARBY_RADIUS_M\)/.test(crochet));
+verifier('le rayon est celui des signalisations, reutilise', /debutDuTrajet\(input\.trace, NEARBY_RADIUS_M\)/.test(route) && /debutDuTrajet\(resteAParcourir\(route, avanceM\), perimetreM\(etat\.current\.surVoieRapide\(\)\)\)/.test(crochet));
+/* Document << 11 corrections >>, 7.1 : trois kilometres, cinq sur autoroute ; le serveur ne coupe pas plus court. */
+verifier('trois kilometres, et cinq sur autoroute', perimetreM(false) === 3_000 && perimetreM(true) === 5_000 && NEARBY_RADIUS_M >= perimetreM(true));
 verifier('deux temoins differents, et non expire', /count\(DISTINCT x\.d\)/.test(base) && /\$\{temoinsIncident\} >= \$\{CONFIRMATIONS_INCIDENT\}/.test(base) && /r\.expires_at IS NULL OR r\.expires_at > now\(\)/.test(base));
 verifier('LA ROUTE BARREE GARDE SON PROPRE COMPTE', !/temoinsIncident/.test(lire('apps/api/src/lib/blocagesSql.ts')) && /r\.kind = 'block'/.test(lire('apps/api/src/lib/pontBlocages.ts')));
 verifier('voiture seulement', /if \(input\.mode !== 'auto' \|\| !incidentsActifs\(\)\) return \{\};/.test(route) && /actif: navigating && routeMode === 'auto'/.test(ecran));
@@ -73,18 +78,24 @@ verifier('le detour est relu avant d etre propose', /passeEncoreDessus\(trajetDe
 verifier('UNE ANCIENNE APPLICATION RECOIT LA REPONSE D HIER', /avecIncidents: z\.boolean\(\)\.default\(false\)/.test(route) && /if \(!input\.avecIncidents \|\| input\.mode !== 'auto'/.test(route));
 
 console.log('\nCE QUE LE CONDUCTEUR VOIT');
-verifier('sans incident devant, aucune requete', crochet.indexOf('if (candidats.length === 0) return;') < crochet.indexOf('demanderDetour({') && /<= INCIDENT_SUR_TRACE_M\)\) return;/.test(crochet));
+verifier('sans incident devant, aucune requete', crochet.indexOf('if (candidats.length === 0) return;') < crochet.indexOf('if (surTrace.length === 0) return;') && crochet.indexOf('if (surTrace.length === 0) return;') < crochet.indexOf('demanderDetour({') && /<= INCIDENT_SUR_TRACE_M\)/.test(crochet));
 verifier('deux minutes entre deux changements, sauf l eau', /\(!recent \|\| r\.kind === 'flood'\)/.test(crochet) && /if \(recent && r\.raison !== 'flood'\) return;/.test(crochet));
 verifier('un detour calcule pour un autre trajet est jete', /etat\.current\.route !== route \|\| !etat\.current\.actif\) return;/.test(crochet));
-verifier('ANNULER REMET L ANCIEN ET N EN REPARLE PLUS', /for \(const id of annonce\.ids\) ignores\.current\.add\(id\);/.test(crochet) && /appliquer\(annonce\.ancien\);/.test(crochet));
-verifier('PAS D ANNULER POUR UNE ROUTE SOUS L EAU', /annulable: !inondation/.test(route) && /annonce\.type === 'detour' && annonce\.annulable \? \(/.test(bandeau) && /!annonce\.annulable\) return;/.test(crochet));
-verifier('le bandeau se ferme seul au bout de dix secondes', /ANNULABLE_MS - \(Date\.now\(\) - debut\)/.test(bandeau) && /if \(s <= 0\) onFermer\(\);/.test(bandeau));
+verifier('ANNULER REMET L ANCIEN ET N EN REPARLE PLUS', /for \(const id of annonce\.ids\) ignores\.current\.add\(id\);/.test(crochet) && /appliquer\('CHOIX_CONDUCTEUR', annonce\.ancien, true\);/.test(crochet));
+verifier('PAS D ANNULER POUR UNE ROUTE SOUS L EAU', /annulable: !inondation/.test(route) && /const annulable = annonce\.type === 'detour' && annonce\.annulable;/.test(bandeau) && /onPress=\{annulable \? onAnnuler : onFermer\}/.test(bandeau) && /!annonce\.annulable\) return;/.test(crochet));
+verifier('le bandeau se ferme seul : huit secondes, dix s il s annule', BANDEAU_MS === 8_000 && /setTimeout\(onFermer, annulable \? ANNULABLE_MS : BANDEAU_MS\)/.test(bandeau));
 verifier('un recalcul ne ramene pas dans le bouchon evite', /zones: zonesIncidentsRef\.current,/.test(ecran) && (lire('apps/mobile/src/navigation/useNavigationSession.ts').match(/zones: evitement\.zones,/g) ?? []).length === 2);
 verifier('qui choisit « avec bouchon » n est pas detourne ensuite', /incidentsIgnoresRef\.current = new Set\(chosen\?\.incident\?\.ids \?\? \[\]\);/.test(ecran));
 const voix = lire('apps/mobile/src/navigation/instructions.ts');
-verifier('la voix dit la cause', ['Bouchon évité, vous gagnez {n} minutes', 'Accident évité, vous gagnez {n} minutes', 'Route inondée devant, trajet modifié'].every((x) => voix.includes(x)));
+verifier('la voix dit la cause', [
+  'Bouchon détecté devant vous. Nouveau trajet calculé pour gagner {n} minutes.',
+  'Accident signalé devant vous. Nouveau trajet calculé pour l’éviter et gagner {n} minutes.',
+  'Route inondée signalée devant vous. Nouveau trajet calculé pour l’éviter.',
+  'Route barrée signalée sur votre trajet. Nouveau trajet calculé.',
+  'Pas de trajet de contournement possible.',
+].every((x) => voix.includes(x)));
 const fr = JSON.parse(lire('apps/mobile/src/i18n/locales/fr.json')) as { incident: Record<string, string> };
-verifier('et le bandeau ecrit les phrases du document', fr.incident.evite_jam === 'Bouchon évité : vous gagnez {{duree}}' && fr.incident.evite_flood === 'Route inondée devant : trajet modifié' && fr.incident.annuler === "Annuler (garder l'ancien)");
+verifier('et le bandeau ecrit les phrases du document', fr.incident.bandeau_jam === 'Bouchon devant · nouveau trajet, gain {{duree}}' && fr.incident.bandeau_crash === 'Accident devant · nouveau trajet, gain {{duree}}' && fr.incident.bandeau_flood === 'Route inondée devant · trajet modifié' && fr.incident.barree === 'Route barrée devant · nouveau trajet' && fr.incident.annuler === 'Annuler');
 for (const l of ['en', 'ar', 'dz', 'kab']) {
   const d = (JSON.parse(lire(`apps/mobile/src/i18n/locales/${l}.json`)) as { incident?: Record<string, string> }).incident ?? {};
   verifier(`${l} : tous les textes`, Object.keys(fr.incident).every((k) => !!d[k]?.trim() && (fr.incident[k]!.match(/\{\{\w+\}\}/g) ?? []).every((v) => d[k]!.includes(v))));

@@ -98,7 +98,7 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
 
   /**
    * L'INDEX DE CELLE QU'ON MONTRE. Le document demande de les afficher << une a la fois :
-   * foret, puis meteo, puis fete, 12 s chacune >>. Les empiler cacherait la carte entiere, et
+   * foret, puis meteo, puis fete >>, dix secondes chacune. Les empiler cacherait la carte entiere, et
    * les faire se chevaucher rendrait les trois illisibles.
    */
   const [index, setIndex] = useState(0);
@@ -161,6 +161,19 @@ export function SeasonalBanner({ top, right, position, alertes, lang }: Props) {
           },
         ]}
       />
+      {/* LA CROIX — document « 11 corrections », correction 10 : << une petite croix visible en haut, a
+          l'interieur de chaque banniere (zone d'appui d'au moins 40 dp) >>. Elle ferme CELLE qu'on
+          voit ; la suivante, s'il y en a une, a la sienne. Le tap sur la carte reste comme il etait. */}
+      <Pressable
+        onPress={() => setIndex((i) => i + 1)}
+        accessibilityRole="button"
+        accessibilityLabel={t('alertes.fermer')}
+        style={styles.croix}
+      >
+        <View style={styles.croixRond}>
+          <Text style={styles.croixTexte}>✕</Text>
+        </View>
+      </Pressable>
       {/* ================================================================================
           LA PHOTO D'ARCHIVE, AU-DESSUS DU TEXTE - demande d'arsanne du 7 decembre
           ================================================================================
@@ -345,7 +358,11 @@ const styles = StyleSheet.create({
   },
   icon: { fontSize: 20 },
   textWrap: { flex: 1 },
-  title: { color: '#fff', fontWeight: '800' as const, fontSize: 14.5, marginBottom: 2 },
+  /* Quarante-quatre points d'appui pour un rond de vingt-six. Le titre s'arrete avant elle. */
+  croix: { position: 'absolute', top: 0, end: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  croixRond: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  croixTexte: { color: '#fff', fontSize: 14, lineHeight: 18, fontWeight: '800' as const },
+  title: { color: '#fff', fontWeight: '800' as const, fontSize: 14.5, marginBottom: 2, marginEnd: 24 },
   message: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 18 },
   zoneMoi: { color: '#fff', fontWeight: '800' as const, fontSize: 12.5, marginTop: 5 },
   zones: { color: 'rgba(255,255,255,0.9)', fontSize: 12.5, marginTop: 3 },

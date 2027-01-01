@@ -150,6 +150,13 @@ jobs:
       - name: Rayons de recherche, VIP d'abord, nom precis sans rayon
         run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-recherche-rayons.ts
 
+      # Android gele les minuteries en arriere-plan : cette etape les fait sonner gelees.
+      - name: Le guidage continue quand on quitte l'application
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-arriere-plan.ts
+
+      - name: Six raisons de recalculer, alternatifs, adresses, file de calculs
+        run: npx --yes tsx@4.23.12 apps/mobile/scripts/verifier-onze-corrections.ts
+
       # Java 17 : version exigee par Gradle 8 et le greffon Android.
       - uses: actions/setup-java@v4
         with:
@@ -303,7 +310,7 @@ jobs:
           tag="v${{ steps.version.outputs.code }}"
           cp "$src" "$nom"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --title "WIN v${{ steps.version.outputs.code }}" --notes "APK Android (arm64). A ouvrir directement depuis le telephone pour installer."
+            gh release create "$tag" --title "Winway v${{ steps.version.outputs.code }}" --notes "APK Android (arm64). A ouvrir directement depuis le telephone pour installer."
           fi
           gh release upload "$tag" "$nom" --clobber
           echo "APK publie : https://github.com/${{ github.repository }}/releases/download/$tag/$nom"

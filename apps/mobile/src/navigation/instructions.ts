@@ -259,6 +259,17 @@ export function phraseVirageManque(lang: Language): string {
   return VIRAGE_MANQUE[lang] ?? VIRAGE_MANQUE.fr;
 }
 
+/** << Vous avez quitte l'itineraire. Recalcul en cours. >> — document « 11 corrections », 7.3 : la meme
+ * phrase pour une sortie, un virage ou une rue, puisque seul le resultat compte pour le conducteur. */
+const ITINERAIRE_QUITTE: Record<Language, string> = {
+  fr: 'Vous avez quitté l’itinéraire. Recalcul en cours.',
+  en: 'You have left the route. Recalculating.',
+  ar: 'لقد خرجت عن المسار. جارٍ إعادة الحساب.',
+  dz: 'خرجت على الطريق. راني نحسب الطريق من جديد.',
+  kab: 'Teffɣeḍ i ubrid. Nettḥaseb abrid tikkelt-nniḍen.',
+};
+export const phraseItineraireQuitte = (lang: Language): string => ITINERAIRE_QUITTE[lang] ?? ITINERAIRE_QUITTE.fr;
+
 /**
  * Annonce d'une route bloquee confirmee devant nous (point 12 du client, 28 octobre).
  *
@@ -316,43 +327,74 @@ export function phraseRouteDeTerre(lang: Language, metres: number): string {
   return (ROUTE_DE_TERRE[lang] ?? ROUTE_DE_TERRE.fr).replace('{d}', `${n} ${unite}`);
 }
 
-/** Bouchon, accident, inondation : la phrase dit LA CAUSE — document de decembre 2026, 2.4. */
-const INCIDENT: Record<Language, Record<'jam' | 'crash' | 'flood' | 'prudence', string>> = {
+/**
+ * LA VOIX NOMME TOUJOURS LA CAUSE — document « 11 corrections navigation », 7.2 et 7.3. << La version
+ * francaise fait foi, les autres langues sont a faire valider par les traducteurs. >>
+ */
+type PhrasesIncident = Record<'jam' | 'crash' | 'flood' | 'sansDetour' | 'barree', string> & {
+  a: Record<'jam' | 'crash' | 'flood', string>;
+};
+const INCIDENT: Record<Language, PhrasesIncident> = {
   fr: {
-    jam: 'Bouchon évité, vous gagnez {n} minutes.',
-    crash: 'Accident évité, vous gagnez {n} minutes.',
-    flood: 'Route inondée devant, trajet modifié.',
-    prudence: 'Route inondée devant, soyez prudent.',
+    jam: 'Bouchon détecté devant vous. Nouveau trajet calculé pour gagner {n} minutes.',
+    crash: 'Accident signalé devant vous. Nouveau trajet calculé pour l’éviter et gagner {n} minutes.',
+    flood: 'Route inondée signalée devant vous. Nouveau trajet calculé pour l’éviter.',
+    barree: 'Route barrée signalée sur votre trajet. Nouveau trajet calculé.',
+    a: { jam: 'Bouchon à {d} devant vous.', crash: 'Accident à {d} devant vous.', flood: 'Route inondée à {d} devant vous. Soyez prudent.' },
+    sansDetour: 'Pas de trajet de contournement possible.',
   },
   en: {
-    jam: 'Traffic jam avoided, you save {n} minutes.',
-    crash: 'Accident avoided, you save {n} minutes.',
-    flood: 'Flooded road ahead, route changed.',
-    prudence: 'Flooded road ahead, be careful.',
+    jam: 'Traffic jam detected ahead. New route calculated to save {n} minutes.',
+    crash: 'Accident reported ahead. New route calculated to avoid it and save {n} minutes.',
+    flood: 'Flooded road reported ahead. New route calculated to avoid it.',
+    barree: 'Road closure reported on your route. New route calculated.',
+    a: { jam: 'Traffic jam {d} ahead.', crash: 'Accident {d} ahead.', flood: 'Flooded road {d} ahead. Be careful.' },
+    sansDetour: 'No way around it.',
   },
   ar: {
-    jam: 'تم تجنب الازدحام، توفّر {n} دقائق.',
-    crash: 'تم تجنب الحادث، توفّر {n} دقائق.',
-    flood: 'طريق مغمور بالمياه أمامك، تم تغيير المسار.',
-    prudence: 'طريق مغمور بالمياه أمامك، توخَّ الحذر.',
+    jam: 'تم رصد ازدحام أمامك. تم حساب مسار جديد لتوفير {n} دقائق.',
+    crash: 'تم التبليغ عن حادث أمامك. تم حساب مسار جديد لتجنبه وتوفير {n} دقائق.',
+    flood: 'تم التبليغ عن طريق مغمور بالمياه أمامك. تم حساب مسار جديد لتجنبه.',
+    barree: 'تم التبليغ عن طريق مسدود في مسارك. تم حساب مسار جديد.',
+    a: { jam: 'ازدحام على بعد {d} أمامك.', crash: 'حادث على بعد {d} أمامك.', flood: 'طريق مغمور بالمياه على بعد {d} أمامك. توخَّ الحذر.' },
+    sansDetour: 'لا يوجد مسار بديل ممكن.',
   },
   dz: {
-    jam: 'تفادينا الزحمة، ربحت {n} دقايق.',
-    crash: 'تفادينا الأكسيدون، ربحت {n} دقايق.',
-    flood: 'الطريق غارقة قدامك، بدلنا الطريق.',
-    prudence: 'الطريق غارقة قدامك، رد بالك.',
+    jam: 'كاين زحمة قدامك. حسبنا طريق جديدة باش تربح {n} دقايق.',
+    crash: 'كاين أكسيدون قدامك. حسبنا طريق جديدة باش تتفاداه وتربح {n} دقايق.',
+    flood: 'الطريق غارقة قدامك. حسبنا طريق جديدة باش تتفاداها.',
+    barree: 'كاين طريق مسدودة في طريقك. حسبنا طريق جديدة.',
+    a: { jam: 'زحمة على {d} قدامك.', crash: 'أكسيدون على {d} قدامك.', flood: 'الطريق غارقة على {d} قدامك. رد بالك.' },
+    sansDetour: 'ما كاينش طريق أخرى.',
   },
   kab: {
-    jam: 'Yettwattixer uẓaḥmur, tettarbaḥeḍ {n} n tesdatin.',
-    crash: 'Yettwattixer usehwu, tettarbaḥeḍ {n} n tesdatin.',
-    flood: 'Abrid yeččur d aman zdat-k, yettwabeddel ubrid.',
-    prudence: 'Abrid yeččur d aman zdat-k, ḥader.',
+    jam: 'Yella uẓaḥmur zdat-k. Yettwaḥseb ubrid amaynut akken ad tettarbaḥeḍ {n} n tesdatin.',
+    crash: 'Yella usehwu zdat-k. Yettwaḥseb ubrid amaynut akken ad t-tettixreḍ, ad tettarbaḥeḍ {n} n tesdatin.',
+    flood: 'Abrid yeččur d aman zdat-k. Yettwaḥseb ubrid amaynut akken ad t-tettixreḍ.',
+    barree: 'Yella ubrid yemdel deg ubrid-ik. Yettwaḥseb ubrid amaynut.',
+    a: { jam: 'Aẓaḥmur ɣef {d} zdat-k.', crash: 'Asehwu ɣef {d} zdat-k.', flood: 'Abrid yeččur d aman ɣef {d} zdat-k. Ḥader.' },
+    sansDetour: 'Ulac abrid nniḍen.',
   },
 };
 
-export function phraseIncident(lang: Language, raison: 'jam' | 'crash' | 'flood' | 'prudence', minutes: number): string {
+export function phraseIncident(lang: Language, raison: 'jam' | 'crash' | 'flood', minutes: number): string {
   return (INCIDENT[lang] ?? INCIDENT.fr)[raison].replace('{n}', String(minutes));
 }
+
+/** << Bouchon a 2,4 km devant vous. Pas de trajet de contournement possible. >> */
+export function phraseSansDetour(
+  lang: Language,
+  raison: 'jam' | 'crash' | 'flood',
+  distance: string,
+  sansDetour: boolean,
+): string {
+  const p = INCIDENT[lang] ?? INCIDENT.fr;
+  const ou = p.a[raison].replace('{d}', distance);
+  return sansDetour ? `${ou} ${p.sansDetour}` : ou;
+}
+
+/** << Route barree signalee sur votre trajet. Nouveau trajet calcule. >> */
+export const phraseRouteBarree = (lang: Language): string => (INCIDENT[lang] ?? INCIDENT.fr).barree;
 
 /**
  * Confirmation vocale qu'un nouvel itineraire est pret (point 15.A du client).

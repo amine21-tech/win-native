@@ -6,6 +6,7 @@ import {
   Map,
   type CameraRef,
   type MapRef,
+  type GeoJSONSourceRef,
 } from '@maplibre/maplibre-react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -26,7 +27,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avanceDansSegmentM } from '../src/navigation/signalementBlocage';
-import { bearing as geoBearing, blocageEnVigueur, bloqueLaRoute, entreeDansLeSensInterdit, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, PRECISION_SENS_MAX_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
+import { bearing as geoBearing, blocageEnVigueur, bloqueLaRoute, entreeDansLeSensInterdit, estIncident, formatDistance, formatDuration, haversine, NEARBY_RADIUS_M, perimetreM, PRECISION_SENS_MAX_M, type Language, type Place, type PlacePhoto, type Report, type ReportKind, type SensInterdit, type Surface } from '../src/shared';
 import { api, ApiError } from '../src/api/client';
 import { AddPlaceSheet } from '../src/components/AddPlaceSheet';
 import { SectionSure } from '../src/components/SectionSure';
@@ -54,9 +55,26 @@ import { placerBulles, pointsDeSens, tracePlusProche, type Cadre, type Marges } 
 import { decouper } from '../src/navigation/troncons';
 import { CONTOUR_TRACE, selonZoom } from '../src/navigation/reglageTraces';
 import { ecartCourt, ecartDuree } from '../src/navigation/ecartDuree';
-import { voiePrincipale } from '../src/navigation/voiePrincipale';
 import { useBlocagesTrajet } from '../src/navigation/useBlocagesTrajet';
-import { useIncidentsTrajet } from '../src/navigation/useIncidentsTrajet';
+import { useIncidentsTrajet, type AnnonceIncident } from '../src/navigation/useIncidentsTrajet';
+import { COULEUR_AFFICHE } from '../src/navigation/affichesIncident';
+import { encoreDevant, preparerAlternatifs, suitAlternatif, vuDIci, type Alternatif } from '../src/navigation/alternatifsNav';
+import { localizedInstruction, maneuverArrow, phraseRouteBarree } from '../src/navigation/instructions';
+import { texteNotification } from '../src/navigation/notificationNav';
+import { autoriserNotifications, useNotificationNav } from '../src/navigation/useNotificationNav';
+import { lireGuidage, noterGuidage, oublierGuidage, SIGNE_DE_VIE_MS } from '../src/navigation/repriseNav';
+import { stopNavigationService } from '../src/navigation/navigationService';
+import { toutesLes } from '../src/utils/minuterie';
+import {
+  BandeauAutresTrajets,
+  BandeauOuiNon,
+  BLEU_CHOISI,
+  BLEU_DISCRET,
+  BLEU_ENSEMBLE,
+  GRIS_ACTUEL,
+  ORANGE_DOUTEUX,
+  PastilleAlternatif,
+} from '../src/components/AlternatifsNav';
 import { useRouteDeTerre } from '../src/navigation/useRouteDeTerre';
 import { BandeauIncident } from '../src/components/BandeauIncident';
 import { arrondi, FeuilleRouteDeTerre } from '../src/components/FeuilleRouteDeTerre';
@@ -69,7 +87,6 @@ import { useQuranPlayer } from '../src/quran/player';
 import { ReportMenu } from '../src/components/ReportMenu';
 import { ReportVoteCard } from '../src/components/ReportVoteCard';
 import {
-  BandeauSensPris,
   FeuilleSensSignale,
   FicheSensInterdit,
   IMAGE_SENS_INTERDIT,
@@ -102,14 +119,15 @@ import { NavSearchMenu } from '../src/components/NavSearchMenu';
 import { MeMarker } from '../src/map/MeMarker';
 import { NavMarker } from '../src/map/NavMarker';
 import { COUNTRY_VIEWS, INITIAL_VIEW_STATE, MAP_STYLES, REPORT_COLORS, type CountryView } from '../src/map/style';
-import { useMapStyle } from '../src/map/useMapStyle';
+import { COUCHES_LIEUX, useMapStyle } from '../src/map/useMapStyle';
 import {
   ajouterPosition,
   metresParcourus,
   type PositionDatee,
 } from '../src/reports/preuvePassage';
 import { useTuilesHorsLigne } from '../src/map/useTuilesHorsLigne';
-import { usePoiLayer } from '../src/map/usePoiLayer';
+import { usePoiLayer, type ZoneCarte } from '../src/map/usePoiLayer';
+import { RAYON_GROUPE, sansDoublons, ZOOM_ADRESSES, ZOOM_GROUPE_MAX, ZOOM_NOMS, ZOOM_VIP } from '../src/map/adressesWin';
 import { REPORT_EMOJI } from '../src/reports/kinds';
 import { emojiForPlace } from '../src/map/placeIcons';
 import { photoDuLieuALArrivee } from '../src/place/photoArrivee';
@@ -133,7 +151,8 @@ import { majProjections, projeterSurTrace, type TableProjection } from '../src/n
 import { PulseSignalements, RECENT_MS } from '../src/map/PulseSignalements';
 import { useApproachAlerts } from '../src/navigation/useApproachAlerts';
 import { useLiveLocation } from '../src/navigation/useLiveLocation';
-import { hasVoiceFor } from '../src/speech/voice';
+import { hasVoiceFor, speakGuidance } from '../src/speech/voice';
+import { useSpokenLanguage } from '../src/speech/useSpokenLanguage';
 import { useNavigationSession } from '../src/navigation/useNavigationSession';
 import { useSmoothCamera, type SnappedPoint } from '../src/navigation/useSmoothCamera';
 import { useSpeedLimit } from '../src/navigation/useSpeedLimit';
@@ -248,13 +267,19 @@ const HEADER_HEIGHT = 105;
 /**
  * Secondes de vue d'ensemble avant que la camera ne revienne seule sur la voiture.
  *
- * << Quelques secondes >> dit le document, et douze est la lecture prudente de ces deux mots :
- * il faut le temps de lire deux ou trois bulles, de comparer deux chiffres, et de revenir a la
- * route — pas le temps d'oublier qu'on a dezoome. Plus court, la vue se referme sous les yeux
- * de celui qui compare ; plus long, un conducteur qui a jete un coup d'oeil roule plusieurs
- * kilometres avec une carte qui ne montre plus son prochain virage.
+ * Dix depuis le document « 11 corrections » : << le bandeau se ferme seul apres environ 10 secondes >>.
  */
-const RETOUR_CAMERA_MS = 12_000;
+const RETOUR_CAMERA_MS = 10_000;
+
+/* Sans police declaree, aucun nom n'est dessine : celle de MapLibre est absente du serveur de tuiles. */
+const ETIQUETTE_LIEU = {
+  'text-field': ['get', 'name'] as unknown as string,
+  'text-font': ['Noto Sans Bold'],
+  'text-size': 11,
+  'text-offset': [0, 1.5] as [number, number],
+  'text-anchor': 'top' as const,
+  'text-max-width': 9,
+};
 
 const ROUTE_COLORS = {
   /* DEPUIS LE 26 DECEMBRE LE BLEU EST PLUS CLAIR, #6F95C4 — document « Itineraires alternatifs ».
@@ -326,7 +351,7 @@ const aDessiner = (f: GeoJSON.Feature) =>
 const CARTE_MIN_BULLES = 70;
 
 /** Bas de l'ecran reserve au panneau « Trajet choisi », mesure sur sa composition. */
-const PANNEAU_CHOIX_H = 190;
+const PANNEAU_CHOIX_H = 150;
 
 function ROUTE_WIDTH(widths: [number, number, number, number, number]): LineWidth {
   return ['interpolate', ['linear'], ['zoom'], 7, widths[0], 10, widths[1], 13, widths[2], 15, widths[3], 18, widths[4]];
@@ -523,8 +548,9 @@ const OPACITE_PARCOURU = 1;
  * d'eux le rendrait illisible.
  */
 const COULEUR_TRAFIC: Record<string, string> = {
-  jam: '#E67E22',
-  crash: '#C0392B',
+  jam: COULEUR_AFFICHE.jam,
+  crash: COULEUR_AFFICHE.crash,
+  flood: COULEUR_AFFICHE.flood,
   block: '#C0392B',
 };
 
@@ -1003,7 +1029,10 @@ export default function MapScreen() {
   /** Lieux WIN affiches en fond de carte, sans avoir a chercher (loadPOIs en v83). Ils
    * disparaissent pendant la navigation : au volant, la carte doit montrer la route, pas la
    * liste des commerces du quartier. */
-  const poiGeoJson = usePoiLayer(position, !navigating);
+  /** La zone regardee, pour les adresses WIN : chargee a partir du zoom ou l'on montre les VIP. */
+  const [zoneLieux, setZoneLieux] = useState<ZoneCarte | null>(null);
+  const lieuxWin = usePoiLayer(position, zoneLieux, !navigating);
+  const poiRef = useRef<GeoJSONSourceRef>(null);
 
   /* ------------------------------------------------------------------ */
   /* Itineraire : apercu dans la fiche du lieu, puis navigation guidee    */
@@ -1241,11 +1270,16 @@ export default function MapScreen() {
    * ========================================================================================== */
   const [altNav, setAltNav] = useState<Route[]>([]);
   const [altNavEnCours, setAltNavEnCours] = useState(false);
-  /** Trace alternatif mis en evidence par un appui, en attente de << Prendre ce trajet >>. */
+  /** RANG de l'alternatif mis en evidence par un appui, en attente de « Oui ». */
   const [altNavChoisi, setAltNavChoisi] = useState<number | null>(null);
-  /** Ce qui restait du trajet suivi quand les alternatifs sont arrives : leur point de
-   * comparaison, et la base du placement des bulles — fige, sinon elles glisseraient a chaque
-   * position GPS. */
+  /** Les autres trajets du calcul de depart : ce sont eux qu'on propose en roulant. */
+  const [altsDepart, setAltsDepart] = useState<Route[]>([]);
+  /** Le petit bandeau « Autres trajets possibles », ouvert par le carre de gauche et par lui seul. */
+  const [vueAlts, setVueAlts] = useState(false);
+  const [altsFermeA, setAltsFermeA] = useState(0);
+  /** L'alternatif « A verifier » dont la mise en garde est ouverte. */
+  const [terreNav, setTerreNav] = useState<number | null>(null);
+  /** Ce qui restait du trajet suivi a l'ouverture de la vue d'ensemble : la base du cadrage. */
   const [altNavReste, setAltNavReste] = useState<[number, number][]>([]);
   /** Hauteur reelle de la fiche du lieu, qui recouvre le bas de la carte avant le depart. */
   const [hauteurFiche, setHauteurFiche] = useState(0);
@@ -1408,6 +1442,8 @@ export default function MapScreen() {
   );
 
   /* BOUCHON, ACCIDENT, INONDATION DEVANT — document de decembre 2026, point 1. */
+  /** Autoroute ou voie rapide sous le vehicule : le perimetre y passe de trois a cinq kilometres. */
+  const voieRapideRef = useRef(false);
   const incidents = useIncidentsTrajet({
     actif: navigating && routeMode === 'auto',
     position,
@@ -1420,7 +1456,10 @@ export default function MapScreen() {
     getHeading: currentHeading,
     zones: zonesIncidentsRef,
     ignores: incidentsIgnoresRef,
-    appliquer: nav.appliquerTrajet,
+    surVoieRapide: () => voieRapideRef.current,
+    possible: nav.recalculPossible,
+    appliquer: (raison, route, enChemin) =>
+      position !== null && nav.demanderRecalcul(raison, position, { pret: route, enChemin }),
   });
   /* ROUTES DE TERRE — document de decembre 2026, point 2 : on previent, on ne recalcule pas. */
   const surfaceNav = useRouteDeTerre({
@@ -1431,7 +1470,7 @@ export default function MapScreen() {
     onAnnonce: (m) => setToast(t('surface.annonce', { distance: formatDistance(arrondi(m)) })),
   });
 
-  /** << Rouge : portion avec bouchon evitee ; bleu : portion inondee evitee. >> Le temps du bandeau. */
+  /** La portion evitee, a la couleur de sa cause : orange, rouge ou bleu. Le temps du bandeau. */
   const portionEviteeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     const a = incidents.annonce;
     if (a?.type !== 'detour') return { type: 'FeatureCollection', features: [] };
@@ -1441,7 +1480,7 @@ export default function MapScreen() {
         .propres(0, [1])
         .map((coordinates) => ({
           type: 'Feature' as const,
-          properties: { couleur: a.raison === 'flood' ? '#1E5FB8' : '#D32F2F' },
+          properties: { couleur: COULEUR_AFFICHE[a.raison] },
           geometry: { type: 'LineString' as const, coordinates },
         })),
     };
@@ -1567,11 +1606,32 @@ export default function MapScreen() {
     return meilleur;
   }, [navigating, positionsSurTrace, liveReports, avanceSurTraceM]);
 
+  /**
+   * << Un bouchon, un accident ou une inondation devient visible quand il est a moins de 3 km devant le
+   * conducteur, sur son trajet (5 km sur autoroute et voie rapide) >> — document « 11 corrections », 7.1.
+   *
+   * UNE CHAINE, et non une liste : elle ne change qu'au moment ou l'un d'eux entre dans le perimetre,
+   * et la carte n'est donc pas reconstruite a chaque position.
+   */
+  const horsPerimetre = useMemo(() => {
+    if (!navigating || !positionsSurTrace) return '';
+    const limite = avanceSurTraceM + perimetreM(voieRapideRef.current);
+    return liveReports
+      .filter((r) => estIncident(r.kind) && (positionsSurTrace.get(r.id)?.distanceDepuisDepart ?? 0) > limite)
+      .map((r) => r.id)
+      .join();
+  }, [navigating, positionsSurTrace, liveReports, avanceSurTraceM]);
+  const reportsVisibles = useMemo(() => {
+    if (horsPerimetre === '') return liveReports;
+    const loin = new Set(horsPerimetre.split(','));
+    return liveReports.filter((r) => !loin.has(r.id));
+  }, [liveReports, horsPerimetre]);
+
   /** Les signalements passent a la carte sous forme de GeoJSON. */
   const reportsGeoJson = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
-      features: liveReports.map((report) => ({
+      features: reportsVisibles.map((report) => ({
         type: 'Feature',
         id: report.id,
         properties: {
@@ -1607,7 +1667,7 @@ ${t(`report.badge_${report.kind}`)}`,
         geometry: { type: 'Point', coordinates: [report.lon, report.lat] },
       })),
     }),
-    [liveReports, nuit, t],
+    [reportsVisibles, nuit, t],
   );
 
   /** Marqueur de destination : celle choisie dans la fiche du lieu, ou celle en cours
@@ -1648,18 +1708,34 @@ ${t(`report.badge_${report.kind}`)}`,
 
   /** Trace(s) affiches sur la carte : itineraire(s) d'apercu avant depart, puis
    * uniquement l'itineraire suivi une fois la navigation demarree. */
-  /* LES ALTERNATIFS NE SE DESSINENT QUE DANS LA VUE D'ENSEMBLE. La reponse du serveur peut
-   * arriver APRES que le conducteur a referme cette vue ; sans ce garde, les traces se
-   * poseraient sur la vue de conduite et y resteraient. */
-  const altsVisibles = useMemo(() => (navigating && !followMode ? altNav : []), [navigating, followMode, altNav]);
-  /* Et une reponse arrivee trop tard est jetee : sinon elle reapparaitrait, perimee, au premier
-   * glissement de carte. */
+  /* LES ALTERNATIFS DU DEPART, tant que leur bifurcation est devant — correction 9. Prepares une fois
+   * par trajet suivi ; seule la distance parcourue, ensuite, en fait disparaitre. */
+  const altsPrepares = useMemo(
+    () => (navigating && nav.route ? preparerAlternatifs(nav.route, altsDepart) : []),
+    [navigating, nav.route, altsDepart],
+  );
+  /* Passe les bifurcations du depart, le carre interroge le serveur comme avant : ces trajets-la ne
+   * vivent que le temps de la vue d'ensemble. */
+  const altsFrais = useMemo(
+    () => (navigating && !followMode && nav.route && altNav.length > 0 ? preparerAlternatifs(nav.route, altNav) : []),
+    [navigating, followMode, nav.route, altNav],
+  );
+  const rangsDevant = encoreDevant(altsPrepares, avanceSurTraceM).map((a) => a.rang).join();
+  const rangsFrais = encoreDevant(altsFrais, avanceSurTraceM).map((a) => a.rang).join();
+  const altsVisibles = useMemo<Alternatif[]>(() => {
+    const garder = (l: Alternatif[], rangs: string) => l.filter((a) => rangs.split(',').includes(String(a.rang)));
+    return rangsDevant !== '' ? garder(altsPrepares, rangsDevant) : garder(altsFrais, rangsFrais);
+  }, [altsPrepares, altsFrais, rangsDevant, rangsFrais]);
+  const altChoisi = altsVisibles.find((a) => a.rang === altNavChoisi) ?? null;
+  /* LE RETOUR SUR LA VOITURE REFERME LA VUE D'ENSEMBLE. Une reponse arrivee trop tard est jetee. */
   useEffect(() => {
-    if (followMode && altNav.length > 0) setAltNav([]);
+    if (!followMode) return;
+    setVueAlts(false);
+    if (altNav.length > 0) setAltNav([]);
   }, [followMode, altNav]);
   /** Vrai la ou l'on compare des trajets : c'est la que valent les epaisseurs et les bulles du
    * document « Deux points ». */
-  const vueChoix = navigating ? altsVisibles.length > 0 : previewRoutes.length > 0;
+  const vueChoix = navigating ? vueAlts && altsVisibles.length > 0 : previewRoutes.length > 0;
 
   /* CE QUI RESTE DE CARTE VISIBLE. Les traces se calent dedans, et les bulles s'y posent : les
    * deux lisent ces marges-ci, sinon une bulle serait calculee pour un cadrage qui n'a pas lieu. */
@@ -1706,14 +1782,14 @@ ${t(`report.badge_${report.kind}`)}`,
   const tracesChoix = useMemo<[number, number][][]>(() => {
     if (!vueChoix) return [];
     if (!navigating) return previewRoutes.map((r) => r.geometry);
-    return [altNavReste, ...altsVisibles.map((r) => r.geometry)];
-  }, [vueChoix, navigating, previewRoutes, altNavReste, altsVisibles]);
+    return [altNavReste];
+  }, [vueChoix, navigating, previewRoutes, altNavReste]);
 
   /* Ce que chaque trajet a en propre : le trace bleu n'est dessine que la, et les bulles s'y
    * posent. Calcule une fois a l'arrivee des trajets. */
   const decoupe = useMemo(() => decouper(tracesChoix), [tracesChoix]);
   /** Rang, dans `tracesChoix`, du trace vert : le suivi, ou celui qu'on vient de choisir. */
-  const rangVert = navigating ? (altNavChoisi === null ? 0 : altNavChoisi + 1) : selectedRouteIndex;
+  const rangVert = navigating ? 0 : selectedRouteIndex;
 
   /* LES BULLES SONT LA DES QU'IL Y A DE LA CARTE A VOIR. Fiche ouverte en entier, il ne reste
    * rien entre la recherche et elle : une bulle y serait coincee sous la barre, illisible, comme
@@ -1724,9 +1800,10 @@ ${t(`report.badge_${report.kind}`)}`,
    * ou l'on appuie dessus serait illisible. */
   const placement = useMemo(() => {
     const rangs = tracesChoix.map((_, i) => i);
-    const visible = cadreChoix.zone.maxY - cadreChoix.zone.minY >= CARTE_MIN_BULLES;
+    /* En navigation, les trajets portent leur petite pastille : voir PastilleAlternatif. */
+    const visible = !navigating && cadreChoix.zone.maxY - cadreChoix.zone.minY >= CARTE_MIN_BULLES;
     return placerBulles(visible ? tracesChoix : [], rangs.map((i) => decoupe.propres(i, rangs)), cadreChoix);
-  }, [tracesChoix, decoupe, cadreChoix]);
+  }, [navigating, tracesChoix, decoupe, cadreChoix]);
   /** Vrai quand on a dezoome bien au-dela du cadrage : les bulles se toucheraient. */
   const [vueLointaine, setVueLointaine] = useState(false);
   useEffect(() => setVueLointaine(false), [placement]);
@@ -1749,7 +1826,7 @@ ${t(`report.badge_${report.kind}`)}`,
     const trajets: { route: Route; surface: Surface | undefined }[] = navigating
       ? [
           ...(nav.route && surfaceNav ? [{ route: nav.route, surface: surfaceNav }] : []),
-          ...altsVisibles.map((route) => ({ route, surface: route.surface })),
+          ...(vueAlts ? altsVisibles.map(({ route }) => ({ route, surface: route.surface })) : []),
         ]
       : previewRoutes.map((route) => ({ route, surface: route.surface }));
     return {
@@ -1767,7 +1844,7 @@ ${t(`report.badge_${report.kind}`)}`,
           : [],
       ),
     };
-  }, [navigating, nav.route, surfaceNav, altsVisibles, previewRoutes]);
+  }, [navigating, nav.route, surfaceNav, vueAlts, altsVisibles, previewRoutes]);
 
   const routeLinesGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (navigating) {
@@ -1787,37 +1864,15 @@ ${t(`report.badge_${report.kind}`)}`,
        * Le cout est celui qu'on avait fui en octobre : la geometrie repart a la carte a chaque
        * point GPS. Il se mesure aujourd'hui autrement — la queue de comete, elle, est deja
        * recalculee a chaque point, et personne n'a vu de ralentissement. */
-      /* LES ALTERNATIFS DE LA VUE D'ENSEMBLE S'AJOUTENT SOUS LUI. La liste est vide en temps
-       * normal : tant que le conducteur n'a pas appuye sur la vue d'ensemble, ces lignes ne
-       * produisent rien et le trace suivi reste seul. */
-      /* LE TRAJET TOUCHE PREND LE STYLE DU PRINCIPAL, et le trajet suivi celui d'un alternatif
-       * estompe : << il devient vert fonce (style du trajet principal) ; les autres
-       * s'estompent >>. C'est la donnee qui change et non les couches : `kind` dit laquelle
-       * dessine le trace, et aucune expression n'a a deviner. Rien n'est encore change au
-       * guidage — le panneau du bas le dit, et « Annuler » defait tout. */
-      const enChoix = altNavChoisi !== null && altsVisibles.length > 0;
+      /* LES ALTERNATIFS ONT LEUR PROPRE SOURCE (altsGeoJson) : le trace suivi n'est jamais refait pour
+       * eux, et une couche fautive ne l'emporterait pas. */
       return {
         type: 'FeatureCollection',
         features: [
-          ...altsVisibles.map((r, i) => ({
-            type: 'Feature' as const,
-            properties: {
-              kind: altNavChoisi === i ? 'primary' : 'alt',
-              altIndex: i,
-              estompe: enChoix && altNavChoisi !== i,
-            },
-            /* Le vert est entier ; les bleus ne se montrent que la ou ils s'en ecartent. */
-            geometry:
-              altNavChoisi === i
-                ? { type: 'LineString' as const, coordinates: r.geometry }
-                : { type: 'MultiLineString' as const, coordinates: decoupe.propres(i + 1, [rangVert]) },
-          })),
           {
             type: 'Feature',
-            properties: { kind: enChoix ? 'alt' : 'primary', suivi: true, estompe: enChoix },
-            geometry: enChoix
-              ? { type: 'MultiLineString', coordinates: decoupe.propres(0, [rangVert]) }
-              : { type: 'LineString', coordinates: resteAParcourir(nav.route, avanceSurTraceM) },
+            properties: { kind: 'primary', suivi: true, estompe: false },
+            geometry: { type: 'LineString', coordinates: resteAParcourir(nav.route, avanceSurTraceM) },
           } as GeoJSON.Feature,
         ].filter(aDessiner),
       };
@@ -1839,7 +1894,7 @@ ${t(`report.badge_${report.kind}`)}`,
             /* Rien n'est estompe tant que le plus rapide est retenu : les alternatifs doivent
              * d'abord se voir. Ils palissent quand on en a choisi un autre. */
             estompe: !isPrimary && selectedRouteIndex !== 0,
-            incident: r.incident !== undefined,
+            couleur: r.incident ? COULEUR_AFFICHE[r.incident.raison] : '',
           },
           geometry: isPrimary
             ? { type: 'LineString', coordinates: r.geometry }
@@ -1847,7 +1902,25 @@ ${t(`report.badge_${report.kind}`)}`,
         };
       }).filter(aDessiner),
     };
-  }, [navigating, nav.route, avanceSurTraceM, altsVisibles, altNavChoisi, previewRoutes, selectedRouteIndex, decoupe, rangVert]);
+  }, [navigating, nav.route, avanceSurTraceM, previewRoutes, selectedRouteIndex, decoupe, rangVert]);
+
+  /** Les alternatifs en navigation : ce qu'ils ont en propre, devant le conducteur. */
+  const altsGeoJson = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: altsVisibles.map((a) => ({
+        type: 'Feature' as const,
+        properties: {
+          rang: a.rang,
+          douteux: a.route.surface?.aVerifier === true,
+          choisi: a.rang === altNavChoisi,
+          couleur: a.rang === altNavChoisi ? BLEU_CHOISI : vueAlts ? BLEU_ENSEMBLE : BLEU_DISCRET,
+        },
+        geometry: { type: 'MultiLineString' as const, coordinates: a.morceaux },
+      })),
+    }),
+    [altsVisibles, altNavChoisi, vueAlts],
+  );
 
   /**
    * Part du trajet deja parcourue, de 0 a 1 — la seule chose qui bouge pendant le guidage.
@@ -1916,7 +1989,7 @@ ${t(`report.badge_${report.kind}`)}`,
     if (total <= 0) return [];
 
     const bandes: BandeTrafic[] = [];
-    for (const r of liveReports) {
+    for (const r of reportsVisibles) {
       const couleur = COULEUR_TRAFIC[r.kind];
       if (!couleur) continue;
       const projection = locateOnRoute([r.lon, r.lat], route.geometry);
@@ -1931,7 +2004,7 @@ ${t(`report.badge_${report.kind}`)}`,
     // Triees : `degradeTrace` emet ses paliers dans l'ordre croissant, et deux bandes qui se
     // chevauchent doivent etre rencontrees de gauche a droite.
     return bandes.sort((a, b) => a.debut - b.debut);
-  }, [navigating, nav.route, liveReports]);
+  }, [navigating, nav.route, reportsVisibles]);
 
   /* LES BOUCHONS, DESSINES ET NON PLUS TEINTES — 20 decembre.
    *
@@ -2099,7 +2172,6 @@ ${t(`report.badge_${report.kind}`)}`,
          * etre passe devant. S'il est le trajet suivi, le filtre l'ecarte comme doublon. */
         [primary, ...alternates],
       );
-      setAltNavReste(reste);
       setAltNav(vrais);
     } catch {
       setAltNav([]);
@@ -2118,28 +2190,80 @@ ${t(`report.badge_${report.kind}`)}`,
   ]);
 
   /**
-   * << Prendre ce trajet >> : le changement, une fois confirme.
+   * « OUI » : LE CHANGEMENT, UNE FOIS CONFIRME — document « 11 corrections », correction 9.
    *
-   *   << Le trajet change alors sans quitter la navigation (nouvelle liste de manoeuvres,
-   *   guidage vocal). >>
+   *   << Au moment du "Oui", demander un nouveau calcul depuis la position actuelle, en passant par le
+   *   point de separation de l'alternatif choisi, pour que le trajet suive bien l'alternatif. Un seul
+   *   calcul par appui, jamais en arriere-plan. >>
    *
-   * TROIS GESTES, DANS CET ORDRE. Le trajet remplace l'ancien ; les alternatifs disparaissent,
-   * car ils etaient les alternatifs de l'ANCIEN trajet et ne veulent plus rien dire ; la camera
-   * revient sur la voiture, parce que le conducteur vient de choisir sa route et que ce qu'il
-   * doit voir maintenant est le prochain virage, pas la vue d'ensemble.
-   *
-   * LE GUIDAGE NE S'ARRETE A AUCUN MOMENT. `appliquerTrajet` est la meme porte que celle des
-   * recalculs : la session garde sa destination, sa voix et son abonnement GPS, et repart sur
-   * la nouvelle liste de manoeuvres a la position suivante — une demi-seconde plus tard.
+   * SANS RESEAU, ou si la reponse ne suit pas l'alternatif, c'est le trace deja connu qui s'applique :
+   * le conducteur a choisi, il doit avoir ce qu'il a vu.
    */
-  const prendreCeTrajet = useCallback(() => {
-    const choisi = altNavChoisi === null ? null : altNav[altNavChoisi];
-    if (!choisi) return;
-    nav.appliquerTrajet(choisi);
-    setAltNav([]);
-    setAltNavChoisi(null);
-    setFollowMode(true);
-  }, [altNav, altNavChoisi, nav]);
+  const ouSuisJeRef = useRef({ position, avanceM: avanceSurTraceM, route: nav.route });
+  ouSuisJeRef.current = { position, avanceM: avanceSurTraceM, route: nav.route };
+  const prendreAlternatif = useCallback(
+    async (a: Alternatif) => {
+      const depart = ouSuisJeRef.current;
+      if (!depart.position || !navDestination) return;
+      setTerreNav(null);
+      setAltNavEnCours(true);
+      let nouveau: Route | null = null;
+      try {
+        const evitement = avoidPoints();
+        const { primary } = await fetchRoute({
+          from: { lat: depart.position.lat, lon: depart.position.lon },
+          to: { lat: navDestination.lat, lon: navDestination.lon },
+          mode: routeMode,
+          narrationLanguage: lang === 'en' ? 'en-US' : 'fr-FR',
+          alternates: 0,
+          quick: true,
+          heading: currentHeading() ?? undefined,
+          prefs: useSession.getState().routePrefs,
+          avoid: evitement.points,
+          blocage: evitement.blocage,
+          zones: evitement.zones,
+          passages: a.passages,
+        });
+        if (suitAlternatif(primary, a)) nouveau = primary;
+      } catch {
+        /* Le trace deja connu fera l'affaire, juste dessous. */
+      }
+      setAltNavEnCours(false);
+      const ici = ouSuisJeRef.current;
+      if (!ici.position || ici.route !== depart.route) return;
+      setAltNavChoisi(null);
+      /* Le temps de repondre, la bifurcation est passee : un demi-tour ne serait pas ce qu'il a choisi. */
+      if (ici.avanceM > a.separationM) {
+        setToast(t('nav.altTropTard'));
+        setFollowMode(true);
+        return;
+      }
+      nav.demanderRecalcul('CHOIX_CONDUCTEUR', ici.position, {
+        pret: nouveau ?? vuDIci(a, depart.route!, ici.avanceM, nav.remaining?.durationS ?? depart.route!.durationS),
+        enChemin: true,
+      });
+      const ecart = ecartDuree(a.ecartS);
+      setToast(ecart ? t('nav.altChange', { ecart }) : t('nav.altChangeMeme'));
+      setAltNav([]);
+      setFollowMode(true);
+    },
+    [nav, navDestination, routeMode, lang, currentHeading, avoidPoints, t],
+  );
+
+  /**
+   * UN APPUI SUR UN ALTERNATIF, son trait, sa pastille ou sa carte. Rien ne change encore : on montre, et
+   * on demande. << Trajet "A verifier" : l'appui ouvre la mise en garde existante, inchangee. >>
+   */
+  const suiviGoudronne = surfaceNav?.aVerifier !== true;
+  const toucherAlternatif = useCallback(
+    (rang: number) => {
+      const a = altsVisibles.find((x) => x.rang === rang);
+      if (!a || altNavEnCours) return;
+      if (a.route.surface?.aVerifier && suiviGoudronne) setTerreNav(rang);
+      else setAltNavChoisi(rang);
+    },
+    [altsVisibles, altNavEnCours, suiviGoudronne],
+  );
 
   /**
    * Cale la camera sur un ou plusieurs traces, en entier.
@@ -2199,12 +2323,12 @@ ${t(`report.badge_${report.kind}`)}`,
    * serait pire que de mal cadrer. */
   /* UNE FOIS PAR REPONSE. `cadrerTraces` change a chaque position GPS : sans cette memoire,
    * l'effet repartait chaque seconde et arrachait la carte au doigt qui l'ecartait. */
-  const cadrageFait = useRef<Route[] | null>(null);
+  const cadrageFait = useRef<Alternatif[] | null>(null);
   useEffect(() => {
-    if (followMode || altNav.length === 0 || cadrageFait.current === altNav) return;
-    cadrageFait.current = altNav;
-    cadrerTraces([altNavReste, ...altNav.map((r) => r.geometry)], cadreChoix.marges);
-  }, [altNav, altNavReste, followMode, cadrerTraces, cadreChoix]);
+    if (!vueChoix || !navigating || !nav.route || cadrageFait.current === altsVisibles) return;
+    cadrageFait.current = altsVisibles;
+    cadrerTraces([resteAParcourir(nav.route, avanceSurTraceM), ...altsVisibles.flatMap((a) => a.morceaux)], cadreChoix.marges);
+  }, [vueChoix, navigating, nav.route, altsVisibles, avanceSurTraceM, cadrerTraces, cadreChoix]);
 
   /* AVANT LE DEPART, LA CARTE SE CALE AUSSI — << la carte se cale pour montrer tous les trajets
    * en entier >>. Elle restait au zoom 15 sur la destination, et les traces etaient hors de
@@ -2235,19 +2359,19 @@ ${t(`report.badge_${report.kind}`)}`,
    * c'est le comportement regle en novembre, et une camera qui se remettrait seule en place
    * sous le doigt rendrait la carte impossible a lire.
    *
-   * UN APPUI SUR UN ALTERNATIF SUSPEND LE MINUTEUR : quelqu'un qui compare deux trajets et
-   * s'appete a confirmer ne doit pas voir sa vue se refermer au milieu du geste. Le minuteur
-   * repart a chaque appui, puisque `altNavChoisi` est dans les dependances.
+   * LE MEME MINUTEUR REFERME « Non / Oui » : << le bandeau se ferme seul apres environ 10 secondes >>. Il
+   * repart a chaque appui, et attend tant qu'une reponse est en route ou qu'une mise en garde est lue.
    */
+  const choixOuvert = navigating && (altChoisi !== null || vueChoix);
   useEffect(() => {
-    if (followMode || altNav.length === 0 || altNavChoisi !== null) return;
+    if (!choixOuvert || altNavEnCours || terreNav !== null) return;
+    setAltsFermeA(Date.now() + RETOUR_CAMERA_MS);
     const minuteur = setTimeout(() => {
-      setAltNav([]);
       setAltNavChoisi(null);
-      setFollowMode(true);
+      if (vueAlts) setFollowMode(true);
     }, RETOUR_CAMERA_MS);
     return () => clearTimeout(minuteur);
-  }, [followMode, altNav, altNavChoisi]);
+  }, [choixOuvert, altNavChoisi, altNavEnCours, terreNav, vueAlts]);
 
   /** "Vue d'ensemble" pendant la navigation : dezoome et aplatit la camera pour montrer tout le
    * trajet restant, exactement comme overviewBtn en v83. */
@@ -2269,10 +2393,14 @@ ${t(`report.badge_${report.kind}`)}`,
      * lui que le conducteur a demande en appuyant, et il le demande souvent pour une seule
      * raison — voir ou il en est. Les alternatives arrivent une ou deux secondes plus tard et
      * se posent sous un trace deja cadre. */
-    void demanderAlternatives();
+    setAltNavReste(resteAParcourir(nav.route!, avanceSurTraceM));
+    setVueAlts(true);
+    cadrageFait.current = null;
+    /* Ceux du depart sont deja la tant que leur bifurcation est devant ; sinon on les demande. */
+    if (rangsDevant === '') void demanderAlternatives();
     setFollowMode(false);
     cadrerTraces([geometry]);
-  }, [nav.route, followMode, demanderAlternatives, cadrerTraces]);
+  }, [nav.route, followMode, rangsDevant, avanceSurTraceM, demanderAlternatives, cadrerTraces]);
 
   /** Boutons + / - de la carte, comme sur le site. Le niveau courant est demande a la carte
    * plutot que suivi dans un etat : le zoom change aussi aux pincements, et un etat local
@@ -2449,7 +2577,7 @@ ${t(`report.badge_${report.kind}`)}`,
   /* LE JUGEMENT EST PASSE AU SERVEUR LE 29 DECEMBRE — voir useBlocagesTrajet. Ici, on demande le
    * nouveau trajet et on dit pourquoi : << reutiliser l'ecran de nouveau trajet deja en place >>.
    * Le recalcul etait muet depuis le 11 novembre ; ce document-ci le veut visible. */
-  const [barree, setBarree] = useState(false);
+  const [barree, setBarree] = useState<'detour' | 'sans' | null>(null);
   const attenteBarreeRef = useRef<Route | null>(null);
   useBlocagesTrajet({
     actif: navigating && routeMode === 'auto',
@@ -2458,28 +2586,42 @@ ${t(`report.badge_${report.kind}`)}`,
     segment: nav.progress?.segmentIndex ?? 0,
     reports: liveReports,
     onCoupe: ({ blocages, sens }, route) => {
-      if (!position) return;
-      if (blocages.length > 0) attenteBarreeRef.current = route;
+      if (!position) return false;
       const nouveaux = sens.filter((id) => !sensTraitesRef.current.has(id));
+      if (blocages.length === 0 && nouveaux.length === 0) return true;
+      if (!nav.recalculerPourBlocage(position)) return false;
+      /* << Route barree >> se dit quand le nouveau trajet est la ; un sens interdit ne se dit jamais. */
+      if (blocages.length > 0) attenteBarreeRef.current = route;
       for (const id of nouveaux) sensTraitesRef.current.add(id);
-      if (nouveaux[0]) attenteSensRef.current = { id: nouveaux[0], route };
-      if (blocages.length > 0 || nouveaux.length > 0) nav.recalculerPourBlocage(position);
+      return true;
     },
   });
   useEffect(() => {
     if (!navigating || !nav.route) {
       attenteBarreeRef.current = null;
-      setBarree(false);
+      setBarree(null);
       return;
     }
     if (!attenteBarreeRef.current || attenteBarreeRef.current === nav.route) return;
     attenteBarreeRef.current = null;
     /* ON N'ANNONCE UN DETOUR QUE S'IL Y EN A UN. */
-    if (nav.route.blocageIgnore) setToast(t('incident.sansDetour'));
-    else setBarree(true);
-  }, [navigating, nav.route, t]);
-  const fermerBarree = useCallback(() => setBarree(false), []);
-  const annonceBarree = useMemo(() => ({ type: 'barree' as const }), []);
+    setBarree(nav.route.blocageIgnore ? 'sans' : 'detour');
+  }, [navigating, nav.route]);
+  const fermerBarree = useCallback(() => setBarree(null), []);
+  const annonceBarree = useMemo<AnnonceIncident>(
+    () =>
+      barree === 'sans'
+        ? { type: 'info', raison: 'block', distanceM: null, sansDetour: true }
+        : { type: 'barree' },
+    [barree],
+  );
+  /* << Route barree signalee sur votre trajet. Nouveau trajet calcule. >> Sans enregistrement, le
+   * kabyle et la derija se taisent. */
+  const langueVoix = useSpokenLanguage(lang);
+  useEffect(() => {
+    if (barree === 'detour' && voiceGuidanceEnabled) speakGuidance(phraseRouteBarree(langueVoix), langueVoix, undefined, lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barree]);
 
   /* ================================================================================
    * SENS INTERDIT — signaler, voir, confirmer, eviter
@@ -2487,7 +2629,6 @@ ${t(`report.badge_${report.kind}`)}`,
 
   const [signalementSens, setSignalementSens] = useState<SignalementEnCours | null>(null);
   const [ficheSens, setFicheSens] = useState<SensInterdit | null>(null);
-  const [bandeauSens, setBandeauSens] = useState(false);
   const adminToken = useAdminSession((s) => s.token);
 
   /** << Annuler >> touche avant la reponse du serveur : on annulera des qu'on aura l'identifiant. */
@@ -2589,7 +2730,6 @@ ${t(`report.badge_${report.kind}`)}`,
   useEffect(() => {
     if (ficheSens && !sensInterdits.some((s) => s.id === ficheSens.id)) setFicheSens(null);
   }, [sensInterdits, ficheSens]);
-  const fermerBandeauSens = useCallback(() => setBandeauSens(false), []);
 
   /* LE TRAJET EN COURS Y PASSE-T-IL ENCORE ? << Voiture seulement. >> Le serveur l'evite pour tout
    * nouveau calcul ; ceci ne sert qu'a un sens interdit active PENDANT le trajet. */
@@ -2604,25 +2744,17 @@ ${t(`report.badge_${report.kind}`)}`,
   );
   /** Sens interdits deja traites pendant ce trajet : un recalcul chacun, jamais de boucle. */
   const sensTraitesRef = useRef<Set<string>>(new Set());
-  const attenteSensRef = useRef<{ id: string; route: Route } | null>(null);
   useEffect(() => {
     if (!navigating || !nav.route) {
       sensTraitesRef.current.clear();
-      attenteSensRef.current = null;
       return;
     }
-    /* Le nouveau trajet est arrive : le bandeau ne dit << pris en compte >> que si c'est vrai. */
-    const attente = attenteSensRef.current;
-    if (attente && attente.route !== nav.route) {
-      attenteSensRef.current = null;
-      if (!entreesSens.some((e) => e.id === attente.id)) setBandeauSens(true);
-    }
+    /* EN SILENCE — ni bandeau, ni voix : document « 11 corrections », 7.3. */
     const devant = entreesSens.find((e) => e.m > avanceSurTraceM && !sensTraitesRef.current.has(e.id));
     if (!devant || !position) return;
-    sensTraitesRef.current.add(devant.id);
-    attenteSensRef.current = { id: devant.id, route: nav.route };
-    nav.recalculerPourBlocage(position);
-  }, [navigating, nav.route, nav.recalculerPourBlocage, entreesSens, avanceSurTraceM, position]);
+    /* Refuse par l'anti-boucle : la position suivante le redemandera. */
+    if (nav.recalculPossible('BLOCAGE_CONFIRME') && nav.recalculerPourBlocage(position)) sensTraitesRef.current.add(devant.id);
+  }, [navigating, nav.route, nav.recalculerPourBlocage, nav.recalculPossible, entreesSens, avanceSurTraceM, position]);
 
   /** Le panneau a l'entree interdite, et la rue orientee pour ses fleches. */
   const sensGeoJson = useMemo<GeoJSON.FeatureCollection>(
@@ -2683,13 +2815,10 @@ ${t(`report.badge_${report.kind}`)}`,
 
   const onTracePress = useCallback(
     (event: { nativeEvent: { lngLat?: [number, number]; features?: GeoJSON.Feature[] } }) => {
-      /* Rang dans `tracesChoix` : en navigation, le trajet suivi est en tete. */
       const touches = new Set<number>();
       for (const f of event.nativeEvent.features ?? []) {
-        const p = f.properties as { altIndex?: number; routeIndex?: number; suivi?: boolean } | null;
-        if (navigating && p?.suivi) touches.add(0);
-        else if (navigating && typeof p?.altIndex === 'number') touches.add(p.altIndex + 1);
-        else if (!navigating && typeof p?.routeIndex === 'number') touches.add(p.routeIndex);
+        const p = f.properties as { routeIndex?: number } | null;
+        if (!navigating && typeof p?.routeIndex === 'number') touches.add(p.routeIndex);
       }
       const rangs = [...touches];
       const rang =
@@ -2697,10 +2826,7 @@ ${t(`report.badge_${report.kind}`)}`,
           ? tracePlusProche(event.nativeEvent.lngLat, tracesChoix, rangs)
           : rangs[0];
       if (rang === undefined) return;
-      /* EN ROULANT, ON PROPOSE : le panneau « Trajet choisi » demande confirmation. Toucher le
-       * trajet qu'on suit deja, c'est renoncer a l'autre — comme « Annuler ». */
-      if (navigating) setAltNavChoisi(rang === 0 ? null : rang - 1);
-      else choisirTrajet(rang);
+      choisirTrajet(rang);
     },
     [navigating, tracesChoix, choisirTrajet],
   );
@@ -2727,47 +2853,44 @@ ${t(`report.badge_${report.kind}`)}`,
         onPress: () => choisirTrajet(i),
       }));
     }
-    const reste = nav.remaining;
-    if (!reste) return [];
-    const enChoix = altNavChoisi !== null;
-    return [
-      {
-        id: 'bulle-suivi',
-        ...chiffres(reste, null),
-        principale: !enChoix,
-        estompee: enChoix,
-        onPress: () => setAltNavChoisi(null),
-      },
-      ...altsVisibles.map((r, i) => ({
-        id: `bulle-alt-${i}`,
-        ...chiffres(r, reste.durationS),
-        principale: altNavChoisi === i,
-        estompee: enChoix && altNavChoisi !== i,
-        onPress: () => setAltNavChoisi(i),
-      })),
-    ];
+    return [];
   })();
 
-  /** Ce que le panneau « Trajet choisi » affiche ; `null` tant qu'aucun alternatif n'est touche. */
-  const trajetChoisi = (() => {
-    const r = altNavChoisi === null ? undefined : altsVisibles[altNavChoisi];
-    if (!r || altNavChoisi === null) return null;
-    const via = voiePrincipale(r.maneuvers);
-    return {
-      rang: altNavChoisi + 1,
-      durationS: r.durationS,
-      distanceM: r.distanceM,
-      ecart: ecartDuree(r.durationS - (nav.remaining?.durationS ?? r.durationS)) ?? t('trip.sameDuration'),
-      via: via.nom === '' ? null : t(via.surAutoroute ? 'trip.viaAutoroute' : 'trip.via', { nom: via.nom }),
-      avis: r.surface?.aVerifier ? t('surface.avis') : null,
-    };
-  })();
+  /** Un doigt entre deux alternatifs prend le plus proche, et non le premier dessine. */
+  const onAltPress = useCallback(
+    (event: { nativeEvent: { lngLat?: [number, number]; features?: GeoJSON.Feature[] } }) => {
+      const rangs = [
+        ...new Set((event.nativeEvent.features ?? []).map((f) => (f.properties as { rang?: number } | null)?.rang)),
+      ].filter((r): r is number => typeof r === 'number');
+      const doigt = event.nativeEvent.lngLat;
+      const traces = altsVisibles.map((a) => a.morceaux.flat());
+      const proche =
+        doigt && rangs.length > 1
+          ? tracePlusProche(doigt, traces, rangs.map((r) => altsVisibles.findIndex((a) => a.rang === r)).filter((i) => i >= 0))
+          : undefined;
+      const rang = proche === undefined ? rangs[0] : altsVisibles[proche]?.rang;
+      if (rang !== undefined) toucherAlternatif(rang);
+    },
+    [altsVisibles, toucherAlternatif],
+  );
+  const resteS = nav.remaining?.durationS ?? 0;
+  const altTerre = altsVisibles.find((a) => a.rang === terreNav) ?? null;
 
   const onPoiPress = useCallback(
     (event: { nativeEvent: { features?: GeoJSON.Feature[] } }) => {
       const feature = event.nativeEvent.features?.[0];
-      const props = feature?.properties as { id?: string; name?: string } | undefined;
+      const props = feature?.properties as { id?: string; name?: string; cluster_id?: number } | undefined;
       const geometry = feature?.geometry;
+      /* UNE PASTILLE : << un appui ou un zoom les separe >>. */
+      if (props?.cluster_id !== undefined && geometry?.type === 'Point') {
+        const center = geometry.coordinates as [number, number];
+        const ouvrir = (zoom: number) => cameraRef.current?.easeTo({ center, zoom, duration: 500 });
+        poiRef.current?.getClusterExpansionZoom(props.cluster_id).then(
+          (z) => ouvrir(Math.max(z, ZOOM_ADRESSES) + 0.3),
+          () => ouvrir(ZOOM_GROUPE_MAX + 1),
+        );
+        return;
+      }
       if (!props?.id || !geometry || geometry.type !== 'Point') return;
       const [lon, lat] = geometry.coordinates as [number, number];
       setSelectedPlace({
@@ -2867,6 +2990,17 @@ ${t(`report.badge_${report.kind}`)}`,
     [navigating],
   );
 
+  /** << Nouvelle destination : effacer entierement l'ancienne navigation >> — document « 11 corrections »,
+   * 2.4. La session efface le trace et ses calculs ; voici ce que cet ecran en retenait. */
+  const oublierTrajet = useCallback(() => {
+    zonesIncidentsRef.current = [];
+    incidentsIgnoresRef.current.clear();
+    setAltsDepart([]);
+    setAltNav([]);
+    setAltNavChoisi(null);
+    setTerreNav(null);
+  }, []);
+
   /** Deviation confirmee : la destination change, l'ancienne est mise de cote. */
   const confirmDetour = useCallback(
     (nom: string | null) => {
@@ -2874,6 +3008,7 @@ ${t(`report.badge_${report.kind}`)}`,
       // La destination d'origine n'est memorisee qu'au PREMIER detour : s'arreter deux fois en
       // chemin ne doit pas faire oublier ou l'on allait.
       setOriginalDestination((actuelle) => actuelle ?? navDestination);
+      oublierTrajet();
       setNavDestination({ ...detourPoint, emoji: '📍' });
       // Pas d'itineraire pre-calcule : la session en demande un depuis l'endroit exact ou l'on
       // se trouve, comme pour un detour choisi dans la recherche.
@@ -2887,6 +3022,7 @@ ${t(`report.badge_${report.kind}`)}`,
   /** Retour a la destination initiale, apres un detour. */
   const resumeOriginalRoute = useCallback(() => {
     if (!originalDestination) return;
+    oublierTrajet();
     setNavDestination(originalDestination);
     setNavInitialRoute(null);
     setOriginalDestination(null);
@@ -2906,10 +3042,13 @@ ${t(`report.badge_${report.kind}`)}`,
     };
   }, [navigating, voiceGuidanceEnabled, lang, t]);
 
+  const queryClient = useQueryClient();
   const onPlaceSaved = useCallback(() => {
     setAddPlaceCoords(null);
+    /* << Rafraichir apres chaque nouvel enregistrement >> : la carte garde ses adresses cinq minutes. */
+    for (const queryKey of [['poi'], ['poi-vip']]) void queryClient.invalidateQueries({ queryKey });
     setToast(t('addPlace.success'));
-  }, [t]);
+  }, [t, queryClient]);
 
   /* ------------------------------------------------------------------ */
   /* Recherche : selection d'un resultat, ouverture de la fiche du lieu   */
@@ -3005,9 +3144,13 @@ ${t(`report.badge_${report.kind}`)}`,
     }
     /* QUI PART << AVEC BOUCHON >> L'A CHOISI : on ne le detournera pas trente secondes plus tard.
      * Qui part sur le conseille garde la zone en memoire : un recalcul ne l'y ramenera pas. */
-    const avec = previewRoutes.find((r) => r.incident)?.incident;
     incidentsIgnoresRef.current = new Set(chosen?.incident?.ids ?? []);
-    zonesIncidentsRef.current = avec && !chosen?.incident ? avec.zones : [];
+    zonesIncidentsRef.current = previewRoutes
+      .filter((r) => r !== chosen && r.incident && !r.incident.ids.some((id) => incidentsIgnoresRef.current.has(id)))
+      .flatMap((r) => r.incident!.zones)
+      .slice(0, 8);
+    /* Les autres trajets du depart restent proposes en route. Jamais celui qui passe sous l'eau. */
+    setAltsDepart(previewRoutes.filter((r) => r !== chosen && r.incident?.raison !== 'flood'));
     setNavDestination(destinationNavDepuis(selectedPlace));
     setNavInitialRoute(chosen);
     // La duree ANNONCEE au depart est retenue ici, pas relue a l'arrivee : un recalcul en
@@ -3017,11 +3160,81 @@ ${t(`report.badge_${report.kind}`)}`,
       ? { at: Date.now(), estimateS: chosen.durationS, distanceM: chosen.distanceM }
       : { at: Date.now(), estimateS: 0, distanceM: 0 };
     setTripSummary(null);
+    void autoriserNotifications(t('nav.canalGuidage'));
     setNavigating(true);
     closeSheet();
-  }, [selectedPlace, previewRoutes, selectedRouteIndex, closeSheet, tunisia.unlocked]);
+  }, [selectedPlace, previewRoutes, selectedRouteIndex, closeSheet, tunisia.unlocked, t]);
+
+  /* ---------------- le guidage survit a l'application ---------------- */
+
+  /* Ecrit au depart, a chaque changement de destination, puis chaque minute ; efface a la fin. */
+  const repriseLueRef = useRef(false);
+  const reprisRef = useRef(false);
+  useEffect(() => {
+    if (!navigating || !navDestination) {
+      /* Au tout premier rendu, rien n'a encore ete repris : ne pas effacer ce qu'on va lire. */
+      if (repriseLueRef.current) oublierGuidage();
+      return;
+    }
+    const noter = () => noterGuidage(navDestination, routeMode);
+    if (reprisRef.current) reprisRef.current = false;
+    else noter();
+    return toutesLes(SIGNE_DE_VIE_MS, noter);
+  }, [navigating, navDestination, routeMode]);
+  useEffect(() => {
+    const g = lireGuidage<DestinationNav>();
+    repriseLueRef.current = true;
+    if (!g) {
+      oublierGuidage();
+      /* Android peut avoir garde le service d'un guidage dont le processus a disparu. */
+      void stopNavigationService();
+      return;
+    }
+    /* EFFACE AVANT DE REPRENDRE, et reinscrit au bout d'une minute : si c'est ce guidage qui a fait
+     * planter l'application, elle ne replantera pas a chaque ouverture. */
+    oublierGuidage();
+    reprisRef.current = true;
+    setRouteMode(g.mode as RouteMode);
+    setNavDestination(g.destination);
+    /* Pas de trajet pret : la session en demande un depuis l'endroit ou l'on se trouve. */
+    setNavInitialRoute(null);
+    setNavigating(true);
+    setToast(t('nav.reprise'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Le prochain signalement devant nous, pour la notification. */
+  const signalementDevant = useMemo(() => {
+    if (!navigating || !positionsSurTrace) return null;
+    let proche: { kind: ReportKind; distanceM: number } | null = null;
+    for (const r of liveReports) {
+      const d = (positionsSurTrace.get(r.id)?.distanceDepuisDepart ?? -1) - avanceSurTraceM;
+      if (d > 0 && d <= perimetreM(voieRapideRef.current) && (!proche || d < proche.distanceM)) proche = { kind: r.kind, distanceM: d };
+    }
+    return proche;
+  }, [navigating, positionsSurTrace, liveReports, avanceSurTraceM]);
+  const manoeuvre = nav.nextManeuver ?? nav.currentManeuver;
+  useNotificationNav(
+    navigating,
+    nav.route && nav.remaining && manoeuvre
+      ? texteNotification({
+          fleche: maneuverArrow(manoeuvre.type),
+          distanceM: nav.distanceToNextManeuverM ?? nav.remaining.distanceM,
+          consigne: localizedInstruction(manoeuvre, lang),
+          resteM: nav.remaining.distanceM,
+          resteS: nav.remaining.durationS,
+          maintenant: new Date(),
+          motArrivee: t('nav.etaLong'),
+          signalement: signalementDevant
+            ? { texte: `${REPORT_EMOJI[signalementDevant.kind]} ${t(`report.${signalementDevant.kind}`)}`, distanceM: signalementDevant.distanceM }
+            : null,
+        })
+      : null,
+  );
 
   const stopNavigation = useCallback(() => {
+    setAltsDepart([]);
+    setTerreNav(null);
     setStepsOpen(false);
     setNavSearchOpen(false);
     setNavSearchMenuOpen(false);
@@ -3149,6 +3362,11 @@ ${t(`report.badge_${report.kind}`)}`,
         const [o, s, e, n] = [Math.floor(b[0] * 100), Math.floor(b[1] * 100), Math.ceil(b[2] * 100), Math.ceil(b[3] * 100)];
         const z: [number, number, number, number] = [o / 100, s / 100, e / 100, n / 100];
         if (zoom >= 12) setVueSens((p) => (p && p.every((v, i) => v === z[i]) ? p : z));
+        /* Un demi-zoom d'avance : les symboles sont la quand on arrive. */
+        if (zoom >= ZOOM_VIP - 0.5) {
+          const proche = zoom >= ZOOM_ADRESSES - 0.5;
+          setZoneLieux((p) => (p && p.proche === proche && p.bbox.every((v, i) => v === z[i]) ? p : { bbox: z, proche }));
+        }
       }
       const bearing = event.nativeEvent.bearing ?? 0;
       // On ne re-rend que si l'orientation a REELLEMENT change : une carte immobile emet
@@ -3271,6 +3489,7 @@ ${t(`report.badge_${report.kind}`)}`,
       /* LE DETOUR PORTE SA PHOTO LUI AUSSI : une station-service choisie en route est une
        * destination comme une autre, et sa page 3 ecrit << Fonctionne pour TOUTES les
        * adresses >>. */
+      oublierTrajet();
       setNavDestination(destinationNavDepuis(raw));
       // Pas d'itineraire pre-calcule : la session en demande un nouveau depuis l'endroit
       // exact ou l'on se trouve.
@@ -3308,6 +3527,8 @@ ${t(`report.badge_${report.kind}`)}`,
       [followMode, mapW, mapH, navPadding.left, navPadding.top],
     ),
   });
+
+  voieRapideRef.current = classeRoute === 'motorway' || classeRoute === 'trunk';
 
   /* `routeAnchorId` : couche sous laquelle l'itineraire se glisse, pour que les panneaux et les
    * numeros de route (A1, RN5, nom de wilaya) restent lisibles PAR-DESSUS le trace — point 3 du
@@ -3665,8 +3886,8 @@ ${t(`report.badge_${report.kind}`)}`,
             filter={['==', ['get', 'kind'], 'alt']}
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              /* Le trajet << avec bouchon >> est rouge la ou il quitte le conseille. */
-              'line-color': ['case', ['==', ['get', 'incident'], true], '#D32F2F', routeColors.alt] as unknown as string,
+              /* Le trajet concerne prend la couleur de sa cause la ou il quitte le conseille. */
+              'line-color': ['case', ['!=', ['coalesce', ['get', 'couleur'], ''], ''], ['get', 'couleur'], routeColors.alt] as unknown as string,
               'line-width': selonZoom('alternatif') as unknown as LineWidth,
               /* `== true` ET NON `['get', 'estompe']` SEUL. Sur un trace qui ne porterait pas la
                  propriete, `get` rend `null`, et une condition nulle fait refuser l'expression a
@@ -3711,7 +3932,7 @@ ${t(`report.badge_${report.kind}`)}`,
               /* COULEUR UNIE, PLUS AUCUN DEGRADE — 20 decembre. La source ne porte plus que
                  ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
                  et une expression refusee ne peut plus emporter le trace entier. */
-              'line-color': routeColors.casing,
+              'line-color': altChoisi ? GRIS_ACTUEL : routeColors.casing,
               /* Dans la vue de choix le document ne veut qu'un contour BLANC : la bordure sombre se
                  cache alors exactement sous le trace. */
               'line-width': vueChoix ? (selonZoom('principal') as unknown as LineWidth) : ROUTE_WIDTH([2.5, 4, 8.5, 12, 16.5]),
@@ -3739,11 +3960,53 @@ ${t(`report.badge_${report.kind}`)}`,
               /* COULEUR UNIE, PLUS AUCUN DEGRADE — 20 decembre. La source ne porte plus que
                  ce qui reste a parcourir : il n'y a donc rien a effacer derriere le vehicule,
                  et une expression refusee ne peut plus emporter le trace entier. */
-              'line-color': routeColors.main,
+              /* << Le trajet touche passe en bleu epais, l'actuel passe en gris. >> */
+              'line-color': altChoisi ? GRIS_ACTUEL : routeColors.main,
               'line-width': vueChoix ? (selonZoom('principal') as unknown as LineWidth) : ROUTE_WIDTH([1.5, 2.5, 6, 9, 13]),
             }}
           />
         </GeoJSONSource>
+
+        {/* LES ALTERNATIFS EN NAVIGATION — correction 9 : << en traits fins et clairs (bleu clair ; orange
+            pointille pour un trajet "A verifier") >>. Deux couches pour les pointilles : MapLibre ne sait
+            pas les faire dependre de la donnee. */}
+        {navigating ? (
+          <GeoJSONSource
+            key={`alts-nav-${routeAnchorId ?? 'dessus'}`}
+            id="alts-nav"
+            data={altsGeoJson}
+            onPress={onAltPress}
+            hitbox={{ top: 30, right: 30, bottom: 30, left: 30 }}
+          >
+            <Layer
+              id="alts-nav-contour"
+              type="line"
+              source="alts-nav"
+              beforeId={routeAnchorId}
+              filter={['!=', ['get', 'douteux'], true]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': '#FFFFFF', 'line-width': ['case', ['==', ['get', 'choisi'], true], 13, vueAlts ? 9 : 7] as unknown as number, 'line-opacity': 0.9 }}
+            />
+            <Layer
+              id="alts-nav-trait"
+              type="line"
+              source="alts-nav"
+              beforeId={routeAnchorId}
+              filter={['!=', ['get', 'douteux'], true]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': ['get', 'couleur'] as unknown as string, 'line-width': ['case', ['==', ['get', 'choisi'], true], 9, vueAlts ? 6 : 4.5] as unknown as number }}
+            />
+            <Layer
+              id="alts-nav-douteux"
+              type="line"
+              source="alts-nav"
+              beforeId={routeAnchorId}
+              filter={['==', ['get', 'douteux'], true]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{ 'line-color': ORANGE_DOUTEUX, 'line-width': vueAlts ? 6 : 4.5, 'line-dasharray': [0.4, 1.9] }}
+            />
+          </GeoJSONSource>
+        ) : null}
 
         {/* LES BOUCHONS, PAR-DESSUS LE TRACE — 20 decembre. Montes APRES la source du trace
             pour passer au-dessus de lui, et sous les symboles et la fleche (meme ancrage).
@@ -3856,79 +4119,105 @@ ${t(`report.badge_${report.kind}`)}`,
             destination, donc dessous — un radar ou une alerte ne doit jamais passer derriere
             le pictogramme d'une boulangerie. Le nom n'apparait qu'en zoom rapproche, sinon la
             carte devient illisible. */}
+        {/* << Ne pas dupliquer un lieu deja dessine par OpenStreetMap au meme endroit : afficher l'adresse
+            WIN seulement. >> Ces couches existent deja dans le fond ; on n'en change que le filtre. */}
+        {typeof mapStyle === 'object'
+          ? COUCHES_LIEUX.map((id) => {
+              const couche = mapStyle.layers.find((l) => l.id === id);
+              if (!couche || !('filter' in couche) || !('source' in couche)) return null;
+              return (
+                <Layer
+                  key={id}
+                  id={id}
+                  type="symbol"
+                  source={couche.source as string}
+                  source-layer="poi"
+                  filter={sansDoublons(couche.filter, lieuxWin.adresses) as never}
+                />
+              );
+            })
+          : null}
+        {/* LES ADRESSES ORDINAIRES : symbole au zoom 15, nom au zoom 16, pastille quand ils se touchent. */}
         <GeoJSONSource
+          ref={poiRef}
           id="poi"
-          data={poiGeoJson}
+          data={lieuxWin.ordinaires}
           onPress={onPoiPress}
           hitbox={{ top: 12, right: 12, bottom: 12, left: 12 }}
+          cluster
+          clusterRadius={RAYON_GROUPE}
+          clusterMinPoints={2}
+          clusterMaxZoom={ZOOM_GROUPE_MAX}
         >
-          {/* Lieux VIP : halo dore et visibles des le zoom 11, bien avant les autres lieux —
-              c'est la contrepartie du service VIP. */}
           <Layer
-            id="poi-vip-halo"
+            id="poi-groupe"
             type="circle"
             source="poi"
-            minzoom={11}
-            filter={['==', ['get', 'partner'], true]}
-            paint={{
-              'circle-radius': 14,
-              'circle-color': colors.gold,
-              'circle-opacity': 0.35,
-              'circle-stroke-width': 2,
-              'circle-stroke-color': colors.goldDeep,
-            }}
+            minzoom={ZOOM_ADRESSES}
+            filter={['has', 'point_count']}
+            paint={{ 'circle-radius': 17, 'circle-color': '#1C5FB8', 'circle-stroke-width': 3, 'circle-stroke-color': '#FFFFFF' }}
           />
           <Layer
-            id="poi-vip-icon"
+            id="poi-groupe-nombre"
             type="symbol"
             source="poi"
-            minzoom={11}
-            filter={['==', ['get', 'partner'], true]}
+            minzoom={ZOOM_ADRESSES}
+            filter={['has', 'point_count']}
             layout={{
-              /* UNE IMAGE, PAS UN EMOJI EN TEXTE : voir imageLieu. Pose en `text-field`, il
-                 n'etait jamais dessine, et le halo dore restait vide au milieu. */
-              'icon-image': ['get', 'picto'],
-              'icon-size': 1,
-              'icon-allow-overlap': true,
+              'text-field': ['to-string', ['get', 'point_count']],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': 14,
+              'text-allow-overlap': true,
             }}
+            paint={{ 'text-color': '#FFFFFF' }}
           />
           <Layer
             id="poi-icon"
             type="symbol"
             source="poi"
-            minzoom={13}
-            filter={['!=', ['get', 'partner'], true]}
+            minzoom={ZOOM_ADRESSES}
+            filter={['!', ['has', 'point_count']]}
             layout={{
-              /* Meme correction que la couche VIP ci-dessus. */
+              /* UNE IMAGE, PAS UN EMOJI EN TEXTE : voir imageLieu. */
               'icon-image': ['get', 'picto'],
               'icon-size': 1,
-              /* Ils peuvent, EUX, se masquer entre eux : une rue commercante en aligne vingt,
-                 et vingt pictogrammes superposes ne se lisent pas. Un signalement, lui, garde
-                 `allow-overlap` — c'est une alerte, pas un decor. */
-              'icon-allow-overlap': false,
+              /* Toute adresse validee se montre : ce sont les pastilles qui desencombrent. */
+              'icon-allow-overlap': true,
             }}
           />
           <Layer
             id="poi-label"
             type="symbol"
             source="poi"
-            minzoom={15.5}
-            layout={{
-              'text-field': ['get', 'name'],
-              // Meme raison que pour l'etiquette de duree : sans police declaree, le nom du
-              // lieu n'est jamais dessine, la police par defaut de MapLibre etant absente du
-              // serveur de tuiles.
-              'text-font': ['Noto Sans Regular'],
-              'text-size': 10.5,
-              'text-offset': [0, 1.1],
-              'text-anchor': 'top',
-              'text-max-width': 8,
-            }}
-            paint={{
-              'text-color': colors.text,
-              'text-halo-color': colors.surface,
-              'text-halo-width': 1.6,
-            }}
+            minzoom={ZOOM_NOMS}
+            filter={['!', ['has', 'point_count']]}
+            layout={ETIQUETTE_LIEU}
+            paint={{ 'text-color': colors.text, 'text-halo-color': colors.surface, 'text-halo-width': 1.6 }}
+          />
+        </GeoJSONSource>
+
+        {/* LES PARTENAIRES VIP : << meme symbole avec un lisere dore >>, des le zoom 13, jamais regroupes.
+            Le halo et l'etoile sont dans l'image, comme sur la maquette. */}
+        <GeoJSONSource
+          id="poi-vip"
+          data={lieuxWin.vip}
+          onPress={onPoiPress}
+          hitbox={{ top: 12, right: 12, bottom: 12, left: 12 }}
+        >
+          <Layer
+            id="poi-vip-icon"
+            type="symbol"
+            source="poi-vip"
+            minzoom={ZOOM_VIP}
+            layout={{ 'icon-image': ['get', 'picto'], 'icon-size': 1, 'icon-allow-overlap': true }}
+          />
+          <Layer
+            id="poi-vip-label"
+            type="symbol"
+            source="poi-vip"
+            minzoom={ZOOM_NOMS}
+            layout={ETIQUETTE_LIEU}
+            paint={{ 'text-color': colors.text, 'text-halo-color': colors.surface, 'text-halo-width': 1.6 }}
           />
         </GeoJSONSource>
 
@@ -4092,6 +4381,19 @@ ${t(`report.badge_${report.kind}`)}`,
             compacte={placement.compacte || vueLointaine}
           />
         ))}
+        {navigating
+          ? altsVisibles.map((a) => (
+              <PastilleAlternatif
+                key={`pastille-${a.rang}-${a.pastille[0]}-${a.pastille[1]}-${a.rang === altNavChoisi}`}
+                id={`pastille-alt-${a.rang}`}
+                point={a.pastille}
+                ecartS={a.ecartS}
+                aVerifier={a.route.surface?.aVerifier === true}
+                choisi={a.rang === altNavChoisi}
+                onPress={() => toucherAlternatif(a.rang)}
+              />
+            ))
+          : null}
         {pinPhoto && navDestination ? (
           <PinPhotoDestination
             lat={navDestination.lat}
@@ -4230,9 +4532,32 @@ ${t(`report.badge_${report.kind}`)}`,
           onShowSteps={() => setStepsOpen(true)}
           onOverview={showRouteOverview}
           altEnCours={altNavEnCours}
-          trajetChoisi={trajetChoisi}
-          onAnnulerTrajet={() => setAltNavChoisi(null)}
-          onPrendreTrajet={prendreCeTrajet}
+          panneau={
+            altChoisi ? (
+              <BandeauOuiNon
+                rang={altChoisi.rang}
+                durationS={resteS + altChoisi.ecartS}
+                ecartS={altChoisi.ecartS}
+                occupe={altNavEnCours}
+                onNon={() => setAltNavChoisi(null)}
+                onOui={() => void prendreAlternatif(altChoisi)}
+              />
+            ) : vueChoix && nav.remaining ? (
+              <BandeauAutresTrajets
+                actuelS={resteS}
+                arrivee={formatClock24(new Date(Date.now() + resteS * 1000))}
+                autres={altsVisibles.map((a) => ({
+                  rang: a.rang,
+                  durationS: resteS + a.ecartS,
+                  ecartS: a.ecartS,
+                  aVerifier: a.route.surface?.aVerifier === true,
+                }))}
+                fermeA={altsFermeA}
+                onChoisir={toucherAlternatif}
+                onFermer={resumeFollow}
+              />
+            ) : null
+          }
           onRecenter={resumeFollow}
           // La fleche quitte le guidage et ramene a l'ecran de depart, comme « Fin » : elle
           // ouvrait jusqu'ici la fiche du lieu, qui est fermee pendant le guidage — donc rien
@@ -4607,6 +4932,16 @@ ${t(`report.badge_${report.kind}`)}`,
         }}
         onFermer={() => setTerreOuverte(false)}
       />
+      {/* LA MEME MISE EN GARDE, INCHANGEE, pour un alternatif touche en roulant. */}
+      <FeuilleRouteDeTerre
+        trajet={altTerre && navigating ? { ...altTerre.route, durationS: resteS + altTerre.ecartS } : null}
+        goudronne={nav.route ? { ...nav.route, durationS: resteS } : null}
+        onGoudronne={() => setTerreNav(null)}
+        onYAller={() => {
+          if (altTerre) void prendreAlternatif(altTerre);
+        }}
+        onFermer={() => setTerreNav(null)}
+      />
 
       {/* LES ECRANS DU SENS INTERDIT — voir components/SensInterdit.tsx. */}
       {barree && !incidents.annonce ? (
@@ -4624,9 +4959,6 @@ ${t(`report.badge_${report.kind}`)}`,
           onAnnuler={incidents.annuler}
           onFermer={incidents.fermer}
         />
-      ) : null}
-      {bandeauSens && !incidents.annonce && !barree ? (
-        <BandeauSensPris haut={(navBounds.bannerBottom || insets.top) + spacing.sm} onFin={fermerBandeauSens} />
       ) : null}
       <FeuilleSensSignale
         signalement={signalementSens}

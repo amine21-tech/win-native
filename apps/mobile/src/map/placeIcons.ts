@@ -76,6 +76,9 @@ export function emojiForPlace(place: Pick<SelectedPlace, 'category' | 'osmKey' |
  * sont du React Native ordinaire, rendu par la police du systeme, qui a les emoji. C'est la
  * CARTE qui ne les a pas.
  */
-export function imageLieu(categorie: PlaceCategory | null | undefined): string {
-  return `lieu-${categorie && categorie in CATEGORY_EMOJI ? categorie : 'autre'}`;
+export function imageLieu(categorie: PlaceCategory | null | undefined, nom = '', vip = false): string {
+  const cle = categorie && categorie in CATEGORY_EMOJI ? categorie : 'autre';
+  /* La boulangerie a son symbole sur la maquette sans etre une categorie : son nom la designe. */
+  const boulangerie = cle === 'commerce' && /boulang|bakery|مخبز|خباز/i.test(nom);
+  return `lieu-${boulangerie ? 'boulangerie' : cle}${vip ? '-vip' : ''}`;
 }

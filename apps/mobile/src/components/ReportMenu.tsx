@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReportKind } from '../shared';
 import { menuEmoji, REPORT_BADGE, SECTIONS_MENU } from '../reports/kinds';
+import { SACS_POUBELLE } from '../map/pictos';
 import {
   ECART_INTERNE,
   ECART_RANGEES,
@@ -250,6 +251,8 @@ export function ReportMenu({ visible, onClose, onPick, onSensInterdit, colors, e
                       {kind === 'radar' ? (
                         // Un dessin plutot qu'un emoji : voir RadarIcon.
                         <RadarIcon size={26} />
+                      ) : kind === 'waste' ? (
+                        <Image source={SACS_POUBELLE} style={styles.sacs} resizeMode="contain" />
                       ) : (
                         <Text style={styles.emoji}>{menuEmoji(kind)}</Text>
                       )}
@@ -448,6 +451,7 @@ const styles = StyleSheet.create({
    * coup d'oeil, et la retrecir couterait plus que les quelques points gagnes. Ce sont les deux
    * lignes de texte qui maigrissent. */
   emoji: { fontSize: TAILLE_EMOJI },
+  sacs: { width: TAILLE_EMOJI * 1.15, height: TAILLE_EMOJI * 1.3 },
   itemLabel: { fontSize: TAILLE_LIBELLE, fontWeight: '800' as const, marginTop: 0 },
   itemSub: { fontSize: TAILLE_SOUS, textAlign: 'center', lineHeight: LIGNE_SOUS },
   /* Le badge deborde du coin : pose a l'interieur, il se confondrait avec le contenu ; a cheval

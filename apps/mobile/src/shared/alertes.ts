@@ -53,11 +53,10 @@ export const ORDRE_AFFICHAGE: readonly TypeAlerte[] = ['fire', 'weather', 'event
 /**
  * Duree d'affichage d'une banniere, en millisecondes.
  *
- * Douze secondes, valeur du client. L'ancien bandeau saisonnier en durait dix ; l'ecart est
- * mince mais il compte, parce que la banniere meteo porte desormais une liste de wilayas a
- * lire en plus du message.
+ * Dix secondes, document << 11 corrections >>, correction 10. Elle en durait douze ; une croix la
+ * ferme desormais plus tot.
  */
-export const DUREE_BANNIERE_MS = 12_000;
+export const DUREE_BANNIERE_MS = 10_000;
 
 /**
  * Au-dela, la derniere reponse du serveur gardee hors ligne n'est plus montree.

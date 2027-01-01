@@ -1,11 +1,13 @@
+import { apres } from '../utils/minuterie';
 import { speakGuidance, stopSpeaking } from '../speech/voice';
 import { clipDistance, clipManoeuvre, type CleVoix } from '../speech/voixKab';
-import { memeDebut, suivre, SUIVI_NEUF, type Suivi } from './horsTrajet';
+import { memeDebut, suivre, SUIVI_NEUF, type Releve, type Suivi } from './horsTrajet';
+import { envoyerJournal, noter, noterDuree } from './journalTrajet';
+import { commencer, GARDE_NEUVE, juger, positionVue, terminer, type Garde, type Raison } from './recalcul';
 import { EST_SORTIE } from './manoeuvreRatee';
 import {
+  phraseItineraireQuitte,
   phraseItineraireRecalcule,
-  phraseSortieRatee,
-  phraseVirageManque,
 } from './instructions';
 import { useSpokenLanguage } from '../speech/useSpokenLanguage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,11 +34,8 @@ type Coords = { lat: number; lon: number };
 
 /* A-T-ON QUITTE LE TRAJET ? La reponse vit dans horsTrajet.ts depuis le 29 decembre, hors de React :
  * elle est faite de seuils, et des seuils se reglent au simulateur, pas a la relecture. */
-/* Six secondes, et non quatre (point 10E du client, 27 octobre : « anti-boucle »). Le client
- * veut un recalcul tres reactif ; le revers est qu'un trajet mal engage pourrait se recalculer
- * en chaine, chaque nouveau trace etant aussitot juge abandonne. Six secondes laissent au
- * conducteur le temps de s'engager vraiment sur le trajet propose avant qu'on en doute. */
-const RECALC_COOLDOWN_MS = 6_000;
+/* L'ANTI-BOUCLE ET LES SIX RAISONS VIVENT DANS recalcul.ts : tout changement de trajet passe par
+ * `demanderRecalcul`, plus bas, et par rien d'autre. */
 
 /** Au-dela, la pastille de recalcul est forcement bloquee : voir le `useEffect` qui s'en sert. */
 const PLAFOND_RECALCUL_MS = 25_000;
@@ -166,8 +165,7 @@ export function useNavigationSession(params: {
    */
   useEffect(() => {
     if (!recalculating) return;
-    const minuteur = setTimeout(() => setRecalculating(false), PLAFOND_RECALCUL_MS);
-    return () => clearTimeout(minuteur);
+    return apres(PLAFOND_RECALCUL_MS, () => setRecalculating(false));
   }, [recalculating]);
   /**
    * Le recalcul dure-t-il ANORMALEMENT longtemps ? (point 15.A du client : trois secondes.)
@@ -197,7 +195,14 @@ export function useNavigationSession(params: {
   const suiviRef = useRef<Suivi>(SUIVI_NEUF);
   /** La manoeuvre dont on a deja dit qu'elle etait ratee. */
   const rateeDiteRef = useRef<Route['maneuvers'][number] | null>(null);
-  const lastRecalcAtRef = useRef(0);
+  /** Qui a le droit de recalculer maintenant — voir recalcul.ts. */
+  const gardeRef = useRef<Garde>(GARDE_NEUVE);
+  /** Chaque calcul prend un numero ; une reponse dont le numero est passe ne touche plus a rien. */
+  const numeroRef = useRef(0);
+  /** Distance au trace et progression de la derniere mesure, pour le journal. */
+  const releveRef = useRef<Releve | null>(null);
+  const positionRef = useRef(position);
+  positionRef.current = position;
   /* L'annonce de sortie ratee est prononcee depuis le suivi, qui tourne hors du rendu React.
    * Elle a donc besoin de la langue parlee et du reglage de voix par REFERENCE : les lire
    * directement figerait les valeurs du premier rendu pour toute la navigation. */
@@ -250,8 +255,12 @@ export function useNavigationSession(params: {
    * `memeDebut` : ce trajet commence exactement comme celui qu'il remplace. Le conducteur ne doit
    * alors rien voir ni entendre — ni la consigne de depart redite, ni le prochain virage annonce
    * une deuxieme fois.
+   *
+   * `enChemin` : ce trajet a commence ailleurs, et l'on s'y trouve deja au milieu — le trajet remis par
+   * « Annuler », un alternatif du depart. Il se reprend la ou l'on est : sans cela la voix redisait
+   * << dirigez-vous vers le nord >> a quarante kilometres du point de depart.
    */
-  const applyRoute = useCallback((next: Route | null, memeDebut = false) => {
+  const applyRoute = useCallback((next: Route | null, memeDebut = false, enChemin = false) => {
     const annonce = announcedForRef.current;
     const deja = memeDebut && annonce.index === maneuverIndexRef.current + 1 ? annonce.stage : 0;
     setRoute(next);
@@ -261,7 +270,21 @@ export function useNavigationSession(params: {
     segmentHintRef.current = undefined;
     suiviRef.current = SUIVI_NEUF;
     announcedForRef.current = memeDebut ? { index: 1, stage: deja } : { index: -1, stage: 0 };
-    departureSaidRef.current = memeDebut;
+    departureSaidRef.current = memeDebut || enChemin;
+    /* TOUT DE SUITE, et non au rendu suivant : une position recue entre les deux se mesurait contre
+     * l'ancien trace, et pouvait redemander un recalcul que l'on venait de faire. */
+    routeRef.current = next;
+    maneuverIndexRef.current = 0;
+    engagementRef.current = ENGAGEMENT_NEUF;
+    const ici = positionRef.current;
+    if (!enChemin || !next || !ici) return;
+    const ou = locateOnRoute([ici.lon, ici.lat], next.geometry);
+    const index = Math.max(0, next.maneuvers.findLastIndex((m) => m.shapeIndex <= ou.segmentIndex));
+    segmentHintRef.current = ou.segmentIndex;
+    maneuverIndexRef.current = index;
+    setManeuverIndex(index);
+    setTraveledM(traveledMeters(next, ou));
+    setProgress(ou);
   }, []);
 
   /** `premier` : le calcul de depart. Les recalculs en roulant, eux, sont presses — voir
@@ -279,8 +302,15 @@ export function useNavigationSession(params: {
      * ferait donc clignoter le bandeau sans explication — ce qui est precisement le contraire
      * de << discretement >>.
      */
-    async (from: Coords, premier = false, allure: 'visible' | 'discret' | 'muet' = 'visible', ancien: Route | null = routeRef.current) => {
-      if (!destination) return;
+    async (
+      from: Coords,
+      premier = false,
+      allure: 'visible' | 'discret' | 'muet' = 'visible',
+      ancien: Route | null = routeRef.current,
+    ): Promise<boolean> => {
+      if (!destination) return false;
+      const numero = ++numeroRef.current;
+      const perime = () => numero !== numeroRef.current;
       /* TROIS ALLURES. `visible` : le depart, et une manoeuvre vraiment ratee — le conducteur attend
        * une explication. `muet` : un blocage confirme devant ; son bandeau le dira. `discret` : on
        * semble avoir quitte le trajet, sans en etre sur. << Comparer le nouveau trajet a l'ancien. Si
@@ -327,6 +357,9 @@ export function useNavigationSession(params: {
           blocage: evitement.blocage,
           zones: evitement.zones,
         });
+        /* UNE AUTRE DESTINATION, OU LE CHOIX DU CONDUCTEUR, EST PASSE ENTRE-TEMPS : cette reponse parle
+         * d'un trajet qui n'existe plus. Elle le ramenait sur l'ancien. */
+        if (perime()) return false;
         setError(false);
         const pareil = !premier && ancien !== null && memeDebut(primary, ancien);
         applyRoute(primary, pareil);
@@ -340,17 +373,32 @@ export function useNavigationSession(params: {
           setTimeout(() => setRecalculating(false), 60);
         }
         if (!premier && !pareil && voiceRef.current) {
-          speakGuidance(
-            phraseItineraireRecalcule(spokenLangRef.current),
-            spokenLangRef.current,
-            ['itineraireRecalcule'],
-            langueAppRef.current,
-          );
+          /* << A chaque recalcul, la cause est annoncee. >> Une manoeuvre ratee s'est deja dite avant le
+           * calcul ; un trajet quitte sans qu'on en soit sur se dit ici, une fois la reponse connue. Un
+           * blocage (`muet`) a son propre bandeau et sa propre phrase. */
+          if (allure === 'visible') {
+            speakGuidance(
+              phraseItineraireRecalcule(spokenLangRef.current),
+              spokenLangRef.current,
+              ['itineraireRecalcule'],
+              langueAppRef.current,
+            );
+          } else if (allure === 'discret') {
+            speakGuidance(
+              phraseItineraireQuitte(spokenLangRef.current),
+              spokenLangRef.current,
+              ['itineraireRecalcule'],
+              langueAppRef.current,
+            );
+          }
         }
+        return true;
       } catch {
-        setError(true);
+        if (!perime()) setError(true);
+        return false;
       } finally {
         if (lenteur) clearTimeout(lenteur);
+        if (perime()) return false;
         setRecalculLent(false);
         if (allure === 'visible') setRecalculating(false);
         else if (lenteurDite.current) setRecalculating(false);
@@ -359,6 +407,73 @@ export function useNavigationSession(params: {
     },
     [destination, mode, lang, applyRoute],
   );
+
+  /**
+   * LA SEULE PORTE PAR LAQUELLE LE TRAJET CHANGE EN ROULANT — document « 11 corrections », 2.2.
+   *
+   * Deux facons de changer : calculer depuis ici (`allure`), ou appliquer un trajet deja calcule
+   * (`pret`) — le detour que le serveur a trouve, l'alternatif que le conducteur a choisi. Rend `false`
+   * quand la demande est refusee ; l'appelant la reposera s'il y a lieu. Chaque demande s'ecrit.
+   */
+  const demanderRecalcul = useCallback(
+    (
+      raison: Raison,
+      ou: Coords,
+      quoi: {
+        allure?: 'visible' | 'discret' | 'muet';
+        ancien?: Route | null;
+        pret?: Route;
+        /** `pret` part d'ailleurs, et l'on s'y trouve deja : voir applyRoute. */
+        enChemin?: boolean;
+        /** Un trajet de repli est deja a l'ecran : meme sans reseau, le trajet a change. */
+        dejaChange?: boolean;
+      } = {},
+    ): boolean => {
+      const t = Date.now();
+      const issue = juger(gardeRef.current, raison, t);
+      const le = new Date(t).toISOString();
+      noter({
+        le,
+        raison,
+        issue,
+        lat: Number(ou.lat.toFixed(5)),
+        lon: Number(ou.lon.toFixed(5)),
+        distanceM: releveRef.current ? Math.round(releveRef.current.distanceM) : null,
+        precisionM: Math.round(getAccuracyRef.current?.() ?? 0),
+        vitesseKmh: Math.round((getSpeedRef.current?.() ?? 0) * 3.6),
+        progressionM: releveRef.current ? Math.round(releveRef.current.avanceM) : null,
+        calculMs: quoi.pret ? 0 : null,
+        fois: 1,
+      });
+      if (issue !== 'accepte') return false;
+
+      const ancien = quoi.ancien === undefined ? routeRef.current : quoi.ancien;
+      if (quoi.pret) {
+        /* Un calcul encore en route ne doit pas revenir par-dessus. */
+        numeroRef.current += 1;
+        setRecalculating(false);
+        setRecalculLent(false);
+        setError(false);
+        applyRoute(quoi.pret, !quoi.enChemin && ancien !== null && memeDebut(quoi.pret, ancien), quoi.enChemin);
+        gardeRef.current = terminer(gardeRef.current, true, t);
+        return true;
+      }
+      gardeRef.current = commencer(gardeRef.current, t);
+      const numero = numeroRef.current + 1;
+      void loadRoute(ou, false, quoi.allure ?? 'visible', ancien).then((reussi) => {
+        if (numero !== numeroRef.current) return;
+        gardeRef.current = terminer(gardeRef.current, reussi || quoi.dejaChange === true, Date.now());
+        noterDuree(le, Date.now() - t);
+      });
+      return true;
+    },
+    [loadRoute, applyRoute],
+  );
+  const demanderRecalculRef = useRef(demanderRecalcul);
+  demanderRecalculRef.current = demanderRecalcul;
+
+  /** La demande passerait-elle ? Evite de faire calculer au serveur un detour qu'on refusera. */
+  const recalculPossible = useCallback((raison: Raison) => juger(gardeRef.current, raison, Date.now()) === 'accepte', []);
 
   /**
    * Prepare l'itineraire de repli d'une sortie, en silence (point 10C du client).
@@ -398,9 +513,8 @@ export function useNavigationSession(params: {
   preparerRepliRef.current = preparerRepli;
 
   // Changement de langue PENDANT le trajet : les consignes basculent tout de suite grace aux
-  // phrases locales (localizedInstruction), puis l'itineraire est recalcule depuis la position
-  // actuelle pour retrouver le texte detaille de Valhalla dans la nouvelle langue. Rien a faire
-  // en arabe : Valhalla ne le redige pas, les phrases sont toujours construites localement.
+  // phrases locales (localizedInstruction). Le trajet, lui, NE SE RECALCULE PLUS : ce n'est pas
+  // l'une des six raisons du document « 11 corrections ».
   /** Langue des annonces vocales : celle de l'application, ou le francais si le telephone n'a
    * pas la voix correspondante. Le TEXTE affiche, lui, reste toujours dans la langue choisie. */
   const spokenLang = useSpokenLanguage(lang);
@@ -417,34 +531,36 @@ export function useNavigationSession(params: {
    * la-bas, et lue plus tard encore — au retour d'un appel reseau, donc apres le rendu. */
   const voiceRef = useRef(false);
 
-  const narrationLang = lang === 'en' ? 'en' : 'fr';
-  const previousNarrationRef = useRef(narrationLang);
-  useEffect(() => {
-    if (previousNarrationRef.current === narrationLang) return;
-    previousNarrationRef.current = narrationLang;
-    if (active && position && destination && lang !== 'ar' && lang !== 'dz') void loadRoute(position);
-    // `position` volontairement hors dependances : seule la langue declenche ce recalcul.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [narrationLang]);
-
   // Demarrage / arret de la session, et RE-demarrage si la destination change en cours de route
   // (ex. l'utilisateur cherche une autre categorie via l'assistant vocal pendant la navigation
   // et choisit un nouveau lieu) — cle sur les coordonnees plutot que sur `active` seul, sinon un
   // changement de destination alors qu'on navigue deja (active reste `true`) ne se voyait jamais.
   // Volontairement PAS sur `position` : un seul calcul par destination, pas a chaque frappe GPS.
   useEffect(() => {
+    /* << NOUVELLE DESTINATION : effacer entierement l'ancienne navigation >> — trace, progression,
+     * repli prepare, calcul en cours, delais. Un calcul encore en route perd son numero ici. */
+    numeroRef.current += 1;
+    gardeRef.current = GARDE_NEUVE;
+    releveRef.current = null;
+    rateeDiteRef.current = null;
+    repliRef.current = { pour: null, route: null, enCours: false };
+    setRecalculating(false);
+    setRecalculLent(false);
+    setError(false);
+    if (routeRef.current) stopSpeaking();
     if (active && position && destination) {
       if (initialRouteRef.current) {
-        setError(false);
         applyRoute(initialRouteRef.current);
         initialRouteRef.current = null;
       } else {
+        applyRoute(null);
         void loadRoute(position, true);
       }
     }
     if (!active) {
       applyRoute(null);
       stopSpeaking();
+      void envoyerJournal();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, destination?.lat, destination?.lon]);
@@ -534,7 +650,7 @@ export function useNavigationSession(params: {
 
     /* A-T-ON QUITTE LE TRAJET ? — document << Recalcul fiable >>, point 3 : jamais sur un seul point. */
     const now = Date.now();
-    const { suivi, verdict } = suivre(
+    const { suivi, verdict, releve } = suivre(
       suiviRef.current,
       {
         lat: position.lat,
@@ -546,24 +662,31 @@ export function useNavigationSession(params: {
       },
       currentRoute,
     );
+    releveRef.current = releve ?? releveRef.current;
     if (verdict.etat === 'sur' || verdict.etat === 'doute') {
       suiviRef.current = suivi;
+      gardeRef.current = positionVue(gardeRef.current, verdict.etat === 'sur' && suivi.ecarts.length === 0);
       return;
     }
-    /* Trop tot apres le dernier recalcul : on garde ce que l'on sait, le point suivant conclura. */
-    if (now - lastRecalcAtRef.current <= RECALC_COOLDOWN_MS) return;
+    gardeRef.current = positionVue(gardeRef.current, false);
+    if (!recalculPossible('SORTIE_RATEE')) {
+      /* Refusee, et ecrite au journal. Trop tot : on garde ce que l'on sait, le point suivant conclura.
+       * Boucle : on repart d'un suivi neuf, qui retrouvera le trace ou qu'on y revienne. */
+      demanderRecalculRef.current('SORTIE_RATEE', position);
+      if (juger(gardeRef.current, 'SORTIE_RATEE', now) === 'refuse_boucle') suiviRef.current = suivi;
+      return;
+    }
     suiviRef.current = suivi;
-    lastRecalcAtRef.current = now;
 
     if (verdict.etat !== 'rate') {
-      void loadRoute(position, false, 'discret', currentRoute);
+      demanderRecalculRef.current('SORTIE_RATEE', position, { allure: 'discret', ancien: currentRoute });
       return;
     }
     /* VRAIMENT RATE : on le DIT tout de suite, parce qu'un conducteur qui vient de rater sa sortie
      * cherche deja ce qu'il doit faire. Le texte differe selon le cas — dire << sortie manquee >> a
      * une fourche enverrait chercher une bretelle qui n'existe pas. */
     const manquee = currentRoute.maneuvers[verdict.manoeuvre]!;
-    /* Une seule fois par manoeuvre : sans reseau, le meme rate se constate toutes les six secondes. */
+    /* Une seule fois par manoeuvre : sans reseau, le meme rate se constate plusieurs fois. */
     if (rateeDiteRef.current !== manquee) direManoeuvreRateeRef.current(EST_SORTIE.has(manquee.type));
     rateeDiteRef.current = manquee;
     /* LE REPLI PREPARE S'AFFICHE TOUT DE SUITE, sans appel reseau — c'est tout l'objet du
@@ -572,13 +695,15 @@ export function useNavigationSession(params: {
      * sans un mot. */
     const repli = repliRef.current;
     let ancien: Route = currentRoute;
+    let dejaChange = false;
     if (repli.pour === manquee.shapeIndex && repli.route) {
       applyRoute(repli.route);
       ancien = repli.route;
+      dejaChange = true;
       repliRef.current = { pour: null, route: null, enCours: false };
     }
-    void loadRoute(position, false, 'visible', ancien);
-  }, [position, active, loadRoute, applyRoute]);
+    demanderRecalculRef.current('SORTIE_RATEE', position, { allure: 'visible', ancien, dejaChange });
+  }, [position, active, applyRoute, recalculPossible]);
 
   const currentManeuver: Maneuver | null = route?.maneuvers[maneuverIndex] ?? null;
   const nextManeuver: Maneuver | null = route?.maneuvers[maneuverIndex + 1] ?? null;
@@ -618,7 +743,7 @@ export function useNavigationSession(params: {
      * virage en ville et rater une sortie d'autoroute ne coutent pas la meme chose, et le
      * second clip ferait croire a un detour de plusieurs kilometres. */
     speakGuidance(
-      sortie ? phraseSortieRatee(spokenLang) : phraseVirageManque(spokenLang),
+      phraseItineraireQuitte(spokenLang),
       spokenLang,
       sortie ? ['sortieManquee', 'recalculEnCours'] : ['recalculEnCours'],
       lang,
@@ -728,7 +853,7 @@ export function useNavigationSession(params: {
    * tourne, sinon elle arrive deux secondes plus tard, une fois le nouveau trajet affiche.
    */
   const recalculerPourBlocage = useCallback(
-    (from: Coords) => {
+    (from: Coords): boolean => {
       /**
        * IL NE DIT PLUS RIEN — correction C3 du 11 novembre, et c'est un renversement.
        *
@@ -747,31 +872,16 @@ export function useNavigationSession(params: {
        * qui n'est pas encore visible. Le recalcul CLASSIQUE, lui, garde sa banniere (C4) :
        * celui-la suit une erreur du conducteur, et il attend une explication.
        */
-      void loadRoute(from, false, 'muet');
+      return demanderRecalcul('BLOCAGE_CONFIRME', from, { allure: 'muet' });
     },
-    [loadRoute],
+    [demanderRecalcul],
   );
 
   return {
     route,
-    /**
-     * CHANGER DE TRAJET SANS QUITTER LE GUIDAGE — point 1 du document « Trois points ».
-     *
-     *   << Le trajet change alors sans quitter la navigation (nouvelle liste de manoeuvres,
-     *   guidage vocal). >>
-     *
-     * C'est `applyRoute`, celle que les recalculs emploient depuis l'origine, simplement
-     * rendue visible au-dehors. Elle remet a zero tout ce qui appartenait a l'ancien trace :
-     * l'index de manoeuvre, la distance parcourue, la projection, le compteur de hors-piste,
-     * la sortie ratee en cours et ce qui a deja ete annonce. Rien de tout cela ne vaut pour
-     * un autre chemin — et un index garde par megarde ferait annoncer un virage qui n'existe
-     * plus sur la route que l'on vient de prendre.
-     *
-     * ELLE N'EST PAS UN NOUVEAU CHEMIN DE CODE, et c'est la raison de l'exposer plutot que
-     * d'en ecrire un : celui-ci est parcouru a chaque recalcul, donc a chaque trajet reel,
-     * depuis des mois.
-     */
-    appliquerTrajet: applyRoute,
+    /** La seule porte par laquelle le trajet change en roulant : six raisons, et rien d'autre. */
+    demanderRecalcul,
+    recalculPossible,
     maneuverIndex,
     currentManeuver,
     nextManeuver,

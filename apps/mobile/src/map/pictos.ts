@@ -1,5 +1,8 @@
 import type { ReportKind } from '../shared';
 
+/** Les deux sacs poubelle noirs des « Dechets sauvages », pour le menu et la fiche. */
+export const SACS_POUBELLE: number = require('../../assets/map/sacs-poubelle.png');
+
 /**
  * LES PICTOGRAMMES DE SIGNALISATION, declares une seule fois pour toute l'application.
  *
@@ -104,4 +107,28 @@ export const PICTOS_LIEUX: Record<string, number> = {
   transport: require('../../assets/map/lieu-transport.png'),
   sport: require('../../assets/map/lieu-sport.png'),
   autre: require('../../assets/map/lieu-autre.png'),
+  boulangerie: require('../../assets/map/lieu-boulangerie.png'),
+  /* Les memes, avec le lisere dore et l'etoile des adresses VIP. */
+  'pharmacie-vip': require('../../assets/map/lieu-pharmacie-vip.png'),
+  'hopital-vip': require('../../assets/map/lieu-hopital-vip.png'),
+  'clinique-vip': require('../../assets/map/lieu-clinique-vip.png'),
+  'medecin-vip': require('../../assets/map/lieu-medecin-vip.png'),
+  'ecole-vip': require('../../assets/map/lieu-ecole-vip.png'),
+  'universite-vip': require('../../assets/map/lieu-universite-vip.png'),
+  'mosquee-vip': require('../../assets/map/lieu-mosquee-vip.png'),
+  'administration-vip': require('../../assets/map/lieu-administration-vip.png'),
+  'banque-vip': require('../../assets/map/lieu-banque-vip.png'),
+  'poste-vip': require('../../assets/map/lieu-poste-vip.png'),
+  'commerce-vip': require('../../assets/map/lieu-commerce-vip.png'),
+  'restaurant-vip': require('../../assets/map/lieu-restaurant-vip.png'),
+  'cafe-vip': require('../../assets/map/lieu-cafe-vip.png'),
+  'hotel-vip': require('../../assets/map/lieu-hotel-vip.png'),
+  'station_service-vip': require('../../assets/map/lieu-station_service-vip.png'),
+  'parking-vip': require('../../assets/map/lieu-parking-vip.png'),
+  'garage-vip': require('../../assets/map/lieu-garage-vip.png'),
+  'immobilier-vip': require('../../assets/map/lieu-immobilier-vip.png'),
+  'transport-vip': require('../../assets/map/lieu-transport-vip.png'),
+  'sport-vip': require('../../assets/map/lieu-sport-vip.png'),
+  'autre-vip': require('../../assets/map/lieu-autre-vip.png'),
+  'boulangerie-vip': require('../../assets/map/lieu-boulangerie-vip.png'),
 };

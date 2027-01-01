@@ -31,6 +31,13 @@ ANNEAU = {
     'info': (21, 101, 192),
     'standard': (13, 110, 79),
 }
+# LE DOCUMENT << 11 CORRECTIONS >> DONNE SA COULEUR A CES QUATRE-LA : contour du rond, et rien d'autre.
+COULEUR_PROPRE = {
+    'jam': (231, 128, 25),
+    'crash': (211, 47, 47),
+    'flood': (28, 95, 184),
+    'waste': (107, 116, 124),
+}
 
 fautes = []
 
@@ -89,8 +96,8 @@ for kind, categorie in sorted(CATEGORIE.items()):
     dominante = Counter(im.getpixel(p)[:3] for p in pts).most_common(1)[0][0]
     verifier(
         '%-12s %-9s' % (kind, categorie),
-        proche(dominante, ANNEAU[categorie]),
-        'rgb%s attendu rgb%s' % (dominante, ANNEAU[categorie]),
+        proche(dominante, COULEUR_PROPRE.get(kind, ANNEAU[categorie])),
+        'rgb%s attendu rgb%s' % (dominante, COULEUR_PROPRE.get(kind, ANNEAU[categorie])),
     )
 
 print('\nLE FOND EST PALE, PAS LA COULEUR DE LA CATEGORIE')

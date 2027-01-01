@@ -1,3 +1,4 @@
+import { apres } from '../utils/minuterie';
 import Constants from 'expo-constants';
 import { File } from 'expo-file-system';
 import { FileSystemUploadType, uploadAsync } from 'expo-file-system/legacy';
@@ -217,7 +218,7 @@ export async function api<T>(path: string, options: Options = {}, retrying = fal
    * l'appelant n'a pas donne de signal, et le signal de l'appelant sinon — jamais une erreur. */
   const delaiMs = options.timeoutMs ?? DELAI_DEFAUT_MS;
   const minuteur = delaiMs > 0 ? new AbortController() : null;
-  const echeance = minuteur ? setTimeout(() => minuteur.abort(), delaiMs) : null;
+  const echeance = minuteur ? apres(delaiMs, () => minuteur.abort()) : null;
   const signal = (() => {
     if (!minuteur) return options.signal;
     if (!options.signal) return minuteur.signal;
@@ -268,7 +269,7 @@ export async function api<T>(path: string, options: Options = {}, retrying = fal
     }
     throw error;
   } finally {
-    if (echeance) clearTimeout(echeance);
+    echeance?.();
   }
   // Toutes les reponses ne viennent pas de l'API : un 502 ou un 504 est produit par Nginx
   // et renvoie une page HTML. `JSON.parse` levait alors une SyntaxError brute, que les

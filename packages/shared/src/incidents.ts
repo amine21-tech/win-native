@@ -34,6 +34,17 @@ export const ANNULABLE_MS = 10_000;
 /** << Tres proche (moins de 100 m) >> : on previent, faute de pouvoir detourner. */
 export const INONDATION_PROCHE_M = 100;
 
+/**
+ * LE PERIMETRE — document « 11 corrections », 7.1 : << moins de 3 km devant le conducteur, sur son
+ * trajet ; 5 km sur autoroute et voie rapide >>. C'est la que l'incident s'annonce, et la seulement
+ * qu'un detour se cherche.
+ */
+export const PERIMETRE_KM = 3;
+export const PERIMETRE_AUTOROUTE_KM = 5;
+export const perimetreM = (surVoieRapide: boolean): number => (surVoieRapide ? PERIMETRE_AUTOROUTE_KM : PERIMETRE_KM) * 1_000;
+/** << Bandeau affiche environ 8 secondes (10 secondes quand il porte le bouton Annuler). >> */
+export const BANDEAU_MS = 8_000;
+
 export type Incident = {
   id: string;
   kind: KindIncident;
@@ -42,6 +53,8 @@ export type Incident = {
   lon: number;
   /** Distance depuis le debut du trajet examine. */
   avanceM: number;
+  /** << Il y a 6 min. >> Absent d'un serveur plus ancien. */
+  depuisMin?: number;
 };
 
 /**

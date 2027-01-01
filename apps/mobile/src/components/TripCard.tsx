@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SelecteurMode } from './SelecteurMode';
-import { REPORT_EMOJI } from '../reports/kinds';
+import { AfficheDepart } from './AfficheDepart';
 import { ecartDuree } from '../navigation/ecartDuree';
 import type { Route, RouteMode } from '../navigation/routing';
 import { voiePrincipale } from '../navigation/voiePrincipale';
@@ -23,7 +23,6 @@ const BLEU_ETIQUETTE = '#4F7FB8';
 const OR_MEILLEUR = '#D4A017';
 const OR_CLAIR = '#FFE7A8';
 const BRUN = '#6B4400';
-const ROUGE_INCIDENT = '#C62828';
 const ORANGE_CLAIR = '#FFE0BF';
 const BRUN_ORANGE = '#6B3B00';
 
@@ -145,16 +144,11 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
               <Text style={styles.avisTexte}>⛔ {t('incident.sansDetour')}</Text>
             </View>
           ) : null}
-          {/* << DES LE DEPART >> — document de decembre 2026, ecran 3. */}
-          {avecIncident ? (
-            <View style={styles.avis}>
-              <Text style={styles.avisTexte}>
-                {REPORT_EMOJI[avecIncident.raison]} {t(`incident.depart_${avecIncident.raison}`)}
-              </Text>
-            </View>
-          ) : null}
+          {/* UN TRAJET PASSE PAR UN BOUCHON, UN ACCIDENT OU UNE INONDATION : l'affiche du document
+              « 11 corrections » et ses deux cartes. Sinon, les cartes habituelles, inchangees. */}
+          {avecIncident ? <AfficheDepart routes={routes} selectedIndex={selectedIndex} onSelect={onSelect} /> : null}
 
-          {routes.length > 1 ? (
+          {routes.length > 1 && !avecIncident ? (
             <View style={styles.altRow}>
               {routes.map((r, i) => {
                 /* LA ROUTE PAR LAQUELLE CETTE ALTERNATIVE PASSE — point D du correctif v2.
@@ -184,7 +178,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                     choisie ? styles.altChipChoisie : { borderColor: colors.border, backgroundColor: colors.surface },
                   ]}
                 >
-                  <View style={[styles.altBandeau, { backgroundColor: i === 0 ? VERT_TRACE : r.incident ? ROUGE_INCIDENT : BLEU_TRACE }]} />
+                  <View style={[styles.altBandeau, { backgroundColor: i === 0 ? VERT_TRACE : BLEU_TRACE }]} />
                   {choisie ? (
                     <View style={styles.altCoche}>
                       <Text allowFontScaling={false} style={styles.altCocheTexte}>✓</Text>
@@ -198,15 +192,13 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                     adjustsFontSizeToFit
                     style={[
                       styles.altChipTitle,
-                      { color: r.incident ? ROUGE_INCIDENT : i === 0 ? (choisie ? VERT_TRACE : colors.accent) : BLEU_ETIQUETTE },
+                      { color: i === 0 ? (choisie ? VERT_TRACE : colors.accent) : BLEU_ETIQUETTE },
                       choisie && { marginRight: 18 },
                     ]}
                   >
-                    {r.incident
-                      ? t(`incident.avec_${r.incident.raison}`)
-                      : i === 0
-                        ? t(goudronConseille ? 'surface.carteGoudron' : 'trip.carteRapide')
-                        : t('trip.carteAlt', { n: i })}
+                    {i === 0
+                      ? t(goudronConseille ? 'surface.carteGoudron' : 'trip.carteRapide')
+                      : t('trip.carteAlt', { n: i })}
                   </Text>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.altChipDuree, { color: texte }]}>
                     {formatDuration(r.durationS)}
@@ -220,7 +212,7 @@ export function TripCard({ routes, selectedIndex, onSelect, loading, error, mode
                       {aVerifier(r)
                         ? `⚠ ${t('surface.aVerifier')}`
                         : i === 0
-                          ? `★ ${t(avecIncident || goudronConseille ? 'trip.conseille' : 'trip.meilleur')}`
+                          ? `★ ${t(goudronConseille ? 'trip.conseille' : 'trip.meilleur')}`
                           : (ecart ?? t('trip.sameDuration'))}
                     </Text>
                   </View>

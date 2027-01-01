@@ -1,20 +1,46 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { api } from '../api/client';
-import { boundingBox, type Place } from '../shared';
-import { emojiForPlace, imageLieu } from './placeIcons';
+import { api, ApiError } from '../api/client';
+import { boundingBox, type Place, type PlaceCategory } from '../shared';
+import { imageLieu } from './placeIcons';
 
-/** Rayon charge autour du conducteur. Trois kilometres couvrent largement ce qui est visible
- * au zoom ou la couche apparait, sans ramener une ville entiere. */
-const RADIUS_M = 3_000;
+/** Ce que rend `GET /adresses-win` : le strict necessaire pour poser un symbole. */
+type Adresse = { id: string; nom: string; categorie: PlaceCategory | null; vip: boolean; lat: number; lon: number };
+
+/** La zone regardee, arrondie vers l'exterieur, et si l'on est assez pres pour les adresses ordinaires. */
+export type ZoneCarte = { bbox: [number, number, number, number]; proche: boolean };
+
+const depuisLieu = (p: Place): Adresse => ({
+  id: p.id,
+  nom: p.enseigne || p.name,
+  categorie: p.category ?? null,
+  vip: p.isPartner,
+  lat: p.lat,
+  lon: p.lon,
+});
+
+async function adressesDeLaZone({ bbox, proche }: ZoneCarte): Promise<Adresse[]> {
+  try {
+    const { features } = await api<{
+      features: { properties: { id: string; nom: string; categorie: PlaceCategory | null; vip: boolean }; geometry: { coordinates: [number, number] } }[];
+    }>('/adresses-win', { query: { bbox: bbox.join(), zoom: proche ? '15' : '13' } });
+    return features.map(({ properties, geometry }) => ({ ...properties, lon: geometry.coordinates[0], lat: geometry.coordinates[1] }));
+  } catch (e) {
+    /* Un serveur pas encore mis a jour ne connait pas cette route : l'ancienne rend la meme chose. */
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+    const { items } = await api<{ items: Place[] }>('/places/in-bounds', {
+      query: { bbox: bbox.join(), ...(proche ? {} : { partners: '1' }) },
+    });
+    return items.map(depuisLieu);
+  }
+}
 
 /**
- * Lieux WIN affiches en fond de carte, sans recherche prealable (`loadPOIs` en v83).
+ * Les adresses WIN de la carte : celles de la zone regardee, et les partenaires VIP autour du
+ * conducteur, qui restent la en navigation.
  *
- * La requete est indexee sur la position ARRONDIE au centieme de degre, soit environ un
- * kilometre : sans cet arrondi, chaque mesure GPS — une par seconde en navigation —
- * declencherait un appel reseau. On ne recharge donc qu'apres avoir reellement change de
- * quartier, et le resultat precedent reste affiche entre-temps.
+ * La zone est ARRONDIE au centieme de degre, soit environ un kilometre : sans cet arrondi, chaque
+ * glissement de la carte declencherait un appel. Le resultat precedent reste affiche entre-temps.
  */
 /**
  * RAYON VIP PAR DEFAUT, si le serveur ne repond pas. Le serveur fait foi — voir /config.
@@ -24,7 +50,7 @@ const RADIUS_M = 3_000;
  */
 const RAYON_VIP_DEFAUT_KM = 20;
 
-export function usePoiLayer(position: { lat: number; lon: number } | null, enabled: boolean) {
+export function usePoiLayer(position: { lat: number; lon: number } | null, zone: ZoneCarte | null, enabled: boolean) {
   const key = position ? `${position.lat.toFixed(2)},${position.lon.toFixed(2)}` : null;
 
   /* LE RAYON VIP VIENT DU SERVEUR — point A du 18 novembre : << ce parametre DOIT etre
@@ -41,15 +67,11 @@ export function usePoiLayer(position: { lat: number; lon: number } | null, enabl
   const rayonVipM = (config?.vipRadiusKm ?? RAYON_VIP_DEFAUT_KM) * 1000;
 
   const { data } = useQuery({
-    queryKey: ['poi', key],
-    enabled: enabled && position !== null,
+    queryKey: ['poi', zone?.bbox.join(), zone?.proche],
+    enabled: enabled && zone !== null,
     staleTime: 5 * 60_000,
-    queryFn: () => {
-      const [west, south, east, north] = boundingBox(position!.lat, position!.lon, RADIUS_M);
-      return api<{ items: Place[] }>('/places/in-bounds', {
-        query: { bbox: `${west},${south},${east},${north}` },
-      });
-    },
+    placeholderData: keepPreviousData,
+    queryFn: () => adressesDeLaZone(zone!),
   });
 
   /* LES PARTENAIRES VIP, SUR UN RAYON BIEN PLUS LARGE, et dans leur propre requete.
@@ -82,32 +104,29 @@ export function usePoiLayer(position: { lat: number; lon: number } | null, enabl
     },
   });
 
-  return useMemo<GeoJSON.FeatureCollection>(() => {
-    /* LES DEUX LISTES SE RECOUVRENT : un VIP a moins de trois kilometres est rendu par les
-     * deux requetes. On deduplique par identifiant — deux fois le meme point sur la carte
-     * doublerait son halo dore et fausserait les appuis. */
-    const fusion = new Map<string, Place>();
-    for (const place of enabled ? (data?.items ?? []) : []) fusion.set(place.id, place);
+  return useMemo(() => {
+    /* LES DEUX LISTES SE RECOUVRENT : deux fois le meme point doublerait son symbole et fausserait
+     * les appuis. On deduplique par identifiant. */
+    const fusion = new Map<string, Adresse>();
+    for (const a of enabled ? (data ?? []) : []) fusion.set(a.id, a);
     /* LES PARTENAIRES NE SONT PAS SOUMIS A `enabled` : voir la note de leur requete. */
-    for (const place of vip?.items ?? []) fusion.set(place.id, place);
-    const items = [...fusion.values()];
-    return {
+    for (const place of vip?.items ?? []) fusion.set(place.id, depuisLieu(place));
+    const adresses = [...fusion.values()];
+    const collection = (items: Adresse[]): GeoJSON.FeatureCollection => ({
       type: 'FeatureCollection',
-      features: items.map((place) => ({
+      features: items.map((a) => ({
         type: 'Feature',
-        id: place.id,
-        properties: {
-          id: place.id,
-          name: place.enseigne || place.name,
-          /* LE NOM DE L'IMAGE, et non l'emoji : voir imageLieu. L'emoji reste pose a cote
-           * parce que la fiche du lieu, elle, l'affiche en React Native ordinaire — et la,
-           * c'est la police du systeme qui dessine, pas le serveur de tuiles. */
-          picto: imageLieu(place.category),
-          emoji: emojiForPlace({ category: place.category }),
-          partner: place.isPartner,
-        },
-        geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
+        id: a.id,
+        /* LE NOM DE L'IMAGE, et non l'emoji : voir imageLieu. */
+        properties: { id: a.id, name: a.nom, picto: imageLieu(a.categorie, a.nom, a.vip), partner: a.vip },
+        geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
       })),
+    });
+    /* DEUX SOURCES : les ordinaires se regroupent en pastilles, un partenaire VIP jamais. */
+    return {
+      adresses,
+      ordinaires: collection(adresses.filter((a) => !a.vip)),
+      vip: collection(adresses.filter((a) => a.vip)),
     };
   }, [data, vip, enabled]);
 }

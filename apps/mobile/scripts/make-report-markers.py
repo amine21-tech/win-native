@@ -22,8 +22,12 @@ rend telle quelle avec `embedded_color=True`. Sans ce drapeau on obtient une sil
 Relancer apres toute modification :  python -I scripts/make-report-markers.py
 """
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sacs_poubelle import sacs
 
 SORTIE = os.path.join(os.path.dirname(__file__), '..', 'assets', 'map')
 POLICE_EMOJI = r'C:\Windows\Fonts\seguiemj.ttf'
@@ -46,6 +50,11 @@ ANNEAU = {
     'danger': (230, 92, 0),      # #E65C00
     'info': (21, 101, 192),      # #1565C0
     'standard': (13, 110, 79),   # #0D6E4F
+    # Document « 11 corrections » : symbole dans un rond BLANC a contour colore, la couleur de sa cause.
+    'bouchon': (231, 128, 25),   # #E78019
+    'accident': (211, 47, 47),   # #D32F2F
+    'inondation': (28, 95, 184), # #1C5FB8
+    'dechets': (107, 116, 124),  # #6B747C
 }
 
 # Le fond, une teinte tres pale de la categorie — relevee au pixel sur la maquette.
@@ -54,6 +63,10 @@ FOND = {
     'danger': (255, 248, 240),
     'info': (240, 244, 255),
     'standard': (242, 250, 246),
+    'bouchon': (255, 255, 255),
+    'accident': (255, 255, 255),
+    'inondation': (255, 255, 255),
+    'dechets': (255, 255, 255),
 }
 
 # L'emoji de chaque type, et sa categorie. Les emoji sont ceux de la maquette, et ce sont les
@@ -63,8 +76,8 @@ FOND = {
 # LES TROIS FORCES PARTAGENT LA VOITURE DE POLICE. Elles ne sont plus creables depuis le menu
 # depuis le 9 novembre, mais des signalements existants les portent et doivent s'afficher.
 SYMBOLES = {
-    'jam': ('\U0001F697', 'standard'),        # voiture
-    'crash': ('\U0001F4A5', 'blocage'),       # collision
+    'jam': ('\U0001F697', 'bouchon'),        # voiture
+    'crash': ('\U0001F4A5', 'accident'),       # collision
     'police': ('\U0001F693', 'blocage'),      # voiture de police
     'gendarmerie': ('\U0001F693', 'blocage'),
     'armee': ('\U0001F693', 'blocage'),
@@ -74,9 +87,9 @@ SYMBOLES = {
     'radar': ('\U0001F4F8', 'info'),          # appareil photo avec flash
     'object': ('\u26A0', 'danger'),           # triangle de danger
     'pothole': ('\U0001F573', 'danger'),      # trou
-    'flood': ('\U0001F30A', 'info'),          # vague
+    'flood': ('\U0001F30A', 'inondation'),          # vague
     'fire': ('\U0001F525', 'blocage'),        # flamme
-    'waste': ('\U0001F5D1', 'standard'),      # corbeille
+    'waste': (None, 'dechets'),               # deux sacs poubelle : voir sacs_poubelle.py
 }
 
 # LE BOUCHON PORTE DEUX EMOJI, comme sur la maquette : une voiture et un nuage de gaz. Une
@@ -108,7 +121,10 @@ def marqueur(kind, echelle):
     de = ImageDraw.Draw(petit)
 
     second = SECOND_EMOJI.get(kind)
-    if second:
+    if emoji is None:
+        dessin = sacs(int(taille * 0.56))
+        petit.alpha_composite(dessin, ((taille - dessin.width) // 2, (taille - dessin.height) // 2))
+    elif second:
         car, dx, dy, ratio = second
         p2 = ImageFont.truetype(POLICE_EMOJI, max(8, int(corps * ratio)))
         de.text((taille / 2 + dx * taille, taille / 2 + dy * taille), car,
@@ -130,3 +146,8 @@ for kind in SYMBOLES:
         marqueur(kind, echelle)
 
 print('%d marqueurs ecrits en 1x/2x/3x dans assets/map' % len(SYMBOLES))
+
+# LE MEME DESSIN DANS LE MENU ET DANS LA FICHE, ou les autres symboles sont des emoji.
+for echelle in (1, 2, 3, 4):
+    suffixe = '' if echelle == 1 else '@%dx' % echelle
+    sacs(30 * echelle).save(os.path.join(SORTIE, 'sacs-poubelle%s.png' % suffixe))

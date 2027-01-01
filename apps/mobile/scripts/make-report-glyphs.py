@@ -23,8 +23,12 @@ pas tracer, devient une image — et il est BLANC, donc le meme pour les deux th
 Relancer apres toute modification :  python -I scripts/make-report-glyphs.py
 """
 import os
+import sys
 
 from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sacs_poubelle import sacs
 
 SORTIE = os.path.join(os.path.dirname(__file__), '..', 'assets', 'map')
 
@@ -178,26 +182,9 @@ def flamme(d, S):
 
 
 def poubelle(d, S):
-    """Un bac a ordures — les dechets sauvages.
-
-    POURQUOI UN BAC ET NON UN TAS. Un monticule informe, a dix-huit points, ne se distingue pas
-    d'une flaque ni d'un nid-de-poule : trois dessins arrondis et pleins. Le bac a un couvercle
-    et des parois droites, c'est-a-dire des angles — et les angles sont ce qui se reconnait
-    encore a cette taille, depuis un pare-brise.
-    """
-    # Le couvercle, une barre franche en haut, avec sa petite poignee.
-    d.rectangle([S * 0.18, S * 0.24, S * 0.82, S * 0.34], fill=BLANC)
-    d.rectangle([S * 0.42, S * 0.16, S * 0.58, S * 0.24], fill=BLANC)
-    # Le bac, legerement trapezoidal : plus etroit en bas, comme tous les bacs.
-    d.polygon(
-        [
-            (S * 0.24, S * 0.40),
-            (S * 0.76, S * 0.40),
-            (S * 0.68, S * 0.84),
-            (S * 0.32, S * 0.84),
-        ],
-        fill=BLANC,
-    )
+    """Les deux sacs poubelle noirs, en silhouette blanche : les dechets sauvages."""
+    dessin = sacs(int(S * 0.74), BLANC)
+    d._image.paste(dessin, ((S - dessin.width) // 2, (S - dessin.height) // 2), dessin)
 
 
 # Un pictogramme par TYPE de signalement. Les trois forces (police, gendarmerie, armee)

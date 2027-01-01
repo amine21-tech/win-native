@@ -34,6 +34,7 @@ import { decoderPolyline6, traceDeLaReponse } from '../lib/blocagesTrace.js';
 import { incidentsActifs, incidentsSurTrajet, inondationsSurTrace, passeEncoreDessus, zoneAEviter } from '../lib/incidents.js';
 import { aretesDuTrajet, mesurerSurface, surfaceActive, type Arete } from '../lib/surface.js';
 import { lireTuile } from '../lib/tuilesOsm.js';
+import { cleDetour, FilePleine, fileValhalla, Memoire } from '../lib/fileValhalla.js';
 import {
   optionsAuto,
   optionsBlocage,
@@ -137,6 +138,17 @@ const routeRequest = z.object({
    * dernier. Demande par les ecrans ou l'on CHOISIT ; un recalcul en roulant ne l'attend pas.
    */
   avecSurface: z.boolean().default(false),
+  /**
+   * LES AFFICHES D'AVANT DEPART — document « 11 corrections », 7.5 et 8. L'application qui les dessine
+   * le dit : les trajets concernes lui reviennent TOUS marques, sans limite de distance, et la route
+   * inondee avec eux, en dernier. Une application plus ancienne garde la reponse qu'elle sait lire.
+   */
+  affiches: z.boolean().default(false),
+  /**
+   * Par ou passer — correction 9 : << un nouveau calcul depuis la position actuelle, en passant par le
+   * point de separation de l'alternatif choisi, pour que le trajet suive bien l'alternatif >>.
+   */
+  passages: z.array(z.object({ lat: latitude, lon: longitude })).max(3).default([]),
 });
 
 type RouteInput = z.infer<typeof routeRequest>;
@@ -277,9 +289,10 @@ async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = S
       const lignes = (await lireBase(sql`
         SELECT ST_X(p.geom::geometry) AS lon, ST_Y(p.geom::geometry) AS lat FROM places p
          WHERE p.deleted_at IS NULL AND ST_DWithin(p.geom, ST_GeogFromText(${wkt}), 60)
-           /* Ce qui n'est ni un commerce ni un service ne prouve rien : une adresse ajoutee sous
-            * << autre >> est le plus souvent une maison. */
-           AND p.category NOT IN ('autre', 'immobilier', 'parking') LIMIT 500
+           AND p.status = 'published'
+           /* << Les habitations restent exclues >> : une adresse ajoutee sous << autre >> est le plus
+            * souvent une maison. Toutes les autres categories comptent, VIP ou non. */
+           AND p.category NOT IN ('autre', 'immobilier') LIMIT 500
       `)) as { lon: number; lat: number }[];
       return lignes.map((l) => [l.lon, l.lat] as PointSens);
     },
@@ -292,6 +305,10 @@ async function surfaceDe(forme: string | undefined, moteur: string, limiteMs = S
     clearTimeout(minuteur);
   }
 }
+
+/** << Delai maximal de 5 secondes par calcul >>, pour un detour : le conducteur, lui, roule deja. */
+const DETOUR_MAX_MS = 5_000;
+const detours = new Memoire<Record<string, unknown> | null>();
 
 const routes: FastifyPluginAsync = async (app) => {
   /** << Chaque calcul ecrit une ligne de journal : demande, nombre de blocages, duree. >> */
@@ -318,7 +335,13 @@ const routes: FastifyPluginAsync = async (app) => {
    * arrive pas, on rend `null` au lieu de se rabattre sur un trajet qui les traverse. C'est ce que veut un DETOUR ; un recalcul ordinaire,
    * lui, prefere un trajet imparfait a pas de trajet.
    */
-  const calculer = async (input: RouteInput, obligatoires = 0): Promise<Record<string, unknown> | null> => {
+  const calculer = async (
+    input: RouteInput,
+    obligatoires = 0,
+    /** `eau` : laisser passer par la route inondee, pour la montrer << deconseillee >>. `delaiMs` : un
+     * detour de confort n'attend pas comme un depart, et cede sa place dans la file. */
+    options: { eau?: boolean; delaiMs?: number } = {},
+  ): Promise<Record<string, unknown> | null> => {
       const debutMs = Date.now();
       const auto = input.mode === 'auto';
       const moteur = valhallaFor(input.from, input.to);
@@ -360,6 +383,8 @@ const routes: FastifyPluginAsync = async (app) => {
                 { heading: Math.round(input.heading), heading_tolerance: 45 }
               : {}),
           },
+          /* `through` : on y passe sans s'arreter ni faire demi-tour, et le trajet reste d'un seul tenant. */
+          ...input.passages.map((p) => ({ lat: p.lat, lon: p.lon, type: 'through' })),
           { lat: input.to.lat, lon: input.to.lon },
         ],
         costing: input.mode,
@@ -406,15 +431,19 @@ const routes: FastifyPluginAsync = async (app) => {
        * toujours au serveur le temps de repondre LUI-MEME, parce que sa reponse dit pourquoi
        * quand la notre ne dirait que << pas de reponse >>.
        */
-      const timeoutMs = input.quick ? 2_500 : 12_000;
+      const timeoutMs = options.delaiMs ?? (input.quick ? 2_500 : 12_000);
 
-      const ask = async (body: unknown): Promise<Response> =>
-        fetch(`${moteur}/route`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+      const ask = (body: unknown): Promise<Response> =>
+        fileValhalla.passer(
+          () =>
+            fetch(`${moteur}/route`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body),
+              signal: AbortSignal.timeout(timeoutMs),
+            }),
+          options.delaiMs === undefined,
+        );
 
       let response: Response;
       try {
@@ -424,6 +453,7 @@ const routes: FastifyPluginAsync = async (app) => {
         // a deja depasse l'intersection.
         if (!response.ok && input.quick && response.status >= 500) response = await ask(payload);
       } catch (error) {
+        if (error instanceof FilePleine && options.delaiMs !== undefined) throw error;
         throw new HttpError(
           503,
           'routage_indisponible',
@@ -444,6 +474,10 @@ const routes: FastifyPluginAsync = async (app) => {
        * Un point illisible du telephone aurait ainsi desarme le contournement entier. */
       let zonesAbandonnees = false;
       if (!response.ok && carres.length > 0) {
+        /* UN MOTEUR EN PANNE N'EST PAS << AUCUN DETOUR POSSIBLE >> : on ne l'ecrit pas a l'ecran. */
+        if (obligatoires > 0 && response.status >= 500) {
+          throw new HttpError(503, 'routage_indisponible', "Le service d'itineraire ne repond pas.");
+        }
         if (obligatoires > 0) return null;
         const { exclude_polygons: _zones, ...sansZones } = payload as Record<string, unknown>;
         try {
@@ -593,7 +627,7 @@ const routes: FastifyPluginAsync = async (app) => {
         premiere: resultat.reponse,
         corps: dernierCorps,
         dejaExclus: (dernierCorps['exclude_locations'] as { lat: number; lon: number }[] | undefined) ?? [],
-        actif: incidentsActifs() && input.mode === 'auto',
+        actif: incidentsActifs() && input.mode === 'auto' && !options.eau,
         appeler: async (corps) => {
           const r = await demander(corps);
           if (r) dernierCorps = corps;
@@ -633,11 +667,12 @@ const routes: FastifyPluginAsync = async (app) => {
    * Un trajet qui evite ces incidents, ou `null` s'il n'y en a pas de raisonnable. Le resultat est
    * RELU : un moteur a qui l'on interdit un carre peut encore froler l'incident par la rue d'a cote.
    */
-  const detour = async (input: RouteInput, incidents: Incident[]): Promise<Record<string, unknown> | null> => {
+  const detour = async (input: RouteInput, incidents: Incident[], delaiMs?: number): Promise<Record<string, unknown> | null> => {
     const aEviter = incidents.slice(0, ZONES_MAX);
     const r = await calculer(
       { ...input, alternates: 0, avecIncidents: false, zones: [...input.zones, ...aEviter].slice(-ZONES_MAX) },
       aEviter.length,
+      delaiMs === undefined ? {} : { delaiMs },
     );
     return r && !passeEncoreDessus(trajetDe(r), incidents) ? r : null;
   };
@@ -658,19 +693,84 @@ const routes: FastifyPluginAsync = async (app) => {
     const trajets: Trajet[] = [{ trip }, ...((alternates as Trajet[] | undefined) ?? [])];
     const moteur = valhallaFor(input.from, input.to);
     const mesures = await Promise.all(trajets.map((t) => surfaceDe(formesDe(t)[0], moteur)));
+    /* LA ROUTE INONDEE RESTE EN DERNIER, quoi que dise sa surface ou sa duree : correction 7.5. */
+    const sousLEau = (t: Trajet) => (t.incident as { raison?: string } | undefined)?.raison === 'flood';
     const juges = trajets.map((t, i) => (mesures[i] ? { ...t, surface: mesures[i] } : t));
     /* Le retard d'un bouchon compte dans la duree : c'est elle qu'on affiche. */
     const [premier, ...autres] = rangerParSurface(
-      juges,
+      juges.filter((t) => !sousLEau(t)),
       (t) => dureeDe(t) + ((t.incident as { retardS?: number } | undefined)?.retardS ?? 0),
     );
-    return { ...reste, ...premier, alternates: autres };
+    return { ...reste, ...premier, alternates: [...autres, ...juges.filter(sousLEau)] };
+  };
+
+  /** Ce que l'affiche d'un trajet doit savoir : quoi, ou, depuis quand, et le temps en plus. */
+  const affiche = (incidents: Incident[]) => {
+    const raison = raisonPrincipale(incidents);
+    const premier = incidents.find((i) => i.kind === raison)!;
+    return {
+      raison,
+      ids: incidents.map((i) => i.id),
+      zones: incidents.map((i) => ({ lat: i.lat, lon: i.lon })),
+      retardS: retardS(incidents),
+      distanceM: Math.round(premier.avanceM),
+      depuisMin: premier.depuisMin ?? 0,
+    };
+  };
+
+  /**
+   * AVANT DE PARTIR — document « 11 corrections », 7.5 : << ici, pas de limite a 3 km : tout signalement
+   * actif sur le trace compte, meme loin du depart >>, sur chacun des itineraires proposes.
+   *
+   * JAMAIS DE PANNE : une etape qui echoue laisse la reponse telle qu'elle etait.
+   */
+  const marquerDepart = async (input: RouteInput, reponse: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    try {
+      const { trip, alternates, ...reste } = reponse;
+      let trajets: Trajet[] = await Promise.all(
+        [{ trip }, ...((alternates as Trajet[] | undefined) ?? [])].map(async (t: Trajet) => {
+          const incidents = await incidentsSurTrajet(lireBase, trajetDe(t), ['jam', 'crash']);
+          return incidents.length > 0 ? { ...t, incident: affiche(incidents) } : t;
+        }),
+      );
+      const total = (t: Trajet) => dureeDe(t) + ((t.incident as { retardS?: number } | undefined)?.retardS ?? 0);
+
+      /* LE PREMIER EST CONCERNE : un trajet qui l'evite, s'il fait vraiment gagner du temps. */
+      const premier = trajets[0]!;
+      if (premier.incident) {
+        const incidents = await incidentsSurTrajet(lireBase, trajetDe(premier), ['jam', 'crash']);
+        const mieux = await detour(input, incidents).catch(() => null);
+        if (
+          mieux &&
+          jugerDetour(dureeDe(premier), retardS(incidents), dureeDe(mieux)).vaut &&
+          !(await surfaceDe(formesDe(mieux)[0], valhallaFor(input.from, input.to)))?.aVerifier
+        ) {
+          trajets = [{ trip: mieux['trip'] }, premier, ...trajets.slice(1)];
+        } else {
+          /* Un alternatif deja propose peut etre devenu le plus rapide : il passe devant. */
+          trajets = [...trajets].sort((a, b) => total(a) - total(b));
+        }
+      }
+
+      /* LA ROUTE INONDEE : tout a deja ete calcule pour l'eviter. On la montre, en dernier. */
+      let eau: Trajet[] = [];
+      if (Array.isArray(reste['inondationsEvitees']) && reste['inondationsEvitees'].length > 0) {
+        const directe = await calculer({ ...input, alternates: 0, zones: [] }, 0, { eau: true }).catch(() => null);
+        const inondees = directe ? await incidentsSurTrajet(lireBase, trajetDe(directe), ['flood']) : [];
+        if (directe && inondees.length > 0) eau = [{ trip: directe['trip'], incident: affiche(inondees) }];
+      }
+      const gardes = [...trajets.slice(0, 3 - eau.length), ...eau];
+      return { ...reste, ...gardes[0], alternates: gardes.slice(1) };
+    } catch {
+      return reponse;
+    }
   };
 
   /** << Des le depart >> : le trajet conseille d'abord, puis le plus court avec son incident. */
   const avecDepart = async (input: RouteInput): Promise<Record<string, unknown>> => {
       const reponse = (await calculer(input))!;
       if (!input.avecIncidents || input.mode !== 'auto' || !incidentsActifs()) return reponse;
+      if (input.affiches) return marquerDepart(input, reponse);
       /* JAMAIS DE PANNE : une base muette ou un detour introuvable laisse la reponse d'hier. */
       try {
         const fenetre = debutDuTrajet(trajetDe(reponse), NEARBY_RADIUS_M);
@@ -810,14 +910,46 @@ const routes: FastifyPluginAsync = async (app) => {
       const incidents = (await incidentsSurTrajet(lireBase, fenetre)).filter((i) => !input.ignores.includes(i.id));
       if (incidents.length === 0) return {};
 
-      const mieux = await detour(input, incidents);
       const inondation = incidents.find((i) => i.kind === 'flood');
+      const raison = raisonPrincipale(incidents);
+      const ids = incidents.map((i) => i.id);
+      /* La distance se compte jusqu'a celui dont on parle, et non jusqu'au premier de la liste. */
+      const info = { raison, ids, distanceM: Math.round(incidents.find((i) => i.kind === raison)!.avanceM) };
+      let mieux: Record<string, unknown> | null;
+      try {
+        mieux = await detours.lire(
+          cleDetour({
+            from: input.from,
+            to: input.to,
+            heading: input.heading,
+            signalements: ids,
+            reglages: [input.language, profilDe(input), input.avoid, input.zones],
+          }),
+          async () => {
+            const trouve = await detour(input, incidents, DETOUR_MAX_MS);
+            if (!trouve || inondation) return trouve;
+            /* LA SURFACE SE RETIENT AVEC LE DETOUR : mesuree a chaque demande, elle envoyait mille requetes
+             * au moteur pour mille conducteurs devant le meme bouchon.
+             * Un confort ne justifie pas une piste. */
+            const s = await surfaceDe(formesDe(trouve)[0], valhallaFor(input.from, input.to), 2_500);
+            return { ...trouve, douteux: s?.aVerifier === true };
+          },
+        );
+      } catch (error) {
+        /* << Si la file est pleine, l'application garde le trajet actuel et affiche seulement
+         * l'information : jamais de panne. >> */
+        if (error instanceof FilePleine) return { ...info, occupe: true };
+        throw error;
+      }
       if (!mieux) {
-        return inondation && inondation.avanceM <= INONDATION_PROCHE_M ? { prudence: true, ids: [inondation.id] } : {};
+        /* << S'il n'existe aucun trajet de contournement : aucun recalcul, message une seule fois. >>
+         * `prudence` est ce que lit une application plus ancienne. */
+        return { ...info, sansDetour: true, ...(inondation && inondation.avanceM <= INONDATION_PROCHE_M ? { prudence: true, ids: [inondation.id] } : {}) };
       }
       const { gainS, vaut } = jugerDetour(input.tempsRestantS, retardS(incidents), dureeDe(mieux));
-      if (!inondation && !vaut) return {};
-      if (!inondation && (await surfaceDe(formesDe(mieux)[0], valhallaFor(input.from, input.to), 2_500))?.aVerifier) return {};
+      /* `vus` : la recherche est faite, et rien ne vaut la peine. Elle ne se refera pas. */
+      if (!inondation && !vaut) return { vus: ids };
+      if (!inondation && mieux['douteux']) return { vus: ids };
       return {
         raison: raisonPrincipale(incidents),
         ids: incidents.map((i) => i.id),
@@ -825,6 +957,7 @@ const routes: FastifyPluginAsync = async (app) => {
         gainS: Math.round(gainS),
         /** << Avec le temps en plus >> : le detour compare au trajet, sans retard estime. */
         ecartS: Math.round(dureeDe(mieux) - input.tempsRestantS),
+        distanceM: info.distanceM,
         annulable: !inondation,
         trip: mieux['trip'],
       };

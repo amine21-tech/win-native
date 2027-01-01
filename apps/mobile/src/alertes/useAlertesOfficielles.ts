@@ -7,7 +7,7 @@ import { storage, StorageKeys } from '../store/storage';
  * LES ALERTES OFFICIELLES, DEMANDEES UNE FOIS PAR OUVERTURE D'APPLICATION.
  *
  * UNE FOIS, ET PAS UNE DE PLUS. Le cahier des charges est categorique : la banniere
- * << dure 12 secondes, une seule fois a l'ouverture, puis disparait completement : plus jamais
+ * << dure 10 secondes, une seule fois a l'ouverture, puis disparait completement : plus jamais
  * pendant l'utilisation, quel que soit le service, ni pendant une navigation >>.
  *
  * C'est la contrainte qui dicte toute la forme de ce fichier. Un `useQuery` avec

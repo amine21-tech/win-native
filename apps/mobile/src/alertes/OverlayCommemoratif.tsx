@@ -136,6 +136,12 @@ export function OverlayCommemoratif({ alerte, lang, onFermer }: Props) {
                 </Text>
               ) : null}
             </View>
+            {/* Correction 10 : la croix en haut, en plus du bouton du bas. */}
+            <Pressable onPress={onFermer} accessibilityRole="button" accessibilityLabel={t('alertes.fermer')} style={styles.croix}>
+              <View style={styles.croixRond}>
+                <Text style={styles.croixTexte}>✕</Text>
+              </View>
+            </Pressable>
           </LinearGradient>
 
           {photo ? (
@@ -207,6 +213,9 @@ const styles = StyleSheet.create({
   },
   entete: { flexDirection: 'row', alignItems: 'center', padding: 12 },
   drapeau: { fontSize: 22 },
+  croix: { width: 44, height: 44, marginVertical: -8, marginEnd: -8, alignItems: 'center', justifyContent: 'center' },
+  croixRond: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  croixTexte: { color: '#FFFFFF', fontSize: 14, lineHeight: 18, fontWeight: '800' },
   enteteTextes: { flex: 1, marginStart: 10 },
   date: { color: '#F0B429', fontSize: 13, fontWeight: '700' },
   nom: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', marginTop: 1 },

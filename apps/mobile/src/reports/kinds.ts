@@ -187,6 +187,7 @@ export const REPORT_EMOJI: Record<ReportKind, string> = {
    * cases du meme menu affichaient le meme pictogramme. Sur la maquette du client, les deux se
    * distinguent au premier regard — c'est tout l'interet d'une image. */
   works: '🏗️',
+  /* A l'ecran, c'est l'image SACS_POUBELLE qui s'affiche : aucun emoji ne montre des sacs noirs. */
   waste: '🗑️',
 };
 

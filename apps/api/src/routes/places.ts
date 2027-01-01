@@ -473,6 +473,43 @@ const routes: FastifyPluginAsync = async (app) => {
     return { items: rows };
   });
 
+  /**
+   * LES ADRESSES WIN D'UNE ZONE, POUR LA CARTE — document « 11 corrections », correction 6.
+   *
+   * Du GeoJSON sans photos ni avis : << la zone visible, avec categorie, nom, VIP oui/non >>. Sous le
+   * zoom 15, seuls les VIP sortent : ce sont les seuls que la carte y montre.
+   */
+  app.get('/adresses-win', async (req) => {
+    const q = req.query as Record<string, string>;
+    const [west, south, east, north] = (q.bbox ?? '').split(',').map(Number) as [number, number, number, number];
+    const zoom = Number(q.zoom ?? 15);
+    const vide = { type: 'FeatureCollection', features: [] as unknown[] };
+    if (![west, south, east, north, zoom].every(Number.isFinite) || west >= east || south >= north) return vide;
+    const rows = (await db.execute(sql`
+      SELECT p.id,
+             COALESCE(NULLIF(p.enseigne, ''), p.name) AS nom,
+             p.category AS categorie,
+             (${estVip}) AS vip,
+             ST_X(p.geom::geometry) AS lon,
+             ST_Y(p.geom::geometry) AS lat
+      FROM places p
+      WHERE p.deleted_at IS NULL
+        AND p.status = 'published'
+        ${zoom < 15 ? sql`AND ${estVip}` : sql``}
+        AND ST_Intersects(p.geom, ST_MakeEnvelope(${west}, ${south}, ${east}, ${north}, 4326)::geography)
+      ORDER BY (${estVip}) DESC, p.id
+      LIMIT 800
+    `)) as unknown as { id: string; nom: string; categorie: string | null; vip: boolean; lon: number; lat: number }[];
+    return {
+      ...vide,
+      features: rows.map(({ lon, lat, ...properties }) => ({
+        type: 'Feature',
+        properties,
+        geometry: { type: 'Point', coordinates: [Number(lon), Number(lat)] },
+      })),
+    };
+  });
+
   /** Ajout d'un lieu par un contributeur. */
   /** Verifie un code VIP avant d'ouvrir le formulaire VIP dans l'application. */
   /**

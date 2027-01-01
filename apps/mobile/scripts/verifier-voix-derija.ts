@@ -546,9 +546,9 @@ function appels(source: string, nom: string): string[][] {
 
 const ANNONCES = appels(SESSION, 'speakGuidance');
 verifier(
-  'ses quatre annonces sont toutes la',
-  ANNONCES.length === 4,
-  `${ANNONCES.length} appels - manoeuvre, depart, recalcul, sortie ratee`,
+  'ses cinq annonces sont toutes la',
+  ANNONCES.length === 5,
+  `${ANNONCES.length} appels - manoeuvre, depart, recalcul, itineraire quitte, sortie ratee`,
 );
 verifier(
   'et CHACUNE passe la langue choisie en quatrieme argument',

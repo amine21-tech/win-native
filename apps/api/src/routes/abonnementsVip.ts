@@ -175,7 +175,7 @@ const routes: FastifyPluginAsync = async (app) => {
       throw new HttpError(
         409,
         'deja_vip',
-        `Cette fiche est WIN VIP jusqu'au ${encore[0].finLe}. Le renouvellement s'ouvre ${RAPPEL_PREMIER_J} jours avant cette date.`,
+        `Cette fiche est Winway VIP jusqu'au ${encore[0].finLe}. Le renouvellement s'ouvre ${RAPPEL_PREMIER_J} jours avant cette date.`,
         { finLe: encore[0].finLe, joursAvant: RAPPEL_PREMIER_J },
       );
     }
@@ -188,7 +188,7 @@ const routes: FastifyPluginAsync = async (app) => {
       throw new HttpError(
         409,
         'deja_vip',
-        'Cette fiche est deja une fiche WIN VIP. Contactez WIN pour son abonnement.',
+        'Cette fiche est deja une fiche Winway VIP. Contactez Winway pour son abonnement.',
       );
     }
 

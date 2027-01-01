@@ -97,17 +97,17 @@ function redigerRelance(ligne: LigneReclamee): { sujet: string; texte: string } 
   const jours = joursDe(ligne.duree);
   const enseigne = ligne.company ? ` (${ligne.company})` : '';
   return {
-    sujet: `Votre annonce WIN se termine demain : ${ligne.title}`,
+    sujet: `Votre annonce Winway se termine demain : ${ligne.title}`,
     texte: [
       'Bonjour,',
       '',
-      `Votre annonce << ${ligne.title} >>${enseigne}, publiee sur WIN pour ${jours} jours,`,
+      `Votre annonce << ${ligne.title} >>${enseigne}, publiee sur Winway pour ${jours} jours,`,
       `arrive a son terme le ${dateLisible(ligne.expiresAt)} (heure d'Alger).`,
       '',
       "A cette date, elle cessera d'etre affichee aux conducteurs et disparaitra de",
       "l'application. Aucun prelevement n'est fait et aucune reconduction n'est automatique.",
       '',
-      'SI VOUS SOUHAITEZ LA PROLONGER, il vous suffit de la republier depuis WIN et de nous',
+      'SI VOUS SOUHAITEZ LA PROLONGER, il vous suffit de la republier depuis Winway et de nous',
       "signaler votre versement, comme lors du premier depot. L'annonce redevient visible des",
       "que le paiement est constate.",
       '',
@@ -115,7 +115,7 @@ function redigerRelance(ligne: LigneReclamee): { sujet: string; texte: string } 
       "s'arretera d'elle-meme.",
       '',
       'Merci de votre confiance,',
-      "L'equipe WIN",
+      "L'equipe Winway",
     ].join('\n'),
   };
 }

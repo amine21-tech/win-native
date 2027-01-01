@@ -159,8 +159,8 @@ verifier(
 );
 verifier(
   'il demande explicitement le mode silencieux',
-  /void loadRoute\(from, false, 'muet'\)/.test(session) &&
-    /allure === 'muet'\s*\?\s*null/.test(session),
+  /demanderRecalcul\('BLOCAGE_CONFIRME', from, \{ allure: 'muet' \}\)/.test(session) &&
+    /if \(allure === 'visible'\) \{\s*speakGuidance\([\s\S]{0,260}\} else if \(allure === 'discret'\) \{\s*speakGuidance\(/.test(session),
 );
 verifier(
   "il ne touche pas a l'etat qui affiche la pastille",

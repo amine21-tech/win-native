@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Report } from '../shared';
 import { REPORT_EMOJI } from '../reports/kinds';
+import { SACS_POUBELLE } from '../map/pictos';
 import { REPORT_COLORS } from '../map/style';
 import { dateDepuisServeur, formatDistance, millisecondesDepuisServeur } from '../shared';
 import { radius, spacing, type Palette } from '../theme';
@@ -113,7 +114,11 @@ export function ReportVoteCard({
             {/* Le pictogramme dans un carre a LA COULEUR DU TYPE, celle qu'il porte deja sur la
                 carte : on reconnait de quoi il s'agit avant d'avoir lu le mot. */}
             <View style={[styles.carre, { backgroundColor: couleur }]}>
-              <Text style={styles.carreEmoji}>{REPORT_EMOJI[report.kind]}</Text>
+              {report.kind === 'waste' ? (
+                <Image source={SACS_POUBELLE} style={styles.sacs} resizeMode="contain" />
+              ) : (
+                <Text style={styles.carreEmoji}>{REPORT_EMOJI[report.kind]}</Text>
+              )}
             </View>
 
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -227,6 +232,7 @@ const styles = StyleSheet.create({
   tete: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   carre: { width: 52, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   carreEmoji: { fontSize: 26 },
+  sacs: { width: 30, height: 30 },
   titre: { color: TEXTE, fontSize: 18, fontWeight: '800' as const },
   sousTitre: { color: TEXTE_DOUX, fontSize: 12.5, marginTop: 2 },
   fermer: { color: TEXTE_DOUX, fontSize: 18 },
