@@ -75,7 +75,7 @@ export function useNotificationNav(actif: boolean, texte: { title: string; body:
     ignorer(
       Notifications.scheduleNotificationAsync({
         identifier: IDENTIFIANT,
-        content: { title, body, sticky: true, autoDismiss: false, color: '#0F5C2E' },
+        content: { title, body, sticky: true, autoDismiss: false, color: '#1E4E4E' },
         trigger: { channelId: CANAL },
       }),
     );

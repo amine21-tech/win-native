@@ -14,8 +14,8 @@
       "package": "com.windz.app",
       "versionCode": 210,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#0A5840"
+        "foregroundImage": "./assets/icon-adaptive.png",
+        "backgroundColor": "#1E4E4E"
       },
       "blockedPermissions": [
         "android.permission.ACTIVITY_RECOGNITION"
@@ -83,7 +83,7 @@
           "image": "./assets/icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#0A5840"
+          "backgroundColor": "#1E4E4E"
         }
       ],
       "expo-audio",
@@ -91,7 +91,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#0F5C2E"
+          "color": "#1E4E4E"
         }
       ]
     ],
